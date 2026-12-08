@@ -18,7 +18,8 @@
   if (phone.device === 'iphone' && !phone.installed) {
     delete window.PushManager;
     delete window.Notification;
-    delete ServiceWorkerRegistration.prototype.pushManager;
+    // a secure page's only: a new tab's first blank page has none
+    if (window.ServiceWorkerRegistration) delete ServiceWorkerRegistration.prototype.pushManager;
   }
   if (phone.installed) {
     const media = window.matchMedia.bind(window);

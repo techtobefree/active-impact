@@ -183,6 +183,8 @@ def test_each_on_the_device_their_card_says(world):
     assert sizes == {"rosa": [390, True], "ken": [412, True], "june": [1280, False]}
     assert "iPhone" in world.evaluate("rosa", "() => navigator.userAgent")
     assert "Android" in world.evaluate("ken", "() => navigator.userAgent")
+    # an iPhone's Safari made so on every page, its first blank one too, with no error of the sim's
+    assert "ServiceWorkerRegistration" not in (world.dir / "log.jsonl").read_text()
 
 
 @browser
