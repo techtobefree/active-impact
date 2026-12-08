@@ -12,7 +12,8 @@ import sys
 from pathlib import Path
 
 ROOT = Path("/shared/impact/sim")
-COMMANDS = "look, wait, goto, click, type, press, scroll, back, scan, photo, text, texts"
+COMMANDS = ("look, wait, goto, click, type, press, scroll, back, scan, photo, text, texts, "
+            "notifications, tap, install")
 BY_HAND = ("use", "shot", "place")  # what a run does for a turn, from the shell
 
 

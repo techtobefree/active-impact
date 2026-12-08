@@ -477,17 +477,24 @@ def test_a_photo_is_picked_from_the_worlds_set_and_read_by_what_it_shows(world):
 
 
 @browser
+def post_project(world, person, title, where, hours_ahead=1) -> str:
+    """A project with its first event some hours ahead of the world's time; says where it is."""
+    act(world, person, "click", "Home")
+    act(world, person, "click", "New service project")
+    screen = act(world, person, "look")
+    at = datetime.fromtimestamp(world.clock() + hours_ahead * 3600, ZoneInfo("America/Chicago"))
+    act(world, person, "type", re.search(r"Title\n\[(e\d+)\]", screen)[1], title)
+    act(world, person, "type", "Where to meet", where)
+    act(world, person, "type", re.search(r"\[(e\d+)\] datetime-local", screen)[1],
+        at.strftime("%Y-%m-%d %H:%M"))
+    said = act(world, person, "click", "Create project")
+    assert re.match(r"now at /#/projects/\d+", said)
+    return said.removeprefix("now at ")
+
+
 def test_a_camera_app_reads_an_events_printed_sign(world):
     register(world, "rosa")
-    act(world, "rosa", "click", "Home")
-    act(world, "rosa", "click", "New service project")
-    screen = act(world, "rosa", "look")
-    at = datetime.fromtimestamp(world.clock() + 3600, ZoneInfo("America/Chicago"))
-    act(world, "rosa", "type", re.search(r"Title\n\[(e\d+)\]", screen)[1], "Pantry sort")
-    act(world, "rosa", "type", "Where to meet", "the food pantry")
-    act(world, "rosa", "type", re.search(r"\[(e\d+)\] datetime-local", screen)[1],
-        at.strftime("%Y-%m-%d %H:%M"))
-    assert re.match(r"now at /#/projects/\d+", act(world, "rosa", "click", "Create project"))
+    post_project(world, "rosa", "Pantry sort", "the food pantry")
     with pytest.raises(ActError, match='no sign for "Gala"'):
         act(world, "ken", "scan", "sign", "Gala")
     code = sql(world, "SELECT checkin_code FROM events")[0][0]
@@ -495,4 +502,121 @@ def test_a_camera_app_reads_an_events_printed_sign(world):
     said = act(world, "ken", "scan", "sign", "pantry")
     assert said.startswith(f"the camera app read a link; tapped, it opened\nnow at /#/c/{code}")
     assert "I agree" in act(world, "ken", "look")
+
+
+# What reaches their phone: the world is everyone's push service
+
+def test_the_push_service_opens_what_is_sent_to_an_endpoint_it_made():
+    """The app's real send (pywebpush, VAPID-signed) to an endpoint of the world's: decrypted
+    with the keys the world holds, for the browser it was made for; once unsubscribed, 410."""
+    import asyncio
+
+    from py_vapid import Vapid01
+    from pywebpush import WebPushException, webpush
+
+    from sim.push import PushService
+
+    async def run():
+        got = asyncio.Queue()
+        service = PushService(lambda owner, data: got.put((owner, data)))
+        signer = Vapid01()
+        signer.generate_keys()
+        sub = service.subscribe("ken's phone", "the app's key")
+        send = lambda: webpush(  # noqa: E731
+            {"endpoint": sub["endpoint"], "keys": {"p256dh": sub["p256dh"], "auth": sub["auth"]}},
+            data=json.dumps({"title": "Rosa Delgado"}), vapid_private_key=signer,
+            vapid_claims={"sub": "https://localhost"}, timeout=5)
+        try:
+            assert (await asyncio.to_thread(send)).status_code == 201
+            owner, data = await asyncio.wait_for(got.get(), 5)
+            assert (owner, json.loads(data)) == ("ken's phone", {"title": "Rosa Delgado"})
+            service.unsubscribe(sub["endpoint"])
+            with pytest.raises(WebPushException) as gone:
+                await asyncio.to_thread(send)
+            assert gone.value.response.status_code == 410
+        finally:
+            service.close()
+    asyncio.run(run())
+
+
+@browser
+def test_a_follower_gets_the_buzz_on_android_and_on_an_iphone_once_installed(tmp_path):
+    """The done-check: Ken (Android) follows Rosa and allows notifications; Rosa RSVPs; his
+    lock screen shows it, wait wakes on it, and tapping it opens the event. June on an iPhone
+    can't in Safari (the app says to add it to the Home Screen); installed, signed in afresh
+    there and allowed, she gets the next one. June at her desk says no, and gets nothing."""
+    import threading
+
+    w = start(tmp_path, cast_in(tmp_path / "cast"))
+    try:
+        register(w, "rosa")
+        project = post_project(w, "rosa", "Govalle Park creek cleanup", "Govalle Park", 48)
+        rosa = int(sql(w, "SELECT id FROM users WHERE email = 'rosa@example.com'")[0][0])
+
+        def notify_me(person, allow=True):
+            act(w, person, "goto", f"/#/u/{rosa}")
+            if 'button "Follow"' in act(w, person, "look"):
+                act(w, person, "click", "Follow")
+            act(w, person, "click", "Notifications")
+            assert "wants to send you notifications" in act(
+                w, person, "click", "Notify me on this phone")
+            return act(w, person, "press", "Enter" if allow else "Escape")
+
+        act(w, "ken", "goto", project)
+        assert notify_me("ken") == 'shows: "Notifications on 🔔"'
+        register(w, "june")
+        assert notify_me("june", allow=False) == 'shows: "Your browser blocked notifications."'
+        assert act(w, "ken", "notifications") == "no notifications"
+
+        waited = []
+        waiting = threading.Thread(target=lambda: waited.append(act(w, "ken", "wait")))
+        waiting.start()
+        time.sleep(1)
+        act(w, "rosa", "goto", project)
+        act(w, "rosa", "click", "RSVP")
+        waiting.join(15)
+        assert waited == ["a notification came: notifications shows it"]
+        lock = act(w, "ken", "notifications")
+        assert re.fullmatch(r"notifications, newest first:\n1\. \(new\) \w+ \d+ [\d:]+ [AP]M, "
+                            r"Rosa Delgado: is going to Govalle Park creek cleanup", lock), lock
+        assert "(new)" not in act(w, "ken", "notifications")
+        assert act(w, "ken", "tap", "1") == "now at /#/events/1"
+        assert act(w, "ken", "notifications") == "no notifications"
+        assert act(w, "june", "notifications") == "no notifications"
+        with pytest.raises(ActError, match="install is an iPhone's Add to Home Screen"):
+            act(w, "ken", "install")
+
+        w.call(w.by_hand("use", "june", ["phone"]))  # her iPhone, in Safari
+        act(w, "june", "goto", "/#/notifications")
+        assert "add Active Impact to your Home Screen first" in act(w, "june", "look")
+        assert w.evaluate("june", "() => ['PushManager' in window, 'Notification' in window, "
+                                  "matchMedia('(display-mode: standalone)').matches]") == [
+            False, False, False]
+        said = act(w, "june", "install")
+        assert said.startswith("Active Impact is on the Home Screen; opened from there")
+        assert w.evaluate("june", "() => ['PushManager' in window, navigator.standalone, "
+                                  "matchMedia('(display-mode: standalone)').matches]") == [
+            True, True, True]
+        if "wants to know your location" in said:  # a first open logs
+            act(w, "june", "press", "Enter")
+        with pytest.raises(ActError, match="on the Home Screen already"):
+            act(w, "june", "install")
+        act(w, "june", "click", "Me")
+        assert "browsing as a guest" in act(w, "june", "look")  # its storage is not Safari's
+        act(w, "june", "type", "you@example.com", "june@example.com")
+        act(w, "june", "type", "your password", "password123")
+        act(w, "june", "click", "Create account")  # signs her in
+        assert notify_me("june") == 'shows: "Notifications on 🔔"'
+        act(w, "june", "click", "Home")
+        second = post_project(w, "rosa", "Boggy Creek trail cleanup", "Boggy Creek", 72)
+        act(w, "rosa", "goto", second)
+        act(w, "rosa", "click", "RSVP")
+        for _ in range(50):
+            if "Boggy Creek" in act(w, "june", "notifications"):
+                break
+            time.sleep(0.1)
+        assert act(w, "june", "tap", "1") == "now at /#/events/2"
+        assert "Boggy Creek trail cleanup" in act(w, "ken", "notifications")
+    finally:
+        stop(w)
 

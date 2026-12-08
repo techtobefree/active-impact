@@ -54,7 +54,7 @@ sim/act <person> <command> [args]
 | command | |
 |---|---|
 | `look` | the screen as text: visible words in reading order, a heading as `# ...`, each control on its own line with a ref (`[e3] button "Create account"`). A text box says what is typed in it (`= "Rosa"`), or that it is empty with the grey placeholder a person sees; a box with no label of its own says `(no label)`, its label's words on the line above, as the page draws them. A toggle says `on`, `off` or `part on`; shapes that move with no words (a spinner) read as `[animation: 3 shapes]`, a photo of the world's set by what it shows (`[photo: a young tree just planted...]`), any other image as its alt. A layer over the whole screen (the app's scanner) is all it shows, as it is all a person sees |
-| `wait` | sit and watch the screen: the screen as `look` shows it once anything on it changes (or a pop-up opens), else `nothing on the screen changed in 60 s` (`SIM_WAIT_S`) |
+| `wait` | sit and watch the screen: the screen as `look` shows it once anything on it changes (or a pop-up opens, or a notification comes), else `nothing on the screen changed in 60 s` (`SIM_WAIT_S`) |
 | `goto <url or /path>` | open a page of this world (a link someone sent); any other host is refused |
 | `click <target>` | tap (phone) or click (desktop); on a list to pick from (a select) it picks nothing and says to use `type` |
 | `type <target> <text>` | fill a box, or choose an option by its words; a date and time box takes `2026-12-09 09:00` |
@@ -65,6 +65,9 @@ sim/act <person> <command> [args]
 | `photo <words>` | pick the photo whose description has their words, in the photo picker the app opened |
 | `text <person> <message>` | a text message, as from their phone; `{paste}` in it is what they last copied (Share copies the link). Someone outside the cast, by name, gets it too, kept in the side log; they never play |
 | `texts` | their text messages, oldest first, the new ones marked |
+| `notifications` | their phone's lock screen: each notification the app's service worker showed, newest first, numbered, with when it came, the new ones marked. See Notifications |
+| `tap <n>` | tap notification n: it goes, and the app opens where it points, as the service worker does |
+| `install` | an iPhone's Share, then Add to Home Screen (the app's own nudge says how), and opening it from there |
 
 Three more for whoever plays by hand (a scenario's turn does them): `place <name>` puts them at one
 of the world's places (below), `place` alone says where they are. `use phone` or `use desktop` puts the device in their hand from
@@ -122,6 +125,19 @@ simple drawings (`<name>.svg`) made once into JPEGs by `make.py` (`.venv/bin/pyt
 sim.photos.make`), and `index.md`, what each shows. A page that shows one of them, shrunk and
 re-encoded as the app does, reads as `[photo: what it shows]`, known by its colors.
 
+**Notifications.** The app buzzes phones by Web Push, and the world is everyone's push service
+(`sim/push.py`), as Lit's world is everyone's mail. A page's subscribe gets an endpoint of the
+world's, with keys the world holds; the app's real send (pywebpush) posts there; the world decrypts
+it and hands it to that browser's service worker (the app's own `sw.js`, as a phone's push client
+does), and what the worker shows is on the person's lock screen, read with `notifications`. The
+app's bell page is just a page. Who can get one is as on real phones: an Android phone, or a
+desktop, once they allow notifications (a pop-up like the location's, `"... wants to send you
+notifications"`); an iPhone has no Web Push in Safari at all, only once `install` has added the app
+to the Home Screen and it is opened from there. That app is standalone, and its storage is its own,
+apart from Safari's, as on an iPhone: they start in it as a guest and sign in again. From then on
+their phone's app is that one (a link they `goto` opens in it, where an iPhone would open Safari).
+A push that shows nothing (no service worker, a worker that failed) goes to the side log.
+
 ## The check-in path: `sim/smoke`
 
 ```sh
@@ -152,4 +168,8 @@ the evening before reads as past; Android reads a QR in the page and an iPhone c
 is a position the page gets once allowed; Share's copy is pasted into a text; an iPhone's camera
 app opens the link in a code on a screen, an Android scanner reads a screen through its camera and
 a fresh camera shows the room; a photo is picked from the set and read by what it shows; a camera
-app reads an event's printed sign.
+app reads an event's printed sign; the push service opens a real send to an endpoint it made, and
+answers 410 once it is unsubscribed; Ken (Android, allowed) follows Rosa, she RSVPs, his `wait`
+wakes, his lock screen shows it and tapping it opens the event, while June at her desk said no and
+got nothing; June's iPhone can't in Safari, and installed, signed in afresh and allowed, gets the
+next one.

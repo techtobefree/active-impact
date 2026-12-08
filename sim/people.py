@@ -3,8 +3,9 @@ as the world runs, on the device their card says: an iPhone, an Android phone or
 reads only the page and their texts; what goes wrong underneath goes to the world's side log. Each
 browser's clock is the world's (Playwright's clock: the page's Date moves with `advance`, its
 timers run in real time). A person is at a place of the world's (sim/places.md), points their
-phone's camera at another's screen or an event's sign (scan), and picks a photo of the world's
-(sim/photos) when the app asks for one. Ported from Lit's sim/people.py, cut to what this app has.
+phone's camera at another's screen or an event's sign (scan), picks a photo of the world's
+(sim/photos) when the app asks for one, and gets the app's notifications on their phone through the
+world's push service (sim/push.py). Ported from Lit's sim/people.py, cut to what this app has.
 Everything here runs on the world's event loop."""
 import asyncio
 import base64
@@ -27,6 +28,7 @@ from playwright.async_api import TimeoutError as PlaywrightTimeout
 from playwright.async_api import async_playwright
 
 from sim.act import COMMANDS
+from sim.push import PushService
 
 PAGE_JS = (Path(__file__).parent / "page.js").read_text()
 # An Android phone's BarcodeDetector (Chrome on Linux has none; an iPhone has none either): the
@@ -44,7 +46,7 @@ DEVICES = {"iphone": "iPhone 14", "android": "Pixel 7", "desktop": "Desktop Chro
 PHONES = ("iphone", "android")
 TIMEZONE = "America/Chicago"  # a card's clock unless it names another
 # what can take a person to another page
-ACTIONS = ("goto", "click", "type", "press", "back", "scan", "photo")
+ACTIONS = ("goto", "click", "type", "press", "back", "scan", "photo", "tap")
 
 
 class ActError(Exception):
@@ -140,7 +142,13 @@ class Person:
     inflight: set = field(default_factory=set)
     downloads: list = field(default_factory=list)  # begun since the last action's line
     clipboard: str | None = None
-    allowed: dict = field(default_factory=dict)  # what this browser was told: location, camera
+    allowed: dict = field(default_factory=dict)  # what this browser was told: location, camera...
+    installed: bool = False  # an iPhone's app opened from the Home Screen, not Safari
+    push: dict | None = None  # its push subscription: an endpoint of the world's push service
+    cdp: object = None  # its DevTools session: how a push reaches its service worker
+    workers: dict = field(default_factory=dict)  # its service worker registrations, by id
+    lock: list = field(default_factory=list)  # its notifications as the phone shows them, newest first
+    shown: set = field(default_factory=set)  # each notification it has shown, by its timestamp
 
 
 class People:
@@ -156,6 +164,8 @@ class People:
         self.texts_seen = {}  # by person: how many texts they have seen, kept across a new phone
         self.refused = {}  # by person: (the command line, what on it was refused)
         self.devices, self.parked = {}, {}  # each person's device now; their other's browser
+        self.installed = set()  # who has added the app to their iPhone's Home Screen
+        self.push = PushService(self.pushed)
         self.pw = self.browser = None
 
     def log(self, **entry):
@@ -176,11 +186,16 @@ class People:
         ctx = await self.browser.new_context(**device, locale="en-US", timezone_id=c.timezone)
         ctx.set_default_timeout(5000)
         await ctx.clock.install(time=self.now())  # the world's time, moved by set_time
-        p = Person(c, ctx)
+        p = Person(c, ctx, installed=c.device == "iphone" and key in self.installed)
         note = lambda kind, **more: self.log(person=key, step=p.step, kind=kind, **more)  # noqa: E731
         await ctx.expose_binding("__simCopied", lambda _, text: setattr(p, "clipboard", text))
         await ctx.expose_binding("__simAsk", lambda _, kind: self.ask(p, kind))
         await ctx.expose_binding("__simWhere", lambda _: self.position(key))
+        await ctx.expose_binding("__simSubscribe", lambda _, server: self.subscribe(p, server))
+        await ctx.expose_binding("__simSubscription", lambda _: p.push)
+        await ctx.expose_binding("__simUnsubscribe", lambda _: self.unsubscribe(p))
+        await ctx.add_init_script(
+            f"window.__simPhone = {json.dumps({'device': c.device, 'installed': p.installed})};")
         await ctx.add_init_script(f"window.__simPhotos = {json.dumps(await self.photo_sigs())};")
         await ctx.add_init_script(PAGE_JS)
 
@@ -224,6 +239,10 @@ class People:
                 note("http", status=res.status, method=r.method, url=r.url, body=body)
         ctx.on("requestfinished", finished)
         p.page = await ctx.new_page()
+        p.cdp = await ctx.new_cdp_session(p.page)
+        p.cdp.on("ServiceWorker.workerRegistrationUpdated", lambda e: p.workers.update(
+            {r["registrationId"]: r for r in e["registrations"]}))
+        await p.cdp.send("ServiceWorker.enable")
         self.all[key] = p
         return p
 
@@ -233,7 +252,8 @@ class People:
         if p.allowed.get(kind) is not None:
             return p.allowed[kind]
         host = self.base.split("//", 1)[1]
-        q = Prompt(f"{host} wants to {'know your location' if kind == 'location' else 'use your camera'}")
+        q = Prompt(f"{host} wants to " + {"location": "know your location", "camera": "use your camera",
+                                          "notifications": "send you notifications"}[kind])
         while p.dialog is not None:  # one pop-up at a time
             await asyncio.sleep(0.1)
         p.dialog = q
@@ -242,7 +262,67 @@ class People:
         if yes is not None:
             p.allowed[kind] = yes
             self.log(person=p.card.key, step=p.step, kind="answered", what=kind, allow=yes)
+            # kept, as the browser keeps it: a page loaded later reads it at once
+            await p.ctx.add_init_script(f"(window.__simAllowed ||= {{}})[{json.dumps(kind)}] = "
+                                        f"{json.dumps(yes)};")
+            if kind == "notifications" and yes:  # so the service worker may show them
+                await p.ctx.grant_permissions(["notifications"], origin=self.base)
         return bool(yes)
+
+    # Notifications: the world is everyone's push service (sim/push.py)
+
+    def subscribe(self, p, server: str) -> dict:
+        if p.push is None or p.push["server"] != server:
+            if p.push is not None:
+                self.push.unsubscribe(p.push["endpoint"])
+            p.push = self.push.subscribe(p, server)
+            self.log(person=p.card.key, step=p.step, kind="push-subscribed")
+        return p.push
+
+    def unsubscribe(self, p) -> bool:
+        if p.push is not None:
+            self.push.unsubscribe(p.push["endpoint"])
+            p.push = None
+            self.log(person=p.card.key, step=p.step, kind="push-unsubscribed")
+        return True
+
+    async def pushed(self, p, data: bytes):
+        """A push the app sent this browser, decrypted: handed to the app's service worker as a
+        phone's push client hands it (DevTools' Push), and what the worker shows goes on the
+        phone's lock screen. Shows nothing (a worker that failed, a phone not allowed to show
+        it) and the side log says so; the person sees nothing, as in life."""
+        key = p.card.key
+        reg = next((r for r in p.workers.values() if not r["isDeleted"]
+                    and r["scopeURL"].startswith(self.base + "/")), None)
+        if reg is None:
+            return self.log(person=key, kind="push-lost", why="no service worker", data=data.decode())
+        try:
+            await p.cdp.send("ServiceWorker.deliverPushMessage", {
+                "origin": self.base, "registrationId": reg["registrationId"], "data": data.decode()})
+        except PlaywrightError as e:
+            return self.log(person=key, kind="push-lost", why=str(e), data=data.decode())
+        loop = asyncio.get_running_loop()
+        end = loop.time() + 5
+        while loop.time() < end:
+            if (worker := self.worker(p)) is not None:
+                try:
+                    shown = await worker.evaluate("""async () => (await self.registration
+                        .getNotifications()).map((n) => ({ title: n.title, body: n.body,
+                        tag: n.tag, url: (n.data || {}).url, timestamp: n.timestamp }))""")
+                except PlaywrightError:
+                    shown = []
+                fresh = [n for n in shown if n["timestamp"] not in p.shown]
+                if fresh:
+                    for n in fresh:
+                        p.shown.add(n["timestamp"])
+                        p.lock = [m for m in p.lock if not n["tag"] or m["tag"] != n["tag"]]
+                        p.lock.insert(0, {**n, "at": self.now(), "new": True})
+                        self.log(person=key, kind="notification", title=n["title"],
+                                 body=n["body"], url=n["url"])
+                    return
+            await asyncio.sleep(0.1)
+        self.log(person=key, kind="push-lost", why="the service worker showed nothing",
+                 data=data.decode())
 
     def position(self, key):
         """Where the person is, as their phone gives it: the place the world says, else none."""
@@ -299,7 +379,8 @@ class People:
             if p.dialog and cmd == "look":
                 return shows(p.dialog)
             picking = cmd == "photo" and isinstance(p.dialog, Picker)
-            if p.dialog and not answers and not picking and cmd not in ("text", "texts"):
+            if p.dialog and not answers and not picking and cmd not in (
+                    "text", "texts", "notifications"):
                 raise ActError(f"answer the pop-up first.\n{shows(p.dialog)}")
             start = p.page.url
             if cmd in ACTIONS and not p.dialog:  # a pop-up's answer is the action that opened it
@@ -322,10 +403,13 @@ class People:
         opens, else said that nothing did."""
         screen = lambda: p.page.evaluate("() => window.__sim.screen()")  # noqa: E731
         was, end = await screen(), asyncio.get_running_loop().time() + self.wait_s
+        known = {n["timestamp"] for n in p.lock}
         while asyncio.get_running_loop().time() < end:
             await asyncio.sleep(0.25)
             if p.dialog:
                 return shows(p.dialog)
+            if any(n["timestamp"] not in known for n in p.lock):  # their phone lit up
+                return "a notification came: notifications shows it"
             try:
                 now = await screen()
             except PlaywrightError:  # mid-navigation
@@ -341,8 +425,10 @@ class People:
             raise ActError("goto <link or /path>")
         if not (url.startswith("/") or url.startswith(self.base + "/") or url == self.base):
             raise ActError(f"that link doesn't open. Active Impact is at {self.base}/")
-        return await self.going(p.page.goto(self.base + url if url.startswith("/") else url,
-                                            wait_until="commit", timeout=self.load_s * 1000))
+        url = self.base + url if url.startswith("/") else url
+        if url == p.page.url:  # a link opened from outside loads its page, even the one showing
+            return await self.going(p.page.reload(wait_until="commit", timeout=self.load_s * 1000))
+        return await self.going(p.page.goto(url, wait_until="commit", timeout=self.load_s * 1000))
 
     async def do_click(self, p, args):
         what = " ".join(args)
@@ -484,6 +570,55 @@ class People:
                 return False
             await asyncio.sleep(0.1)
         return True
+
+    def worker(self, p):
+        """The app's service worker in this browser, while it runs."""
+        return next((w for w in p.ctx.service_workers if w.url.startswith(self.base + "/")), None)
+
+    async def do_notifications(self, p, _):
+        """Their phone's lock screen: each notification, newest first, the new ones marked."""
+        if not p.lock:
+            return "no notifications"
+        c, lines = p.card, ["notifications, newest first:"]
+        for i, n in enumerate(p.lock, 1):
+            lines.append(f"{i}. {'(new) ' if n['new'] else ''}{self.when(n['at'], c)}, "
+                         f"{n['title']}: {n['body']}")
+            n["new"] = False
+        return "\n".join(lines)
+
+    async def do_tap(self, p, args):
+        """Taps notification n of their lock screen: it goes, and the app opens where it points,
+        as the app's service worker does ('/' + its url)."""
+        if not (args and args[0].isdigit() and 1 <= int(args[0]) <= len(p.lock)):
+            raise ActError(f"tap <n>: a notification's number, 1 to {len(p.lock)}" if p.lock
+                           else "no notifications to tap")
+        n = p.lock.pop(int(args[0]) - 1)
+        self.log(person=p.card.key, step=p.step, kind="tapped", url=n["url"])
+        if (worker := self.worker(p)) is not None:
+            await worker.evaluate("""async (t) => (await self.registration.getNotifications())
+                .filter((n) => n.timestamp === t).forEach((n) => n.close())""", n["timestamp"])
+        return await self.going(p.page.goto(f"{self.base}/{n['url'] or '#/notifications'}",
+                                             wait_until="commit", timeout=self.load_s * 1000))
+
+    async def do_install(self, p, _):
+        """Adds the app to an iPhone's Home Screen (Safari's Share, then Add to Home Screen, as the
+        app's own nudge says) and opens it from there: from then on their phone's app is that
+        one, standalone, with Web Push, and its storage its own, apart from Safari's."""
+        if p.card.device != "iphone":
+            raise ActError("install is an iPhone's Add to Home Screen: Android's Chrome and a "
+                           "desktop's get notifications as they are")
+        if p.installed:
+            raise ActError("Active Impact is on the Home Screen already, and this is it")
+        key = p.card.key
+        self.installed.add(key)
+        self.parked[key, "safari"] = self.all.pop(key)  # as they left it, behind the app
+        self.log(person=key, step=p.step, kind="installed")
+        q = await self.open(key)
+        q.step = p.step
+        said = await self.going(q.page.goto(self.base + "/", wait_until="commit",
+                                            timeout=self.load_s * 1000))
+        return "\n".join(["Active Impact is on the Home Screen; opened from there",
+                          said or await self.after(q, "about:blank")])
 
     async def do_photo(self, p, args):
         """Answers the open photo picker with the world's photo their words name."""
@@ -815,6 +950,7 @@ class People:
             await self.settle(p)
 
     async def close(self):
+        self.push.close()
         if self.browser:
             await self.browser.close()
             await self.pw.stop()

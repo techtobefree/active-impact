@@ -12,6 +12,63 @@
     clip.writeText = (t) => { window.__simCopied?.(String(t)); return write(t).catch(() => {}); };
   }
 
+  // Their phone as it is (sim/people.py): an iPhone's Safari has no Web Push and no Notification
+  // at all; added to the Home Screen it opens standalone, and has both.
+  const phone = window.__simPhone || {};
+  if (phone.device === 'iphone' && !phone.installed) {
+    delete window.PushManager;
+    delete window.Notification;
+    delete ServiceWorkerRegistration.prototype.pushManager;
+  }
+  if (phone.installed) {
+    const media = window.matchMedia.bind(window);
+    window.matchMedia = (q) => (/display-mode/.test(q)
+      ? { matches: /standalone/.test(q), media: q, onchange: null, addListener() {}, removeListener() {},
+        addEventListener() {}, removeEventListener() {}, dispatchEvent: () => false }
+      : media(q));
+    Object.defineProperty(Navigator.prototype, 'standalone', { get: () => true, configurable: true });
+  }
+
+  // Notifications: the browser asks once (a pop-up they answer) and keeps the answer; a push
+  // subscription is an endpoint of the world's push service (sim/push.py), its keys the world's.
+  if (window.Notification) {
+    const state = () => {
+      const yes = (window.__simAllowed || {}).notifications;
+      return yes === true ? 'granted' : yes === false ? 'denied' : 'default';
+    };
+    Object.defineProperty(Notification, 'permission', { get: state, configurable: true });
+    Notification.requestPermission = async (done) => {
+      if (state() === 'default') (window.__simAllowed ||= {}).notifications = await window.__simAsk('notifications');
+      done?.(state());
+      return state();
+    };
+  }
+  if (window.PushManager) {
+    const b64 = (bytes) => btoa(String.fromCharCode(...bytes)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+    const bytes = (s) => Uint8Array.from(atob(s.replace(/-/g, '+').replace(/_/g, '/')), (c) => c.charCodeAt(0));
+    const subscription = (s) => s && {
+      endpoint: s.endpoint,
+      expirationTime: null,
+      options: { userVisibleOnly: true, applicationServerKey: bytes(s.server).buffer },
+      getKey: (name) => bytes(name === 'p256dh' ? s.p256dh : s.auth).buffer,
+      toJSON: () => ({ endpoint: s.endpoint, expirationTime: null, keys: { p256dh: s.p256dh, auth: s.auth } }),
+      unsubscribe: () => window.__simUnsubscribe(),
+    };
+    PushManager.prototype.subscribe = async function subscribe(options = {}) {
+      if (Notification.permission !== 'granted') throw new DOMException('Registration failed - permission denied', 'NotAllowedError');
+      const key = options.applicationServerKey;
+      const raw = typeof key === 'string' ? key
+        : b64(key instanceof ArrayBuffer ? new Uint8Array(key) : new Uint8Array(key.buffer, key.byteOffset, key.byteLength));
+      return subscription(await window.__simSubscribe(raw));
+    };
+    PushManager.prototype.getSubscription = async function getSubscription() {
+      return subscription(await window.__simSubscription());
+    };
+    PushManager.prototype.permissionState = async function permissionState() {
+      return Notification.permission === 'default' ? 'prompt' : Notification.permission;
+    };
+  }
+
   // Where the person is: the browser asks them once (sim/people.py, a pop-up they answer), then
   // gives the position of the place the world says they are at.
   const geo = navigator.geolocation;
