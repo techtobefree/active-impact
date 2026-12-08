@@ -122,7 +122,7 @@ class World:
         self.loop = asyncio.new_event_loop()
         self.thread = threading.Thread(target=self.loop.run_forever, daemon=True)
         self.thread.start()
-        self.people = People(self.base, self.cast, self.dir, self.clock)
+        self.people = People(self.base, self.cast, self.dir, self.clock, self.clock.url)
         self.control = self.call(asyncio.start_server(self._control, "127.0.0.1", 0))
         self.stopping = threading.Event()
         (self.root / "world.json").write_text(json.dumps({
@@ -197,10 +197,12 @@ class World:
     def inbox(self, person: str) -> list[dict]:
         return self.call(self.people.inbox(person))
 
-    # By hand (sim/act <person> use | shot): what a run does for a turn
+    # By hand (sim/act <person> use | shot | place): what a run does for a turn
 
     async def by_hand(self, op, person, args):
         c = people.card(self.cast, person)  # no card: says so
+        if op == "place":
+            return self.place(c, " ".join(args))
         if op == "use":
             if args not in (["phone"], ["desktop"]):
                 raise ActError("use phone or use desktop")
@@ -222,6 +224,22 @@ class World:
         if not await self.people.shoot(person, file):
             raise ActError("nothing open to shoot")
         return str(file)
+
+    def place(self, c, name: str) -> str:
+        """Where they are (a scenario's "at Govalle Park"): the place their phone gives its
+        position as; with no name, where they are now."""
+        first = c.name.split()[0]
+        if not name:
+            return f"{first} is at {self.people.where.get(c.key) or 'no place of the world'}"
+        known = self.people.places
+        hits = [n for n in known if n.lower() == name.lower()] or [
+            n for n in known if name.lower() in n.lower()]
+        if len(hits) != 1:
+            said = f"which place? {', '.join(hits)}" if hits else f"no place {name!r}"
+            raise ActError(f"{said}. The world's places: {', '.join(known)}")
+        self.people.where[c.key] = hits[0]
+        self.people.log(person=c.key, kind="place", place=hits[0])
+        return f"{first} is at {hits[0]}"
 
     def status(self) -> str:
         on = self.clock() - self.began

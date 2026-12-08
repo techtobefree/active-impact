@@ -4,6 +4,62 @@
 (() => {
   if (window.__sim) return;
 
+  // What the person copies (Share copies the link where the browser can't share it), so they can
+  // paste it into a text.
+  const clip = navigator.clipboard;
+  if (clip && clip.writeText) {
+    const write = clip.writeText.bind(clip);
+    clip.writeText = (t) => { window.__simCopied?.(String(t)); return write(t).catch(() => {}); };
+  }
+
+  // Where the person is: the browser asks them once (sim/people.py, a pop-up they answer), then
+  // gives the position of the place the world says they are at.
+  const geo = navigator.geolocation;
+  if (geo) {
+    const fail = (err, code, message) => err && err({ code, message, PERMISSION_DENIED: 1, POSITION_UNAVAILABLE: 2, TIMEOUT: 3 });
+    const locate = (ok, err) => {
+      window.__simAsk('location').then((yes) => {
+        if (!yes) return fail(err, 1, 'User denied Geolocation');
+        return window.__simWhere().then((at) => (at
+          ? ok({ coords: { latitude: at.lat, longitude: at.lon, accuracy: 12, altitude: null, altitudeAccuracy: null, heading: null, speed: null }, timestamp: Date.now() })
+          : fail(err, 2, 'Position unavailable')));
+      });
+    };
+    geo.getCurrentPosition = locate;
+    geo.watchPosition = (ok, err) => { locate(ok, err); return 1; };
+    geo.clearWatch = () => {};
+  }
+
+  // The phone's camera: asked for once, then it shows what the world has it pointed at (sim scan:
+  // another person's screen, a printed sign), else the room, a grey blur.
+  const camera = { shot: null, streams: [] };
+  const media = navigator.mediaDevices;
+  if (media && media.getUserMedia) {
+    const real = media.getUserMedia.bind(media);
+    const view = document.createElement('canvas');
+    view.width = 720; view.height = 1280;
+    const paint = () => {
+      const g = view.getContext('2d');
+      g.fillStyle = '#8a8a86'; g.fillRect(0, 0, view.width, view.height);
+      const im = camera.shot;
+      if (im && im.complete && im.naturalWidth) {
+        const k = Math.min(view.width / im.naturalWidth, view.height / im.naturalHeight);
+        const w = im.naturalWidth * k, h = im.naturalHeight * k;
+        g.drawImage(im, (view.width - w) / 2, (view.height - h) / 2, w, h);
+      }
+    };
+    setInterval(() => { if (camera.streams.some((s) => s.active)) paint(); }, 100);
+    media.getUserMedia = async (want) => {
+      if (!want || !want.video) return real(want);
+      if (!(await window.__simAsk('camera'))) throw new DOMException('Permission denied', 'NotAllowedError');
+      camera.shot = null;   // opened afresh, it shows the room until it is pointed at something
+      paint();
+      const stream = view.captureStream(15);
+      camera.streams.push(stream);
+      return stream;
+    };
+  }
+
   const clean = (s) => String(s || '').replace(/\s+/g, ' ').trim();
   const cut = (s, n) => (s.length > n ? `${s.slice(0, n - 3)}...` : s);
   const quote = (s) => `"${s.replace(/"/g, "'")}"`;
@@ -36,13 +92,46 @@
   const SKIP = new Set(['SCRIPT', 'STYLE', 'TEMPLATE', 'NOSCRIPT', 'HEAD', 'svg']);
   const BLOCK = /^(block|flex|grid|list-item|table|table-row|table-caption|flow-root)$/;
 
+  // A photo of the world's set (sim/photos), known by its colors in a 4 by 4 grid, as the app
+  // shrinks and re-encodes it; anything else is an image, by its alt.
+  const signature = (im) => {
+    const c = document.createElement('canvas');
+    c.width = c.height = 4;
+    const g = c.getContext('2d');
+    g.imageSmoothingQuality = 'high';
+    g.drawImage(im, 0, 0, 4, 4);
+    return [...g.getImageData(0, 0, 4, 4).data].filter((_, i) => i % 4 !== 3);
+  };
+  const known = new WeakMap();
+  const photoOf = (im) => {
+    const set = window.__simPhotos || [];
+    if (!set.length || !im.complete || !im.naturalWidth) return null;
+    const was = known.get(im);
+    if (was && was.src === im.currentSrc) return was.shows;
+    let shows = null;
+    try {
+      const sig = signature(im);
+      let best = Infinity;
+      for (const p of set) {
+        const d = sig.reduce((t, v, i) => t + Math.abs(v - p.sig[i]), 0) / sig.length;
+        if (d < best) { best = d; shows = d < 24 ? p.shows : null; }
+      }
+    } catch { shows = null; }   // an image from elsewhere: not readable, so not one of ours
+    known.set(im, { src: im.currentSrc, shows });
+    return shows;
+  };
+  const imageText = (im) => {
+    const shows = photoOf(im);
+    return shows ? `[photo: ${shows}]` : `[image${im.alt ? ` ${quote(im.alt)}` : ''}]`;
+  };
+
   // A control's own words, leaving out the controls inside it.
   const ownText = (el) => {
     let out = '';
     const walk = (n) => {
       if (n.nodeType === 3) { out += n.data; return; }
       if (n.nodeType !== 1 || SKIP.has(n.tagName) || (n !== el && isControl(n)) || !shown(n)) return;
-      if (n.tagName === 'IMG' && n.alt) out += ` ${n.alt} `;
+      if (n.tagName === 'IMG') { const t = photoOf(n) ? imageText(n) : n.alt; if (t) out += ` ${t} `; }
       out += ' '; n.childNodes.forEach(walk); out += ' ';
     };
     el.childNodes.forEach(walk);
@@ -62,7 +151,8 @@
     else if (tag === 'INPUT' || tag === 'TEXTAREA') {
       kind = ['password', 'time', 'date', 'datetime-local', 'file'].includes(type) ? type : 'textbox';
       name = labelOf(el);
-      if (el.value) extra.push(type === 'password' ? `${el.value.length} characters typed` : `= ${quote(cut(clean(el.value), 120))}`);
+      if (type === 'file') extra.push(el.files && el.files.length ? 'a photo picked' : 'empty');  // its value is the browser's own path
+      else if (el.value) extra.push(type === 'password' ? `${el.value.length} characters typed` : `= ${quote(cut(clean(el.value), 120))}`);
       else {   // empty, with the grey placeholder a person sees in it
         const ph = el.matches(':placeholder-shown') ? clean(el.getAttribute('placeholder')) : '';
         extra.push(ph && ph !== name ? `empty, placeholder ${quote(ph)}` : 'empty');
@@ -122,11 +212,17 @@
       const shapes = block && moving(n), named = clean(n.getAttribute('aria-label'));
       if (shapes) { lines.push(`[animation: ${shapes} shape${shapes > 1 ? 's' : ''}${named ? ` ${quote(named)}` : ''}]`); return; }
       if (/^H[1-6]$/.test(n.tagName)) { lines.push(`# ${clean(n.innerText)}`); return; }
-      if (n.tagName === 'IMG') { cur += ` [image${n.alt ? ` ${quote(n.alt)}` : ''}] `; return; }
+      if (n.tagName === 'IMG') { cur += ` ${imageText(n)} `; return; }
       n.childNodes.forEach((c) => walk(c, struck || /line-through/.test(cs.textDecorationLine)));
       if (block) flush();
     };
-    walk(document.body, false);
+    // A layer over the whole screen (the app's scanner, a code held up) is all a person sees.
+    const cover = [...document.body.children].reverse().find((e) => {
+      if (getComputedStyle(e).position !== 'fixed' || !seen(e)) return false;
+      const r = e.getBoundingClientRect();
+      return r.width >= innerWidth * 0.9 && r.height >= innerHeight * 0.9;
+    });
+    walk(cover || document.body, false);
     flush();
     return { lines, controls };
   }
@@ -206,5 +302,18 @@
       this.found = hits[0].el; return { ok: true };
     },
     found: null,
+    // The camera (sim scan): pointed at a picture, a data URL; whether the app has it open.
+    point(src) {
+      const im = new Image();
+      im.src = src;
+      return im.decode().then(() => { camera.shot = im; });
+    },
+    cameraOpen() { return camera.streams.some((s) => s.active); },
+    // A photo's colors (sim/people.py works out the world's set's with it).
+    signature(src) {
+      const im = new Image();
+      im.src = src;
+      return im.decode().then(() => signature(im));
+    },
   };
 })();

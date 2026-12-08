@@ -3,8 +3,8 @@ world (sim/world.py) over the loopback socket /shared/impact/sim/world.json name
 the person sees. Standard library only, so each of a player's many actions starts fast.
 
 SIM_LINE names the command line it runs on (a player's shell sets it): after a refusal the rest of
-that line is refused too. By hand also use phone|desktop and shot [name], as a run's turn does them
-(sim/README.md, "A person")."""
+that line is refused too. By hand also use phone|desktop, shot [name] and place [name], as a run's
+turn does them (sim/README.md, "A person")."""
 import json
 import os
 import socket
@@ -12,8 +12,8 @@ import sys
 from pathlib import Path
 
 ROOT = Path("/shared/impact/sim")
-COMMANDS = "look, wait, goto, click, type, press, back, text, texts"
-BY_HAND = ("use", "shot")  # what a run does for a turn, from the shell
+COMMANDS = "look, wait, goto, click, type, press, scroll, back, scan, photo, text, texts"
+BY_HAND = ("use", "shot", "place")  # what a run does for a turn, from the shell
 
 
 def state(root=None):
@@ -48,7 +48,8 @@ def main(argv=None) -> int:
     argv = sys.argv[1:] if argv is None else argv
     if len(argv) < 2:
         print(f"usage: sim/act <person> <{COMMANDS.replace(', ', '|')}> [args]\n"
-              "       sim/act <person> use phone|desktop | shot [name]", file=sys.stderr)
+              "       sim/act <person> use phone|desktop | shot [name] | place [name]",
+              file=sys.stderr)
         return 2
     if argv[1] in BY_HAND:
         return said(request(argv[1], person=argv[0], args=argv[2:]))

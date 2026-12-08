@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="900" viewBox="0 0 1200 900">
+  <rect width="1200" height="380" fill="#9cc8ea"/>
+  <rect y="380" width="1200" height="520" fill="#5f9a3c"/>
+  <g stroke="#9a9fa3" stroke-width="5" fill="none">
+    <rect x="0" y="250" width="1200" height="260" fill="#b9bec2" fill-opacity="0.35"/>
+    <path d="M0 250 L260 510 M80 250 L340 510 M160 250 L420 510 M240 250 L500 510 M320 250 L580 510 M400 250 L660 510 M480 250 L740 510 M560 250 L820 510 M640 250 L900 510 M720 250 L980 510 M800 250 L1060 510 M880 250 L1140 510 M960 250 L1200 490 M1040 250 L1200 410 M1120 250 L1200 330"/>
+    <path d="M260 250 L0 510 M340 250 L80 510 M420 250 L160 510 M500 250 L240 510 M580 250 L320 510 M660 250 L400 510 M740 250 L480 510 M820 250 L560 510 M900 250 L640 510 M980 250 L720 510 M1060 250 L800 510 M1140 250 L880 510 M1200 270 L960 510"/>
+  </g>
+  <g fill="#1d1d1f">
+    <ellipse cx="300" cy="610" rx="150" ry="170"/><path d="M280 450 l20 -40 l20 40 z"/>
+    <ellipse cx="560" cy="640" rx="160" ry="160"/><path d="M540 490 l20 -40 l20 40 z"/>
+    <ellipse cx="820" cy="620" rx="145" ry="165"/><path d="M800 465 l20 -40 l20 40 z"/>
+  </g>
+</svg>

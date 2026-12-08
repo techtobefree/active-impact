@@ -165,7 +165,8 @@ def act(world, person, *args):
 def register(world, person, password="password123"):
     """Their account, made on the Me page from the guest the app opens as."""
     c = people.card(world.cast, person)
-    act(world, person, "goto", "/")
+    if "wants to know your location" in act(world, person, "goto", "/"):  # a first open logs
+        act(world, person, "press", "Enter")
     act(world, person, "click", "Me")
     act(world, person, "type", "you@example.com", c.email)
     act(world, person, "type", "e.g. Jordan Kay", c.name)
@@ -177,7 +178,7 @@ def register(world, person, password="password123"):
 def test_each_on_the_device_their_card_says(world):
     sizes = {}
     for p in ("rosa", "ken", "june"):
-        act(world, p, "goto", "/")
+        act(world, p, "goto", "/#/projects")
         sizes[p] = world.evaluate(p, "() => [innerWidth, navigator.maxTouchPoints > 0]")
     assert sizes == {"rosa": [390, True], "ken": [412, True], "june": [1280, False]}
     assert "iPhone" in world.evaluate("rosa", "() => navigator.userAgent")
@@ -188,7 +189,7 @@ def test_each_on_the_device_their_card_says(world):
 def test_a_browsers_clock_is_the_worlds(world):
     """The page reads the time too ("3m ago", a start in the past): its clock is the world's,
     on the person's own timezone, and moves with advance."""
-    act(world, "ken", "goto", "/")
+    act(world, "ken", "goto", "/#/projects")
     page = lambda: world.evaluate("ken", "() => [Date.now() / 1000, Intl.DateTimeFormat()"  # noqa: E731
                                   ".resolvedOptions().timeZone]")
     now, tz = page()
@@ -241,7 +242,7 @@ def test_a_link_out_of_the_world_does_not_open(world):
 
 @browser
 def test_a_control_is_named_by_its_words_an_icon_before_them_aside(world):
-    act(world, "june", "goto", "/")
+    act(world, "june", "goto", "/#/projects")
     assert act(world, "june", "click", "Me") == "now at /#/me"
 
 
@@ -308,6 +309,190 @@ def test_an_android_phone_reads_a_qr_in_the_page_and_an_iphone_cannot(world):
       return (await new BarcodeDetector({ formats: ['qr_code'] }).detect(c)).map((b) => b.rawValue);
     }""" % json.dumps(buf.getvalue().decode())
     for p in ("ken", "rosa"):
-        act(world, p, "goto", "/")
+        act(world, p, "goto", "/#/projects")
     assert world.evaluate("ken", read) == [world.base + "/#/c/abc123"]
     assert world.evaluate("rosa", read) is None
+
+
+# Where a person is, what their camera sees, their photos, what they copy
+
+def test_a_place_is_a_name_and_a_position(tmp_path):
+    f = tmp_path / "places.md"
+    f.write_text("# Places\n\nWords, not a place.\n- Govalle Park: 30.25770, -97.69810\n"
+                 "- the pantry: 30.2, -97.7\n")
+    assert people.places(f) == {"Govalle Park": (30.2577, -97.6981), "the pantry": (30.2, -97.7)}
+    assert "Shoal Creek Greenbelt" in people.places()
+
+
+def test_the_worlds_photos_are_made_once_and_each_says_what_it_shows():
+    set = people.photos()
+    assert len(set) >= 3
+    for ph in set:
+        assert (people.PHOTOS / ph["file"]).stat().st_size and ph["shows"]
+        assert (people.PHOTOS / ph["file"]).with_suffix(".svg").exists()  # what it was made from
+
+
+def by_hand(world, monkeypatch, capsys, *argv):
+    monkeypatch.setattr("sim.act.ROOT", world.root)
+    from sim import act as A
+    code = A.main(list(argv))
+    out = capsys.readouterr()
+    return code, (out.out + out.err).strip()
+
+
+LOCATE = """() => { window.__got = undefined; navigator.geolocation.getCurrentPosition(
+  (p) => { window.__got = [p.coords.latitude, p.coords.longitude]; },
+  (e) => { window.__got = e.code; }); }"""
+
+
+def located(world, person):
+    for _ in range(50):
+        got = world.evaluate(person, "() => window.__got")
+        if got is not None:
+            return got
+        time.sleep(0.1)
+
+
+@browser
+def test_a_person_is_at_a_place_once_they_let_the_page_know(world, monkeypatch, capsys):
+    """A scenario's "at Govalle Park": their phone gives the place's position, once they answer
+    the browser yes. No is the page's refusal, and nowhere is no position; the browser keeps the
+    answer, as it does."""
+    assert by_hand(world, monkeypatch, capsys, "ken", "place", "govalle") == (
+        0, "Ken is at Govalle Park")
+    code, out = by_hand(world, monkeypatch, capsys, "ken", "place", "Mars")
+    assert code == 1 and "no place 'Mars'" in out and "Shoal Creek Greenbelt" in out
+    assert by_hand(world, monkeypatch, capsys, "ken", "place") == (0, "Ken is at Govalle Park")
+    act(world, "ken", "goto", "/#/projects")
+    world.evaluate("ken", LOCATE)
+    assert "wants to know your location" in act(world, "ken", "look")
+    with pytest.raises(ActError, match="answer the pop-up first"):
+        act(world, "ken", "click", "Me")
+    act(world, "ken", "press", "Enter")
+    assert located(world, "ken") == [30.2577, -97.6981]
+    by_hand(world, monkeypatch, capsys, "ken", "place", "Shoal Creek Greenbelt")
+    world.evaluate("ken", LOCATE)  # asked once
+    assert located(world, "ken") == [30.2858, -97.7516]
+
+    by_hand(world, monkeypatch, capsys, "june", "place", "Zilker Park")
+    act(world, "june", "goto", "/#/projects")
+    world.evaluate("june", LOCATE)
+    act(world, "june", "press", "Escape")
+    assert located(world, "june") == 1  # PERMISSION_DENIED
+    world.evaluate("june", LOCATE)
+    assert located(world, "june") == 1
+
+    act(world, "rosa", "goto", "/#/projects")
+    world.evaluate("rosa", LOCATE)
+    act(world, "rosa", "press", "Enter")
+    assert located(world, "rosa") == 2  # at no place of the world: POSITION_UNAVAILABLE
+
+
+@browser
+def test_share_copies_and_paste_texts_what_was_copied(world):
+    with pytest.raises(ActError, match="nothing copied to paste"):
+        act(world, "june", "text", "ken", "look: {paste}")
+    act(world, "june", "goto", "/#/projects")
+    world.evaluate("june", "() => navigator.clipboard.writeText(location.origin + '/#/projects/9')")
+    assert act(world, "june", "text", "ken", "look: {paste}") == "sent to Ken Okafor"
+    assert world.inbox("ken")[-1]["body"] == f"look: {world.base}/#/projects/9"
+
+
+def put_away(world, person):
+    world.evaluate(person, "() => document.getElementById('held-code')?.remove()")
+
+
+def show_code(world, person, link):
+    """Their screen shows a QR of `link`, big, as a code held up does."""
+    import io
+
+    import qrcode
+    import qrcode.image.svg
+    buf = io.BytesIO()
+    qrcode.make(link, image_factory=qrcode.image.svg.SvgPathImage).save(buf)
+    world.evaluate(person, """() => {
+      const d = document.createElement('div');
+      d.id = 'held-code';
+      d.style = 'position:fixed;inset:0;background:#fff;display:grid;place-items:center;z-index:99';
+      d.innerHTML = %s.replace(/width="[^"]*" height="[^"]*"/, 'width="300" height="300"');
+      document.body.append(d);
+    }""" % json.dumps(buf.getvalue().decode()))
+
+
+@browser
+def test_an_iphones_camera_app_opens_the_link_in_a_code_it_is_pointed_at(world):
+    act(world, "june", "goto", "/#/projects")
+    show_code(world, "june", world.base + "/#/c/abc123")
+    said = act(world, "rosa", "scan", "june")
+    assert said.startswith("the camera app read a link; tapped, it opened\nnow at /#/c/abc123")
+    put_away(world, "june")
+    assert act(world, "rosa", "scan", "june") == "the camera app finds no code on June's screen"
+    with pytest.raises(ActError, match="that is your own phone"):
+        act(world, "rosa", "scan", "rosa")
+    with pytest.raises(ActError, match="no one called Bob"):
+        act(world, "rosa", "scan", "Bob")
+    with pytest.raises(ActError, match="scan points a phone's camera: use phone first"):
+        act(world, "june", "scan", "rosa")
+
+
+@browser
+def test_an_android_phones_scanner_reads_the_screen_its_camera_is_pointed_at(world):
+    """The app's own scanner (Android: BarcodeDetector) asks for the camera once; the camera shows
+    what it is pointed at, and the app reads the code there."""
+    act(world, "june", "goto", "/#/projects")
+    show_code(world, "june", world.base + "/#/c/abc123")
+    act(world, "ken", "goto", "/#/projects")
+    assert "wants to use your camera" in act(world, "ken", "click", "Scan a code to check in")
+    act(world, "ken", "press", "Enter")
+    screen = act(world, "ken", "look")  # the scanner over the whole screen, and nothing under it
+    assert "Point at someone's Active Impact code" in screen and "Point your camera at" not in screen
+    assert act(world, "ken", "scan", "june") == "now at /#/c/abc123"
+    act(world, "ken", "click", "Scan a code to check in")  # the camera's answer is kept, and
+    assert "Point at someone's" in act(world, "ken", "look")  # it shows the room, not the code
+    put_away(world, "june")
+    assert act(world, "ken", "scan", "june") == (
+        "the camera shows June's screen; the app has read nothing from it")
+    act(world, "ken", "click", "Cancel")
+
+
+@browser
+def test_a_photo_is_picked_from_the_worlds_set_and_read_by_what_it_shows(world):
+    act(world, "june", "goto", "/#/log")
+    act(world, "june", "press", "Escape")  # where are you? no
+    with pytest.raises(ActError, match="no photo picker is open"):
+        act(world, "june", "photo", "tree")
+    picker = act(world, "june", "click", "Add a photo")
+    assert "the photo picker is open" in picker and "- a young tree just planted" in picker
+    with pytest.raises(ActError, match="pick a photo: photo <what it shows>"):
+        act(world, "june", "press", "Enter")
+    with pytest.raises(ActError, match='no one photo shows "trash bag"'):
+        act(world, "june", "photo", "trash bag")  # the bags, and the creek's one bag
+    act(world, "june", "photo", "the tree")
+    screen = act(world, "june", "look")
+    assert "[photo: a young tree just planted in fresh dark soil" in screen
+    assert re.search(r'file "📷 Change photo" \(a photo picked\)', screen)
+    act(world, "june", "click", "Change photo")
+    act(world, "june", "press", "Escape")  # closed with nothing picked: as it was
+    assert "[photo: a young tree" in act(world, "june", "look")
+
+
+@browser
+def test_a_camera_app_reads_an_events_printed_sign(world):
+    register(world, "rosa")
+    act(world, "rosa", "click", "Home")
+    act(world, "rosa", "click", "New service project")
+    screen = act(world, "rosa", "look")
+    at = datetime.fromtimestamp(world.clock() + 3600, ZoneInfo("America/Chicago"))
+    act(world, "rosa", "type", re.search(r"Title\n\[(e\d+)\]", screen)[1], "Pantry sort")
+    act(world, "rosa", "type", "Where to meet", "the food pantry")
+    act(world, "rosa", "type", re.search(r"\[(e\d+)\] datetime-local", screen)[1],
+        at.strftime("%Y-%m-%d %H:%M"))
+    assert re.match(r"now at /#/projects/\d+", act(world, "rosa", "click", "Create project"))
+    with pytest.raises(ActError, match='no sign for "Gala"'):
+        act(world, "ken", "scan", "sign", "Gala")
+    code = sql(world, "SELECT checkin_code FROM events")[0][0]
+    act(world, "ken", "goto", "/#/projects")
+    said = act(world, "ken", "scan", "sign", "pantry")
+    assert said.startswith(f"the camera app read a link; tapped, it opened\nnow at /#/c/{code}")
+    assert "I agree" in act(world, "ken", "look")
+

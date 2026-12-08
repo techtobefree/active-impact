@@ -2,10 +2,14 @@
 as the world runs, on the device their card says: an iPhone, an Android phone or a desktop. A person
 reads only the page and their texts; what goes wrong underneath goes to the world's side log. Each
 browser's clock is the world's (Playwright's clock: the page's Date moves with `advance`, its
-timers run in real time). Ported from Lit's sim/people.py, cut to what this app has. Everything
-here runs on the world's event loop."""
+timers run in real time). A person is at a place of the world's (sim/places.md), points their
+phone's camera at another's screen or an event's sign (scan), and picks a photo of the world's
+(sim/photos) when the app asks for one. Ported from Lit's sim/people.py, cut to what this app has.
+Everything here runs on the world's event loop."""
 import asyncio
+import base64
 import dataclasses
+import io
 import json
 import os
 import re
@@ -14,7 +18,11 @@ from datetime import datetime, timezone
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
+import psycopg
+import qrcode
+import qrcode.image.svg
 from playwright.async_api import Error as PlaywrightError
+from playwright.async_api import FileChooser
 from playwright.async_api import TimeoutError as PlaywrightTimeout
 from playwright.async_api import async_playwright
 
@@ -26,12 +34,17 @@ PAGE_JS = (Path(__file__).parent / "page.js").read_text()
 MODULES = Path(__file__).parent / "node_modules"
 BARCODE_JS = MODULES / "barcode-detector/dist/iife/polyfill.js"
 ZXING = MODULES / "zxing-wasm/dist/reader"
+LITTLE = {"a", "an", "the", "and", "of", "by", "in", "on", "at", "with", "one", "some", "my",
+          "photo", "picture"}  # words that name no one photo
+PLACES = Path(__file__).parent / "places.md"
+PHOTOS = Path(__file__).parent / "photos"
 CHROME = "/usr/bin/google-chrome"
 # 390 wide with touch; 412 wide with touch; 1280 by 720
 DEVICES = {"iphone": "iPhone 14", "android": "Pixel 7", "desktop": "Desktop Chrome"}
 PHONES = ("iphone", "android")
 TIMEZONE = "America/Chicago"  # a card's clock unless it names another
-ACTIONS = ("goto", "click", "type", "press", "back")  # what can take a person to another page
+# what can take a person to another page
+ACTIONS = ("goto", "click", "type", "press", "back", "scan", "photo")
 
 
 class ActError(Exception):
@@ -65,6 +78,55 @@ def card(cast: Path, key: str) -> Card:
                 front.get("timezone") or TIMEZONE, text[head.end() if head else 0:].strip())
 
 
+def places(file: Path = PLACES) -> dict[str, tuple[float, float]]:
+    """sim/places.md: each place's name and its position, `- <name>: <lat>, <lon>`."""
+    return {m[1]: (float(m[2]), float(m[3])) for m in re.finditer(
+        r"^- (.+?): (-?\d+\.\d+), (-?\d+\.\d+)\s*$", file.read_text(), re.M)}
+
+
+def photos(dir: Path = PHOTOS) -> list[dict]:
+    """sim/photos/index.md: each photo's file and what it shows, `- <file>: <what it shows>`."""
+    return [{"file": m[1], "shows": m[2]} for m in re.finditer(
+        r"^- (\S+\.jpg): (.+?)\s*$", (dir / "index.md").read_text(), re.M)]
+
+
+class Prompt:
+    """A question the browser puts to the person (may this site know your location, use your
+    camera?), held as a pop-up until they answer: Allow is True, Don't Allow False; left unanswered
+    (the page reloaded) None, so it asks again next time, as a browser does."""
+    type = "permission"
+
+    def __init__(self, message):
+        self.message = message
+        self.answered = asyncio.get_running_loop().create_future()
+
+    async def accept(self):
+        self.answered.done() or self.answered.set_result(True)
+
+    async def dismiss(self):
+        self.answered.done() or self.answered.set_result(False)
+
+    async def ignore(self):
+        self.answered.done() or self.answered.set_result(None)
+
+
+class Picker:
+    """The photo picker the app opened (a file input): held as a pop-up until a photo is picked
+    (photo <words>) or it is closed (Escape)."""
+    type = "picker"
+
+    def __init__(self, chooser: FileChooser, set: list[dict]):
+        self.chooser, self.set = chooser, set
+
+    async def accept(self):
+        raise ActError("pick a photo: photo <what it shows>, or press Escape to close the picker")
+
+    async def dismiss(self):
+        pass  # closed with nothing picked: the page is as it was
+
+    ignore = dismiss
+
+
 @dataclass(eq=False)
 class Person:
     card: Card
@@ -77,11 +139,16 @@ class Person:
     mark: object = None  # the page before the action being answered (page.js mark())
     inflight: set = field(default_factory=set)
     downloads: list = field(default_factory=list)  # begun since the last action's line
+    clipboard: str | None = None
+    allowed: dict = field(default_factory=dict)  # what this browser was told: location, camera
 
 
 class People:
-    def __init__(self, base: str, cast: Path, dir: Path, now):
-        self.base, self.cast, self.dir, self.now = base, cast, dir, now
+    def __init__(self, base: str, cast: Path, dir: Path, now, db: str | None = None):
+        self.base, self.cast, self.dir, self.now, self.db = base, cast, dir, now, db
+        self.places, self.where = places(), {}  # the world's places; where each person is
+        self.photo_set = None  # the world's photos, each with its colors (eye, at first need)
+        self.eye = None  # the world's own page: reads a code, draws a sign, knows a photo
         self.wait_s = float(os.environ.get("SIM_WAIT_S") or 60)
         self.slow_ms = float(os.environ.get("SIM_SLOW_MS") or 2000)
         self.load_s = 30  # the longest an action waits for the page it opened to load
@@ -111,6 +178,10 @@ class People:
         await ctx.clock.install(time=self.now())  # the world's time, moved by set_time
         p = Person(c, ctx)
         note = lambda kind, **more: self.log(person=key, step=p.step, kind=kind, **more)  # noqa: E731
+        await ctx.expose_binding("__simCopied", lambda _, text: setattr(p, "clipboard", text))
+        await ctx.expose_binding("__simAsk", lambda _, kind: self.ask(p, kind))
+        await ctx.expose_binding("__simWhere", lambda _: self.position(key))
+        await ctx.add_init_script(f"window.__simPhotos = {json.dumps(await self.photo_sigs())};")
         await ctx.add_init_script(PAGE_JS)
 
         async def refuse(route):  # nothing leaves the world
@@ -123,9 +194,13 @@ class People:
         def dialog(d):
             p.dialog = d
             note("dialog", type=d.type, text=d.message)
+        def picker(fc):
+            p.dialog = Picker(fc, self.photo_set)
+            note("picker")
         def opened(pg):
             pg.on("dialog", dialog)
             pg.on("download", lambda d: p.downloads.append(d))
+            pg.on("filechooser", picker)
         ctx.on("page", opened)
         ctx.on("console", lambda m: m.type == "error" and not m.text.startswith(
             "Failed to load resource") and note("console", text=m.text))
@@ -151,6 +226,28 @@ class People:
         p.page = await ctx.new_page()
         self.all[key] = p
         return p
+
+    async def ask(self, p, kind) -> bool:
+        """The browser asks the person once (a pop-up they answer) and keeps their answer for this
+        site: may it know their location, use their camera?"""
+        if p.allowed.get(kind) is not None:
+            return p.allowed[kind]
+        host = self.base.split("//", 1)[1]
+        q = Prompt(f"{host} wants to {'know your location' if kind == 'location' else 'use your camera'}")
+        while p.dialog is not None:  # one pop-up at a time
+            await asyncio.sleep(0.1)
+        p.dialog = q
+        self.log(person=p.card.key, step=p.step, kind="asked", what=kind)
+        yes = await q.answered
+        if yes is not None:
+            p.allowed[kind] = yes
+            self.log(person=p.card.key, step=p.step, kind="answered", what=kind, allow=yes)
+        return bool(yes)
+
+    def position(self, key):
+        """Where the person is, as their phone gives it: the place the world says, else none."""
+        at = self.places.get(self.where.get(key))
+        return {"lat": at[0], "lon": at[1]} if at else None
 
     async def barcode_detector(self, ctx):
         """Android's Chrome reads a QR in the page (BarcodeDetector), as the app's scanner asks
@@ -201,7 +298,8 @@ class People:
                 ("press", "enter"), ("press", "escape"), ("click", "ok"))
             if p.dialog and cmd == "look":
                 return shows(p.dialog)
-            if p.dialog and not answers and cmd not in ("text", "texts"):
+            picking = cmd == "photo" and isinstance(p.dialog, Picker)
+            if p.dialog and not answers and not picking and cmd not in ("text", "texts"):
                 raise ActError(f"answer the pop-up first.\n{shows(p.dialog)}")
             start = p.page.url
             if cmd in ACTIONS and not p.dialog:  # a pop-up's answer is the action that opened it
@@ -258,6 +356,30 @@ class People:
         await self.or_dialog(p, h.tap() if p.card.device in PHONES
                              else h.click(no_wait_after=True))  # after() waits for a page
 
+    async def do_scroll(self, p, args):
+        """Swipes the page: down or up a screen, or until a thing on it (a ref from look, or words
+        it shows, an image's name) is in the middle of the screen, as a person holding up a code
+        does."""
+        what = " ".join(args).strip().strip('"')
+        if what.lower() in ("", "down", "up"):
+            await p.page.evaluate("d => scrollBy(0, d * innerHeight * 0.8)",
+                                  -1 if what.lower() == "up" else 1)
+            return
+        if re.fullmatch(r"e\d+", what):
+            h = await self.target(p, what)
+            await h.evaluate("e => e.scrollIntoView({block: 'center'})")
+            return
+        if not await p.page.evaluate("""(w) => {
+            const want = w.toLowerCase();
+            const own = (e) => (e.tagName === 'IMG' ? e.alt : e.getAttribute('aria-label')
+              || [...e.childNodes].filter((n) => n.nodeType === 3).map((n) => n.textContent).join(' '));
+            const hit = [...document.body.querySelectorAll('*')].find((e) => e.getClientRects().length
+              && (own(e) || '').toLowerCase().includes(want));
+            hit?.scrollIntoView({ block: 'center' });
+            return !!hit;
+        }""", what):
+            raise ActError(f'nothing on the page shows "{what}". Look again.')
+
     async def do_type(self, p, args):
         if len(args) < 2:
             raise ActError("type <ref or name> <text>")
@@ -301,8 +423,90 @@ class People:
         # A name unquoted is its words (./act text Grace Holloway "...", Lit's run 1): the longest
         # run of them that names someone in the cast, else the first word.
         n = next((n for n in range(len(args) - 1, 0, -1) if self.whom(" ".join(args[:n]))[0]), 1)
-        return await self.send(p.card.key, p.card.name, " ".join(args[:n]), " ".join(args[n:]),
-                               p.step)
+        body = " ".join(args[n:])
+        if "{paste}" in body:  # what they last copied (Share copies the link)
+            if p.clipboard is None:
+                raise ActError("nothing copied to paste")
+            body = body.replace("{paste}", p.clipboard)
+        return await self.send(p.card.key, p.card.name, " ".join(args[:n]), body, p.step)
+
+    async def do_scan(self, p, args):
+        """Points their phone's camera at another person's screen, as that person left it, or at
+        an event's printed sign. With the app's scanner open (Android: BarcodeDetector) the camera
+        shows it and the app reads it; else the phone's camera app reads the code and opens its
+        link, as an iPhone's does."""
+        if p.card.device not in PHONES:
+            raise ActError("scan points a phone's camera: use phone first")
+        if not args:
+            raise ActError("scan <person> (their screen) or scan sign <project> (an event's sign)")
+        start = p.page.url
+        if args[0].lower() == "sign":
+            picture, seen = await self.sign(" ".join(args[1:]))
+        else:
+            key, name = self.whom(" ".join(args))
+            if key is None:
+                raise ActError(f"no one called {name} in the world")
+            if key == p.card.key:
+                raise ActError("that is your own phone")
+            picture, seen = await self.screen(key), f"{name.split()[0]}'s screen"
+            if picture is None:
+                raise ActError(f"{seen} shows nothing: they have nothing open")
+        self.log(person=p.card.key, step=p.step, kind="scan", at=seen)
+        src = "data:image/png;base64," + base64.b64encode(picture).decode()
+        if await self.camera_open(p):
+            await p.page.evaluate("s => window.__sim.point(s)", src)
+            loop = asyncio.get_running_loop()
+            end = loop.time() + 5
+            while loop.time() < end and await p.page.evaluate("() => window.__sim.cameraOpen()"):
+                await asyncio.sleep(0.1)  # the app reads it and puts the camera away
+            if await p.page.evaluate("() => window.__sim.cameraOpen()"):
+                return f"the camera shows {seen}; the app has read nothing from it"
+            return None
+        link = await self.read_code(src)
+        if link is None:
+            return f"the camera app finds no code on {seen}"
+        if not link.startswith(self.base + "/"):
+            return f'the camera app read "{link}", a link that does not open here'
+        said = await self.going(p.page.goto(link, wait_until="commit", timeout=self.load_s * 1000))
+        return "\n".join(["the camera app read a link; tapped, it opened",
+                          said or await self.after(p, start)])
+
+    async def camera_open(self, p) -> bool:
+        """Whether the app has the camera open, as a person sees its viewfinder. An Android app's
+        scanner opens a moment after its screen draws (it checks the BarcodeDetector first), so
+        they give it that moment; an iPhone has no in-app scanner to wait for."""
+        if p.page.url == "about:blank":
+            return False
+        loop = asyncio.get_running_loop()
+        end = loop.time() + (3 if p.card.device == "android" else 0)
+        while not await p.page.evaluate("() => window.__sim.cameraOpen()"):
+            if loop.time() >= end:
+                return False
+            await asyncio.sleep(0.1)
+        return True
+
+    async def do_photo(self, p, args):
+        """Answers the open photo picker with the world's photo their words name."""
+        if not isinstance(p.dialog, Picker):
+            raise ActError("no photo picker is open: tap where the page asks for a photo")
+        photo = self.photo_named(" ".join(args))
+        picker, p.dialog = p.dialog, None
+        self.log(person=p.card.key, step=p.step, kind="photo", file=photo["file"])
+        await picker.chooser.set_files(PHOTOS / photo["file"])
+
+    def photo_named(self, words):
+        """The one photo whose description has the most of their words (whole words, a plural
+        as its singular, little words aside); a tie names none."""
+        def stems(text):
+            return {w.rstrip("s") for w in re.findall(r"[a-z]+", text.lower()) if w not in LITTLE}
+        want = stems(words)
+        if not want:
+            raise ActError("photo <what it shows>, as the picker lists them")
+        scored = sorted(((len(want & stems(ph["shows"])), ph) for ph in self.photo_set),
+                        key=lambda x: -x[0])
+        if not scored[0][0] or len(scored) > 1 and scored[1][0] == scored[0][0]:
+            raise ActError(f'no one photo shows "{words}". {shows(Picker(None, self.photo_set))}')
+        return scored[0][1]
 
     async def do_texts(self, p, _):
         key = p.card.key
@@ -318,6 +522,80 @@ class People:
                 out.append(f'- you to {t["to_name"]}, {self.when(t["at"], p)}: "{t["body"]}"')
         self.texts_seen[key] = len(self.texts)
         return "\n".join(out)
+
+    # What the camera sees, and the world's own page that reads it
+
+    async def screen(self, key) -> bytes | None:
+        """Their screen as they left it: what a camera pointed at their phone sees."""
+        q = self.all.get(key)
+        if q is None or q.page.url == "about:blank":
+            return None
+        return await q.page.screenshot()
+
+    async def sign(self, words) -> tuple[bytes, str]:
+        """The printed sign of the project's event going on or next: its check-in code, as the
+        lead screen shows it (#/c/<code>), on a sheet."""
+        def find():
+            with psycopg.connect(self.db) as c:
+                return c.execute(
+                    "SELECT p.title, e.checkin_code FROM events e JOIN projects p "
+                    "ON p.id = e.project_id WHERE e.status = 'open' AND p.title ILIKE %s "
+                    "AND now() <= e.starts_at + make_interval(mins => e.expected_minutes) "
+                    "ORDER BY e.starts_at", (f"%{words.strip()}%",)).fetchall()
+        rows = await asyncio.to_thread(find) if words.strip() else []
+        if not rows:
+            raise ActError(f'no sign for "{words}": scan sign <the project\'s name>')
+        if len({r[0] for r in rows}) > 1:
+            raise ActError(f"signs for {', '.join(sorted({r[0] for r in rows}))}: say which")
+        title, code = rows[0]
+        buf = io.BytesIO()
+        qrcode.make(f"{self.base}/#/c/{code}",
+                    image_factory=qrcode.image.svg.SvgPathImage).save(buf)
+        svg = re.sub(r'width="[^"]*" height="[^"]*"', 'width="520" height="520"',
+                     buf.getvalue().decode(), count=1)
+        eye = await self.open_eye()
+        await eye.set_content(
+            '<body style="margin:0;width:620px;height:800px;background:#fff;font:600 30px sans-serif;'
+            'text-align:center"><p style="margin:40px 20px 10px">' + escape(title) + '</p>'
+            '<p style="margin:0 0 20px;font-weight:400">Scan to check in</p>' + svg +
+            f'<p style="font:400 22px monospace">{code}</p></body>')
+        shot = await eye.screenshot(clip={"x": 0, "y": 0, "width": 620, "height": 800})
+        await eye.goto(self.base + "/__sim/eye")
+        return shot, f"the sign for {title}"
+
+    async def read_code(self, src) -> str | None:
+        """What a camera app reads from a picture: a QR's text, if there is one."""
+        eye = await self.open_eye()
+        return await eye.evaluate("""async (src) => {
+            const im = new Image(); im.src = src; await im.decode();
+            const found = await new BarcodeDetector({ formats: ['qr_code'] }).detect(im);
+            return found.length ? found[0].rawValue : null;
+        }""", src)
+
+    async def open_eye(self):
+        if self.eye is None:
+            if self.browser is None:
+                self.pw = await async_playwright().start()
+                self.browser = await self.pw.chromium.launch(executable_path=CHROME, headless=True)
+            ctx = await self.browser.new_context(viewport={"width": 800, "height": 900})
+            await self.barcode_detector(ctx)
+            await ctx.add_init_script(PAGE_JS)
+            await ctx.route(f"{self.base}/__sim/eye", lambda route: route.fulfill(
+                body="<!doctype html><title>the world's eye</title>", content_type="text/html"))
+            self.eye = await ctx.new_page()
+            await self.eye.goto(self.base + "/__sim/eye")
+        return self.eye
+
+    async def photo_sigs(self) -> list[dict]:
+        """The world's photos, each with its colors, for a page to tell one when it shows it."""
+        if self.photo_set is None:
+            eye, set = await self.open_eye(), photos()
+            for ph in set:
+                src = "data:image/jpeg;base64," + base64.b64encode(
+                    (PHOTOS / ph["file"]).read_bytes()).decode()
+                ph["sig"] = await eye.evaluate("s => window.__sim.signature(s)", src)
+            self.photo_set = set
+        return [{"shows": ph["shows"], "sig": ph["sig"]} for ph in self.photo_set]
 
     # What a command leans on
 
@@ -343,6 +621,8 @@ class People:
             p.pending = task
 
     async def answer(self, p, yes):
+        if yes and isinstance(p.dialog, Picker):
+            await p.dialog.accept()  # says to pick a photo; the picker stays open
         d, p.dialog = p.dialog, None
         await (d.accept() if yes else d.dismiss())
         if p.pending:
@@ -524,7 +804,8 @@ class People:
         drawn itself (its requests done) before time is said to have moved."""
         for p in self.browsers():
             if p.dialog:
-                await self.answer(p, False)
+                d, p.dialog, p.pending = p.dialog, None, None
+                await (d.ignore() if isinstance(d, (Prompt, Picker)) else d.dismiss())
             for pg in p.ctx.pages:
                 if pg.url != "about:blank":
                     try:
@@ -541,9 +822,20 @@ class People:
 
 def shows(d) -> str:
     """A pop-up, as a person sees it."""
+    if d.type == "permission":
+        return (f'the browser asks:\n"{d.message}"\n'
+                "press Enter to Allow, or Escape for Don't Allow")
+    if d.type == "picker":
+        return "\n".join(["the photo picker is open (Take Photo, Photo Library). Photos on this "
+                          "phone:", *(f"- {ph['shows']}" for ph in d.set),
+                          "photo <what it shows> picks one; press Escape to close it"])
     if d.type == "alert":
         return f'a pop-up is showing:\n"{d.message}"\npress Enter for OK'
     return f'a question is showing:\n"{d.message}"\npress Enter for OK, or Escape for Cancel'
+
+
+def escape(s: str) -> str:
+    return s.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
 
 
 def brief(e) -> str:

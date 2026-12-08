@@ -6,8 +6,8 @@ what they find. Prime: "make an accurate as accurate as necessary simulation so 
 anticipate their needs", and not expensive. The pattern is Lit Coaching's (`/code/lit/sim`), itself
 TK Homes', cut to what this app needs: there is no mail and no AI in the app, so neither is here.
 
-This folder is the ground they stand on (a throwaway world, a browser for each person) and the
-people (`cast/`).
+This folder is the ground they stand on (a throwaway world, a browser for each person, the world's
+places and photos) and the people (`cast/`). `sim/smoke` walks the check-in path end to end.
 
 Nothing here touches the dev app or its data: a world is its own database, an app on a loopback
 port that is not :8000, and browsers that refuse any other host.
@@ -53,17 +53,21 @@ sim/act <person> <command> [args]
 
 | command | |
 |---|---|
-| `look` | the screen as text: visible words in reading order, a heading as `# ...`, each control on its own line with a ref (`[e3] button "Create account"`). A text box says what is typed in it (`= "Rosa"`), or that it is empty with the grey placeholder a person sees; a box with no label of its own says `(no label)`, its label's words on the line above, as the page draws them. A toggle says `on`, `off` or `part on`; shapes that move with no words (a spinner) read as `[animation: 3 shapes]`, an image as its alt |
+| `look` | the screen as text: visible words in reading order, a heading as `# ...`, each control on its own line with a ref (`[e3] button "Create account"`). A text box says what is typed in it (`= "Rosa"`), or that it is empty with the grey placeholder a person sees; a box with no label of its own says `(no label)`, its label's words on the line above, as the page draws them. A toggle says `on`, `off` or `part on`; shapes that move with no words (a spinner) read as `[animation: 3 shapes]`, a photo of the world's set by what it shows (`[photo: a young tree just planted...]`), any other image as its alt. A layer over the whole screen (the app's scanner) is all it shows, as it is all a person sees |
 | `wait` | sit and watch the screen: the screen as `look` shows it once anything on it changes (or a pop-up opens), else `nothing on the screen changed in 60 s` (`SIM_WAIT_S`) |
 | `goto <url or /path>` | open a page of this world (a link someone sent); any other host is refused |
 | `click <target>` | tap (phone) or click (desktop); on a list to pick from (a select) it picks nothing and says to use `type` |
 | `type <target> <text>` | fill a box, or choose an option by its words; a date and time box takes `2026-12-09 09:00` |
-| `press <key>` | `Enter`, `Escape`, `Tab`, `Backspace`...; with a pop-up showing, Enter is OK and Escape Cancel |
+| `press <key>` | `Enter`, `Escape`, `Tab`, `Backspace`...; with a pop-up showing, Enter is OK (Allow) and Escape Cancel (Don't Allow) |
+| `scroll <target>` | swipe until it is in the middle of the screen (a ref, a control's name, words on the page, an image's name), or `scroll down` / `up` a screen: how a leader holds up a code |
 | `back` | the browser's Back |
-| `text <person> <message>` | a text message, as from their phone. Someone outside the cast, by name, gets it too, kept in the side log; they never play |
+| `scan <person>` | point their phone's camera at that person's screen as they left it; `scan sign <project>` at the printed sign of its event going on or next. See The camera |
+| `photo <words>` | pick the photo whose description has their words, in the photo picker the app opened |
+| `text <person> <message>` | a text message, as from their phone; `{paste}` in it is what they last copied (Share copies the link). Someone outside the cast, by name, gets it too, kept in the side log; they never play |
 | `texts` | their text messages, oldest first, the new ones marked |
 
-Two more for whoever plays by hand: `use phone` or `use desktop` puts the device in their hand from
+Three more for whoever plays by hand (a scenario's turn does them): `place <name>` puts them at one
+of the world's places (below), `place` alone says where they are. `use phone` or `use desktop` puts the device in their hand from
 now on, a browser each, kept for the world, so the one put down is as they left it when picked up
 again (says where it is: `on their phone, nothing open`); their phone is their card's, an iPhone
 for someone whose card is a desktop. `shot [name]` saves their screen, the whole page, in the
@@ -98,6 +102,40 @@ use the camera app). Chrome on Linux has none, so an Android phone gets one: the
 polyfill (`sim/package.json`), its zxing reader served from the world's own address so nothing leaves
 it. An iPhone and a desktop have none, as Safari and desktop Chrome on Linux.
 
+**Where they are.** `sim/places.md` names the world's places (Govalle Park, Shoal Creek
+Greenbelt...) with each one's position. A person at a place gives the page that position, once they
+let it: the first time a page asks, the browser asks them (`"... wants to know your location"`,
+Enter to Allow, Escape for Don't Allow) and keeps the answer, as browsers do. Allowed, at no place,
+the page gets no position.
+
+**The camera.** `scan` points their phone at a screen or a sign. With the app's own scanner open
+(Android: `BarcodeDetector`, which the app asks the camera for, a pop-up like the location's), the
+camera shows what it is pointed at and the app reads it, or not: the code may be half off the
+screen (`the camera shows Rosa's screen; the app has read nothing from it`). Otherwise the phone's
+camera app reads the code and opens its link, as an iPhone's does; a desktop has no camera to
+point. A camera opened afresh shows the room, a grey blur, until it is pointed at something. The
+sign is the event's check-in QR (`#/c/<code>`) on a sheet, as the leader would print it.
+
+**Photos.** When the app opens its photo picker, the picker is a pop-up listing the world's photos
+by what each shows; `photo <words>` picks one, Escape closes it. The set is `sim/photos/`: four
+simple drawings (`<name>.svg`) made once into JPEGs by `make.py` (`.venv/bin/python -m
+sim.photos.make`), and `index.md`, what each shows. A page that shows one of them, shrunk and
+re-encoded as the app does, reads as `[photo: what it shows]`, known by its colors.
+
+## The check-in path: `sim/smoke`
+
+```sh
+sim/smoke   # a fresh world (none may be running); about two minutes
+```
+
+Rosa, a leader on her iPhone, posts a project with an event this morning and a waiver, and texts
+Ken the link Share copied; Ken, a guest on his Android phone, opens it and RSVPs; at the park at 10
+she holds up the event's code and his in-app scanner reads it off her screen; he agrees to the
+waiver, logs a service with a photo, and at noon, the event over, scans her code again from the app
+bar, checks out, and holds 2 tokens for the 2 hours. It drives `sim/world` and `sim/act` as a run
+does and prints each step; it answers yes whenever the browser asks. The first step that goes wrong
+stops it, loudly, and leaves the world up to look at; green, it stops the world.
+
 ## What goes wrong underneath
 
 Console errors, page errors, failed requests, HTTP errors (with the reply) and responses slower than
@@ -110,4 +148,8 @@ The role-player never sees them.
 defaults read the world's clock; the app's `now()` and each browser's move with `advance`; a world
 begins at `--at`; each person on their card's device; Rosa, on her iPhone, makes a project whose
 event is tomorrow at 9 am, and a day later, at 9:30, the log screen offers it as going on now while
-the evening before reads as past; Android reads a QR in the page and an iPhone cannot.
+the evening before reads as past; Android reads a QR in the page and an iPhone cannot; a place
+is a position the page gets once allowed; Share's copy is pasted into a text; an iPhone's camera
+app opens the link in a code on a screen, an Android scanner reads a screen through its camera and
+a fresh camera shows the room; a photo is picked from the set and read by what it shows; a camera
+app reads an event's printed sign.
