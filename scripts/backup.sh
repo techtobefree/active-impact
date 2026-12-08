@@ -1,10 +1,11 @@
 #!/bin/bash
-# Dump the production database. Run on the VM (cron-able). Keeps 14 days.
-#   0 3 * * * /opt/active-impact/scripts/backup.sh
-set -e
-cd "$(dirname "$0")/.."
+# Backs up the live database (docs/design/DEPLOYMENT.md, "Backups"). Run on the box: dumps it into
+# /opt/active-impact/backups/<UTC time>.sql.gz and prints that path. deploy.sh runs it before every
+# ship and keeps a copy on the dev box.
+set -euo pipefail
+cd /opt/active-impact
 mkdir -p backups
-docker compose -f docker-compose.prod.yml exec -T postgres \
-  pg_dump -U postgres impact > "backups/impact-$(date +%F).sql"
-find backups -name 'impact-*.sql' -mtime +14 -delete
-echo "backup written: backups/impact-$(date +%F).sql"
+f=backups/$(date -u +%Y%m%d-%H%M%S).sql.gz
+docker compose -f docker-compose.prod.yml exec -T postgres pg_dump -U postgres impact | gzip > "$f.part"
+mv "$f.part" "$f"
+echo "$f"

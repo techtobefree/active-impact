@@ -221,7 +221,7 @@ export function render() {
 export function refresh() { return render(); }
 
 // Auto-reload an open tab when a new build is deployed, so it never runs stale
-// code. /api/version changes on every server (re)start. Two safety rules:
+// code. /api/version changes with each deploy (each server start, in dev). Two safety rules:
 // 1. NEVER reload while the user has typed into a form (a reload would wipe it);
 //    retry on the next check instead.
 // 2. Purge SW caches before reloading so the reload fetches the NEW bundle,

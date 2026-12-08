@@ -49,20 +49,13 @@ Three layers:
   screenshots each step, and asserts each screen against expectations (e.g. a
   validation error must state *why*). Run on demand: `cd e2e && npm install && BASE_URL=… npx playwright test`.
 
-## Deploy (given a domain)
-
-The full runbook is [`docs/design/DEPLOYMENT.md`](docs/design/DEPLOYMENT.md). In short:
+## Deploy
 
 ```bash
-# On a VM with Docker, a DNS A record -> its IP, and ports 80/443 open:
-./deploy.sh user@your-vm             # ships code, then guides .env creation
-# set SITE_ADDRESS=your-domain and POSTGRES_PASSWORD in .env on the VM, then:
-./deploy.sh user@your-vm             # builds, applies schema, starts Caddy+app+Postgres
-curl https://your-domain/api/health  # {"ok":true,"db":true}  (Caddy auto-issues the cert)
+./deploy.sh          # ships origin/main to https://sidekick.center, backed up first, checked live after
 ```
 
-Config is two knobs (`SITE_ADDRESS`, `POSTGRES_PASSWORD`) — see `.env.example`.
-Backups: `scripts/backup.sh` (cron-able `pg_dump`).
+The runbook, undo included, is [`docs/design/DEPLOYMENT.md`](docs/design/DEPLOYMENT.md).
 
 ## Layout
 

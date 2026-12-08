@@ -1,38 +1,21 @@
-# Active Impact production stack: Caddy (HTTPS) -> app -> Postgres.
-#
-#   cp .env.example .env      # then edit SITE_ADDRESS, POSTGRES_PASSWORD
-#   docker compose -f docker-compose.prod.yml up -d --build
-#
-# Caddy terminates TLS for SITE_ADDRESS and proxies to the app. The app and DB
-# are NOT published to the host -- only reachable through Caddy.
+# Active Impact on its server (docs/design/DEPLOYMENT.md), at /opt/active-impact with its .env:
+# app -> Postgres, neither publishing a port. The box's front door is Lit's Caddy (HTTPS), which
+# deploy.sh gives Caddyfile as Active Impact's site. The app's image is built on the box from the
+# commit's source (deploy.sh), so this file names its tag.
+name: active-impact
 
 services:
-  caddy:
-    image: caddy:2-alpine
-    restart: unless-stopped
-    ports:
-      - "80:80"
-      - "443:443"
-    environment:
-      SITE_ADDRESS: ${SITE_ADDRESS:-:80}
-    volumes:
-      - ./Caddyfile:/etc/caddy/Caddyfile:ro
-      - caddy_data:/data
-      - caddy_config:/config
-    depends_on:
-      - app
-    logging: { driver: json-file, options: { max-size: "10m", max-file: "3" } }
-
   app:
-    build: .
+    image: active-impact-app:${TAG:?set TAG}
     restart: unless-stopped
     environment:
       DATABASE_URL: postgres://postgres:${POSTGRES_PASSWORD}@postgres:5432/impact
       PORT: 8000
+      SITE_ADDRESS: ${SITE_ADDRESS:?set SITE_ADDRESS}  # the VAPID subject (app/push.py)
+      VERSION: ${TAG}  # /api/version
     depends_on:
       postgres:
         condition: service_healthy
-    # no published ports -- only reachable via caddy
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request as u; u.urlopen('http://localhost:8000/api/health', timeout=3)"]
       interval: 30s
@@ -58,5 +41,3 @@ services:
 
 volumes:
   pgdata:
-  caddy_data:
-  caddy_config:

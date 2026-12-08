@@ -71,9 +71,10 @@ arise.
                      └────────────────────────────────────────────────────────────────────────┘
 ```
 
-- **Three containers** (prod): `caddy` → `app` → `postgres`. Only Caddy publishes
-  ports (80/443). Domain parameterized by a single env var `SITE_ADDRESS`;
-  Caddy fetches/renews Let's Encrypt certs automatically.
+- **Two containers** (prod): `app` → `postgres`, behind the box's Caddy, which is Lit's
+  since the two share the droplet (DEPLOYMENT.md). Only Caddy publishes ports (80/443).
+  Domain parameterized by a single env var `SITE_ADDRESS`; Caddy fetches/renews Let's
+  Encrypt certs automatically.
 - **One origin**: the FastAPI container serves both the JSON API under `/api` and
   the static PWA from `public/` — Caddy is a pure reverse proxy.
 - **Frontend**: no-build vanilla-JS PWA (ES modules, hash router, service worker).
@@ -108,7 +109,7 @@ re-litigate them during implementation.**
 | D14 | **Pagination** everywhere lists can grow: `?limit=` (default 50, max 100) `&offset=`. Fixed `ORDER BY` per endpoint. | Decided up front (home-keep's gap). |
 | D15 | **Errors:** FastAPI-native `{"detail": <code>}` with **machine-readable snake_case codes** (e.g. `invalid_credentials`, `insufficient_balance`, `already_checked_in`). 401 auth, 403 not-yours, 404 missing, 409 state conflicts, 413 image too large, 422 body validation (FastAPI default — accepted as-is). | One convention, documented in API.md. |
 | D16 | **Config surface = two knobs**: `SITE_ADDRESS`, `POSTGRES_PASSWORD` (plus derived `DATABASE_URL` wired in compose). **No SECRET_KEY exists** — opaque DB tokens mean nothing is ever signed. | Two-knob `.env` is what makes "hand an agent a URL" work. |
-| D17 | **Deploy = home-keep's topology**, adapted: dev/prod compose split (two files, not overrides), 5-line Caddyfile with `{$SITE_ADDRESS}`, tarball-over-SSH `deploy.sh` with `.env` guard. **Additions** home-keep lacked: app healthcheck, `json-file` log rotation on every service, a `scripts/backup.sh` pg_dump one-liner. | Proven live; the additions are cheap hygiene. |
+| D17 | **Deploy = Lit's ship** (2026-12-08; before it, home-keep's tarball-over-SSH): a commit's source over SSH, its image built on the box and tagged by it, a backup before and a live check after that only reads; dev/prod compose split (two files, not overrides); the site a 5-line Caddyfile with `{$SITE_ADDRESS}`, in the box's Caddy. **Additions** home-keep lacked: app healthcheck, `json-file` log rotation on every service, a `scripts/backup.sh` pg_dump one-liner. | Proven live; the additions are cheap hygiene. |
 | D18 | **No generic audit table.** `token_entries` is the only append-only ledger; other tables rely on `updated_at`/soft delete. | Essentialism: the audit `changes` pattern is noted as a future idea, not built. |
 | D19 | App connects as the **postgres superuser** (MVP-accepted, documented). Session cleanup = opportunistic delete of expired rows on login. | Consciously accepted simplifications, listed so nobody "fixes" them mid-build. |
 | D20 | **Time**: store `TIMESTAMPTZ` everywhere; minutes = `round(seconds/60)` at checkout; UI shows local time via JS. | One rule, no timezone columns. |
@@ -160,7 +161,7 @@ active-impact/
 ├── scripts/                # smoke.py (stdlib-only), seed.py (dev-only), backup.sh
 ├── docs/                   # intent + this design tree
 ├── Dockerfile  docker-compose.yml  docker-compose.prod.yml  Caddyfile
-├── deploy.sh  .env.example  .dockerignore  .gitignore  requirements.txt
+├── deploy.sh  deploy.known_hosts  .env.example  .dockerignore  .gitignore  requirements.txt
 └── README.md               # quickstart pointing here
 ```
 
