@@ -13,17 +13,19 @@ table; not to be confused with this ``events`` domain table.)
 """
 from __future__ import annotations
 
+import asyncio
 import io
 
 import psycopg
 import qrcode
 import qrcode.image.svg
 from fastapi import APIRouter, Depends, Query, Request, Response
+from fastapi.sse import EventSourceResponse, ServerSentEvent
 from pydantic import BaseModel, field_validator
 
 from datetime import datetime
 
-from app import activity, audit, db, locations, matching, push, serializers
+from app import activity, audit, db, live, locations, matching, push, serializers
 from app.auth import current_user
 from app.deps import Page, api_error, pagination
 from app.projects import Agreement, agreed_waiver_id, current_waiver, is_leader, new_code
@@ -375,8 +377,9 @@ def roster(
 ):
     _require_leader(event_id, user["id"])
     rows = db.query(
-        "SELECT * FROM participations WHERE event_id = %s "
-        "ORDER BY checked_in_at DESC, id DESC LIMIT %s OFFSET %s",
+        "SELECT p.*, w.version AS waiver_version FROM participations p "
+        "JOIN waivers w ON w.id = p.waiver_id WHERE p.event_id = %s "
+        "ORDER BY p.checked_in_at DESC, p.id DESC LIMIT %s OFFSET %s",
         (event_id, page.limit, page.offset),
     )
     participations = [
@@ -388,6 +391,9 @@ def roster(
             "minutes": r["minutes"],
             "tokens_awarded": r["tokens_awarded"],
             "attested": bool(r["attested"]),  # verified by a peer scan vs self-reported
+            # The waiver they agreed to: checking in is the agreement (I6), so its
+            # moment is checked_in_at.
+            "waiver_version": r["waiver_version"],
         }
         for r in rows
     ]
@@ -400,3 +406,17 @@ def roster(
         "participations": participations,
         "checked_in_count": int(checked_in_count),
     }
+
+
+def _lead(event_id: int, user: dict = Depends(current_user)) -> dict:
+    return _require_leader(event_id, user["id"])
+
+
+@router.get("/events/{event_id}/roster/stream", response_class=EventSourceResponse)
+async def roster_stream(event_id: int, _event: dict = Depends(_lead)):
+    """Leader. Server-sent events: ``roster`` once on connect, then once each time
+    the event's participations change (app/live.py). The lead screen then fetches
+    the roster; between changes only a keepalive comment goes by."""
+    await asyncio.to_thread(live.listen)
+    async for _ in live.changes(event_id):
+        yield ServerSentEvent(event="roster", data=event_id)

@@ -82,3 +82,39 @@ export async function apiBlobURL(path) {
   if (!res.ok) throw { status: res.status };
   return URL.createObjectURL(await res.blob());
 }
+
+// watch(path, onEvent) -> stop(): server-sent events, read over fetch because
+// EventSource cannot send the Bearer header. Calls onEvent(name) for each event
+// the server sends (its keepalive comments are skipped). A dropped connection
+// (a deploy, a phone's network) is opened again after 3 s, and the server's first
+// event on connect catches the screen up; a 4xx (not allowed, no session) stops it.
+export function watch(path, onEvent) {
+  const ctl = new AbortController();
+  (async () => {
+    while (!ctl.signal.aborted) {
+      try {
+        const tok = getToken();
+        const res = await fetch('/api' + path, {
+          headers: tok ? { Authorization: 'Bearer ' + tok } : {}, signal: ctl.signal,
+        });
+        if (res.status >= 400 && res.status < 500) return;
+        if (!res.ok) throw new Error(String(res.status));
+        const reader = res.body.pipeThrough(new TextDecoderStream()).getReader();
+        let buf = '';
+        for (;;) {
+          const { value, done } = await reader.read();
+          if (done) break;
+          buf += value;
+          let end;
+          while ((end = buf.indexOf('\n\n')) >= 0) {
+            const name = buf.slice(0, end).match(/^event: ?(.*)$/m);
+            buf = buf.slice(end + 2);
+            if (name) onEvent(name[1]);
+          }
+        }
+      } catch { /* dropped, or stopped: the loop decides */ }
+      if (!ctl.signal.aborted) await new Promise((r) => setTimeout(r, 3000));
+    }
+  })();
+  return () => ctl.abort();
+}

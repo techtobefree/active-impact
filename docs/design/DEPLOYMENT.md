@@ -83,7 +83,8 @@ ssh -o UserKnownHostsFile=deploy.known_hosts root@192.241.130.180 'cd /opt/activ
 
 - **Everything in Docker**: `docker compose up -d --build` → `http://localhost:8000`.
 - **Fast loop**: `docker compose up -d postgres` → `python -m app.db --init` →
-  `uvicorn app.main:app --reload` (static is served by FastAPI, so the PWA
+  `uvicorn app.main:app --reload --timeout-graceful-shutdown 3` (the flag: an
+  open lead screen's roster stream never ends by itself; static is served by FastAPI, so the PWA
   hot-loops on refresh). No env needed: `app/db.py` defaults `DATABASE_URL` to
   `postgres://postgres:postgres@localhost:5433/impact`, the dev-compose socket
   (DOMAIN.md).

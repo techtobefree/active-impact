@@ -114,7 +114,8 @@ class World:
         with open(self.dir / "app.log", "a") as log:
             self.app = subprocess.Popen(
                 [sys.executable, "-m", "uvicorn", "app.main:app", "--fd", str(sock.fileno()),
-                 "--log-level", "warning"], cwd=REPO, pass_fds=[sock.fileno()],
+                 "--log-level", "warning", "--timeout-graceful-shutdown", "3"],
+                cwd=REPO, pass_fds=[sock.fileno()],
                 stdout=log, stderr=log, stdin=subprocess.DEVNULL,
                 env={**os.environ, "DATABASE_URL": self.clock.url})
         sock.close()

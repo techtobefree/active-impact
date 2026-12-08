@@ -29,7 +29,7 @@ python -m venv .venv && . .venv/bin/activate
 pip install -r requirements-dev.txt
 docker compose up -d postgres         # just the DB (published on 127.0.0.1:5433)
 python -m app.db --init               # run DB migrations (alembic upgrade head)
-uvicorn app.main:app --reload         # http://localhost:8000
+uvicorn app.main:app --reload --timeout-graceful-shutdown 3   # http://localhost:8000; the flag: an open roster stream (app/live.py) never ends by itself
 python scripts/seed.py                # optional demo data (users ana/ben/mia, pw: password123)
 ```
 

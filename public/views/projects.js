@@ -3,7 +3,7 @@
 // photos, in the same card. Also: project detail (its events), create, the event
 // page (details + the event's whole feed), and the per-EVENT lead hub (QR,
 // roster, who's-coming, close). Per-user RSVP/check-in state lives on the event.
-import { api, apiBlobURL, currentUser } from '../api.js';
+import { api, apiBlobURL, currentUser, watch } from '../api.js';
 import {
   el, esc, mount, clear, addForm, avatarEl, statusPill, emptyState, spinner,
   toast, toastErr, errMessage, fmtDateTime, fmtDuration, imagesStrip, locationControl,
@@ -35,14 +35,29 @@ function errScreen(e) {
   mount(card);
 }
 
+// An event's turnout: who is here now while it is live, and once it is over how
+// many came and their hours together (never "0 checked in" after the fact).
+// Nothing before check-in opens: nobody can be here yet.
+function turnout(ev) {
+  if (ev.is_over) {
+    if (!ev.came_count) return 'No one checked in';
+    const h = ev.hours_volunteered;
+    return `${ev.came_count} came · ${h} ${h === 1 ? 'hour' : 'hours'}`;
+  }
+  if (Date.now() < new Date(ev.checkin_opens_at)) return null;
+  return `${ev.checked_in_count} here now`;
+}
+
 // The 📍/🗓/⏱/👥 meta block for one EVENT (occurrence).
 function eventMeta(ev) {
-  return el(`<div class="meta">
+  const meta = el(`<div class="meta">
     <div class="tag">📍 ${esc(ev.location_text)}</div>
     <div class="tag">🗓 ${esc(fmtDateTime(ev.starts_at))}</div>
     <div class="tag">⏱ ${esc(fmtDuration(ev.expected_minutes))}</div>
-    <div class="tag">👥 ${esc(ev.checked_in_count)} checked in</div>
   </div>`);
+  const t = turnout(ev);
+  if (t) meta.append(el(`<div class="tag">👥 ${esc(t)}</div>`));
+  return meta;
 }
 
 // Asserted vs attested presence, wherever a check-in is shown. Neutral both
@@ -792,7 +807,14 @@ function myCodeCard(eventId) {
 
 // ---- event lead hub (#/events/:id/lead) -------------------------------------
 
+// The open lead screen's roster stream: one at a time, closed when the screen is
+// left or drawn again.
+let stopRosterWatch = null;
+function unwatchRoster() { if (stopRosterWatch) { stopRosterWatch(); stopRosterWatch = null; } }
+window.addEventListener('hashchange', unwatchRoster);
+
 export async function leadView(eventId) {
+  unwatchRoster();
   mount(spinner());
   let ev;
   try {
@@ -825,7 +847,9 @@ export async function leadView(eventId) {
 
   root.append(el(`<div class="row"><a class="muted small grow" href="#/projects/${esc(pid)}">← Back to project</a></div>`));
   root.append(el(`<h1>${esc(project.title)}</h1>`));
-  root.append(eventMeta(ev));
+  const metaSlot = el('<div></div>');
+  metaSlot.append(eventMeta(ev));
+  root.append(metaSlot);
   root.append(editEventControl(ev));
 
   // ---- QR + code ----
@@ -857,13 +881,21 @@ export async function leadView(eventId) {
   root.append(el('<div class="section-label">Photos</div>'));
   root.append(imagesStrip('event', eventId, ev.image_ids, { canEdit: true, onChange: refresh, primaryId: ev.cover_image_id }));
 
-  // ---- roster ----
-  root.append(el(`<div class="section-label">Roster · ${esc(roster.checked_in_count)} on site</div>`));
-  if (!roster.participations.length) {
-    root.append(emptyState('No one has checked in yet. Share the QR to get started.'));
-  } else {
-    for (const r of roster.participations) root.append(rosterRow(r));
-  }
+  // ---- roster ---- live: it redraws, in place, each time someone checks in or
+  // out (the stream below), so the QR being held up is never touched.
+  const rosterLabel = el('<div class="section-label"></div>');
+  const rosterList = el('<div class="stack"></div>');
+  root.append(rosterLabel, rosterList);
+  const drawRoster = (e, r) => {
+    const t = turnout(e);
+    rosterLabel.textContent = t ? `Roster · ${t}` : 'Roster';
+    clear(rosterList);
+    if (!r.participations.length) {
+      rosterList.append(emptyState('No one has checked in yet. Share the QR to get started.'));
+    } else {
+      for (const p of r.participations) rosterList.append(rosterRow(p, update));
+    }
+  };
 
   // ---- who's coming (RSVPs) + per-attendee event-leader toggle ----
   const whoLabel = el("<div class=\"section-label\">Who's coming</div>");
@@ -887,8 +919,27 @@ export async function leadView(eventId) {
     root.append(closeBtn);
   }
 
+  // Someone checked in or out: the meta's count, the roster and who's coming
+  // follow. Updates run one after another, so a slow one never paints last.
+  let updating = Promise.resolve();
+  function update() {
+    updating = updating.then(async () => {
+      const [fresh, r] = await Promise.all([api('/events/' + eventId), api(`/events/${eventId}/roster`)]);
+      clear(metaSlot).append(eventMeta(fresh));
+      drawRoster(fresh, r);
+      await fillWhosComing(eventId, whoWrap, whoLabel);
+    }).catch(() => { /* the next change, or a reload, catches up */ });
+    return updating;
+  }
+
+  drawRoster(ev, roster);
   mount(root);
   fillWhosComing(eventId, whoWrap, whoLabel);
+  // Not if the screen was left while it loaded: that hashchange has gone by.
+  if (location.hash !== `#/events/${eventId}/lead`) return;
+  stopRosterWatch = watch(`/events/${eventId}/roster/stream`, (name) => {
+    if (name === 'roster') update();
+  });
 }
 
 // Load the RSVP list into the organizer's "Who's coming" section (per event).
@@ -934,8 +985,10 @@ function rsvpRow(eventId, r) {
   return row;
 }
 
-// One roster row: who, times, and a per-row Check out while still on site.
-function rosterRow(r) {
+// One roster row: who, the waiver they agreed to (which version) as they checked
+// in and when, then checked out with their hours, or still here; and a per-row
+// Check out while they are. `onDone` redraws the roster in place.
+function rosterRow(r, onDone) {
   const row = el('<div class="card row" style="align-items:flex-start"></div>');
   row.append(avatarEl(r.user));
   const mid = el('<div class="grow"></div>');
@@ -943,11 +996,11 @@ function rosterRow(r) {
   name.append(el(`<a href="#/u/${esc(r.user.id)}">${esc(r.user.display_name)}</a>`));
   name.append(attestPill(r.attested));
   mid.append(name);
-  mid.append(el(`<div class="muted small">In ${esc(fmtDateTime(r.checked_in_at))}</div>`));
+  mid.append(el(`<div class="muted small">✍️ Agreed to waiver v${esc(r.waiver_version)}, checked in ${esc(fmtDateTime(r.checked_in_at))}</div>`));
   if (r.checked_out_at) {
-    mid.append(el(`<div class="muted small">Out ${esc(fmtDateTime(r.checked_out_at))} · ${esc(fmtDuration(r.minutes))} · ＋${esc(r.tokens_awarded)} 🪙</div>`));
+    mid.append(el(`<div class="muted small">Checked out ${esc(fmtDateTime(r.checked_out_at))} · ${esc(fmtDuration(r.minutes))} · ＋${esc(r.tokens_awarded)} 🪙</div>`));
   } else {
-    mid.append(el('<div class="small" style="color:var(--green)">● on site</div>'));
+    mid.append(el('<div class="small" style="color:var(--green)">● Still here</div>'));
   }
   row.append(mid);
   if (!r.checked_out_at) {
@@ -958,7 +1011,7 @@ function rosterRow(r) {
         const out = await api(`/participations/${r.id}/checkout`, { method: 'POST' });
         toast(`🎉 ＋${out && out.tokens_awarded != null ? out.tokens_awarded : 0} tokens`);
         await refreshMe();
-        refresh();
+        await onDone();
       } catch (e) { co.disabled = false; toastErr(e); }
     };
     row.append(co);

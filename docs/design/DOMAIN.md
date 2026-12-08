@@ -631,7 +631,10 @@ volunteers (flat rate is intent).
   `event.records` — records belong to an occurrence, so the event owns them.
 - **event_card**: `id, starts_at, location_text, expected_minutes, status,
   is_over` (per-event), `cover_image_id` (the event's own cover — primary image
-  else first by id, or null), `checked_in_count`, `record_count` (non-hidden),
+  else first by id, or null), its turnout: `checked_in_count` (who is here now),
+  `came_count` (everyone who checked in, each person once) and
+  `hours_volunteered` (their finished minutes together / 60, one decimal; what
+  someone still here has done is not finished yet), `record_count` (non-hidden),
   `records` (the **≤2 most recent non-hidden record_cards** of this event,
   newest-first, `[]` when none — FEED.md F3) + per-requesting-user state
   `my_rsvp {is_leader}|null`, `my_open_participation {id, checked_in_at}|null`,

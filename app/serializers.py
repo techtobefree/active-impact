@@ -3,9 +3,10 @@
 See docs/design/DOMAIN.md § Standard read shapes. These run supplementary
 queries via the read pool; callers pass an already-fetched primary row.
 
-A project CARD now embeds one relevant EVENT (occurrence). Per-event, per-user
-action state (checked_in_count, my_rsvp, my_open_participation, my_hours_here) is
-batched by event id via ``event_state_maps`` so the feed has no N+1.
+A project CARD now embeds one relevant EVENT (occurrence). Per-event turnout
+(checked_in_count, came_count, hours_volunteered) and per-user action state
+(my_rsvp, my_open_participation, my_hours_here) are batched by event id via
+``event_state_maps`` so the feed has no N+1.
 """
 from __future__ import annotations
 
@@ -140,21 +141,31 @@ def checkin_opens_at(event: dict) -> datetime:
 def event_state_maps(event_ids: list[int], user_id: int) -> dict[int, dict]:
     """Batch per-event/per-user action state for a set of event ids (no N+1).
 
-    Returns {event_id: {checked_in_count, record_count, records, my_rsvp,
-    my_open_participation, my_hours_here}} -- exactly the fields event_card
-    overlays onto an event row.
+    Returns {event_id: {checked_in_count, came_count, hours_volunteered,
+    record_count, records, my_rsvp, my_open_participation, my_hours_here}} --
+    exactly the fields event_card overlays onto an event row.
+
+    Turnout: ``checked_in_count`` is who is here now; ``came_count`` everyone who
+    checked in, each person once; ``hours_volunteered`` their finished time
+    together (what someone still here has done is not finished yet).
     """
     if not event_ids:
         return {}
     record_map = event_record_maps(event_ids, user_id)
-    count_map = {
-        r["event_id"]: r["c"]
+    turnout = {
+        r["event_id"]: {
+            "checked_in_count": int(r["here"]),
+            "came_count": int(r["came"]),
+            "hours_volunteered": round(int(r["m"]) / 60, 1),
+        }
         for r in db.query(
-            "SELECT event_id, COUNT(*) AS c FROM participations "
-            "WHERE event_id = ANY(%s) AND checked_out_at IS NULL GROUP BY event_id",
+            "SELECT event_id, COUNT(*) FILTER (WHERE checked_out_at IS NULL) AS here, "
+            "COUNT(DISTINCT user_id) AS came, COALESCE(SUM(minutes), 0) AS m "
+            "FROM participations WHERE event_id = ANY(%s) GROUP BY event_id",
             (event_ids,),
         )
     }
+    nobody = {"checked_in_count": 0, "came_count": 0, "hours_volunteered": 0.0}
     rsvp_map = {
         r["event_id"]: {"is_leader": r["is_leader"]}
         for r in db.query(
@@ -190,7 +201,7 @@ def event_state_maps(event_ids: list[int], user_id: int) -> dict[int, dict]:
     }
     return {
         eid: {
-            "checked_in_count": int(count_map.get(eid, 0)),
+            **turnout.get(eid, nobody),
             "my_rsvp": rsvp_map.get(eid),
             "my_open_participation": open_map.get(eid),
             "my_hours_here": round(int(hours_map.get(eid, 0)) / 60, 1),
@@ -224,7 +235,10 @@ def event_card(event: dict | None, state: dict) -> dict | None:
         "is_over": event_is_over(event),
         "checkin_opens_at": checkin_opens_at(event),
         "cover_image_id": cover_image_id("event", event["id"]),
+        # Turnout: who is here now, and who came and their hours together.
         "checked_in_count": int(st["checked_in_count"]),
+        "came_count": st["came_count"],
+        "hours_volunteered": st["hours_volunteered"],
         # What people logged here. The FEED (F3): the two newest photos ride along
         # on the card, so a project scrolls past with its own event's pictures.
         "record_count": int(st["record_count"]),
