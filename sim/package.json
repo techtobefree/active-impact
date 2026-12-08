@@ -1,0 +1,8 @@
+{
+  "name": "active-impact-sim",
+  "private": true,
+  "description": "The browser side of the simulation (sim/README.md): an Android phone's BarcodeDetector, as Chrome on Linux has none.",
+  "dependencies": {
+    "barcode-detector": "3.2.5"
+  }
+}

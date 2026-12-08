@@ -1,0 +1,555 @@
+"""The people in a world (sim/README.md, "A person"), each with a browser of their own for as long
+as the world runs, on the device their card says: an iPhone, an Android phone or a desktop. A person
+reads only the page and their texts; what goes wrong underneath goes to the world's side log. Each
+browser's clock is the world's (Playwright's clock: the page's Date moves with `advance`, its
+timers run in real time). Ported from Lit's sim/people.py, cut to what this app has. Everything
+here runs on the world's event loop."""
+import asyncio
+import dataclasses
+import json
+import os
+import re
+from dataclasses import dataclass, field
+from datetime import datetime, timezone
+from pathlib import Path
+from zoneinfo import ZoneInfo
+
+from playwright.async_api import Error as PlaywrightError
+from playwright.async_api import TimeoutError as PlaywrightTimeout
+from playwright.async_api import async_playwright
+
+from sim.act import COMMANDS
+
+PAGE_JS = (Path(__file__).parent / "page.js").read_text()
+# An Android phone's BarcodeDetector (Chrome on Linux has none; an iPhone has none either): the
+# polyfill and its reader, served by the world (sim/package.json: cd sim && npm install)
+MODULES = Path(__file__).parent / "node_modules"
+BARCODE_JS = MODULES / "barcode-detector/dist/iife/polyfill.js"
+ZXING = MODULES / "zxing-wasm/dist/reader"
+CHROME = "/usr/bin/google-chrome"
+# 390 wide with touch; 412 wide with touch; 1280 by 720
+DEVICES = {"iphone": "iPhone 14", "android": "Pixel 7", "desktop": "Desktop Chrome"}
+PHONES = ("iphone", "android")
+TIMEZONE = "America/Chicago"  # a card's clock unless it names another
+ACTIONS = ("goto", "click", "type", "press", "back")  # what can take a person to another page
+
+
+class ActError(Exception):
+    """A command that did nothing, and what the person is told."""
+
+
+@dataclass(frozen=True)
+class Card:
+    key: str
+    name: str
+    email: str | None
+    device: str  # iphone, android or desktop
+    timezone: str
+    about: str  # who they are, for whoever plays them
+
+
+def card(cast: Path, key: str) -> Card:
+    """sim/cast/<key>.md: front matter name, email, device (iphone, android or desktop), optional
+    timezone; then who they are."""
+    file = cast / f"{key}.md"
+    if not re.fullmatch(r"[a-z][a-z0-9_-]*", key) or not file.exists():
+        known = ", ".join(sorted(p.stem for p in cast.glob("*.md")))
+        raise ActError(f"no card for {key} ({cast}/{key}.md). Known: {known}")
+    text = file.read_text()
+    head = re.match(r"---\n(.*?)\n---\n?", text, re.S)
+    front = dict(re.findall(r"^(\w+):[ \t]*(.*?)[ \t]*$", head[1] if head else "", re.M))
+    device = front.get("device", "")
+    if device not in DEVICES:
+        raise ActError(f"{file}: device is iphone, android or desktop, not {device!r}")
+    return Card(key, front.get("name") or key, front.get("email"), device,
+                front.get("timezone") or TIMEZONE, text[head.end() if head else 0:].strip())
+
+
+@dataclass(eq=False)
+class Person:
+    card: Card
+    ctx: object
+    page: object = None
+    step: int = 0
+    next: int = 1  # the next ref's number
+    dialog: object = None  # a pop-up showing, till it is answered
+    pending: object = None  # the action the pop-up holds
+    mark: object = None  # the page before the action being answered (page.js mark())
+    inflight: set = field(default_factory=set)
+    downloads: list = field(default_factory=list)  # begun since the last action's line
+
+
+class People:
+    def __init__(self, base: str, cast: Path, dir: Path, now):
+        self.base, self.cast, self.dir, self.now = base, cast, dir, now
+        self.wait_s = float(os.environ.get("SIM_WAIT_S") or 60)
+        self.slow_ms = float(os.environ.get("SIM_SLOW_MS") or 2000)
+        self.load_s = 30  # the longest an action waits for the page it opened to load
+        self.all, self.locks, self.texts = {}, {}, []
+        self.texts_seen = {}  # by person: how many texts they have seen, kept across a new phone
+        self.refused = {}  # by person: (the command line, what on it was refused)
+        self.devices, self.parked = {}, {}  # each person's device now; their other's browser
+        self.pw = self.browser = None
+
+    def log(self, **entry):
+        at = datetime.fromtimestamp(self.now(), timezone.utc).isoformat(timespec="seconds")
+        with open(self.dir / "log.jsonl", "a") as f:
+            f.write(json.dumps({"at": at, **entry}) + "\n")
+
+    async def open(self, key: str) -> Person:
+        if key in self.all:
+            return self.all[key]
+        c = card(self.cast, key)
+        c = dataclasses.replace(c, device=self.devices.get(key, c.device))
+        if self.browser is None:
+            self.pw = await async_playwright().start()
+            self.browser = await self.pw.chromium.launch(executable_path=CHROME, headless=True)
+        device = {k: v for k, v in self.pw.devices[DEVICES[c.device]].items()
+                  if k != "default_browser_type"}
+        ctx = await self.browser.new_context(**device, locale="en-US", timezone_id=c.timezone)
+        ctx.set_default_timeout(5000)
+        await ctx.clock.install(time=self.now())  # the world's time, moved by set_time
+        p = Person(c, ctx)
+        note = lambda kind, **more: self.log(person=key, step=p.step, kind=kind, **more)  # noqa: E731
+        await ctx.add_init_script(PAGE_JS)
+
+        async def refuse(route):  # nothing leaves the world
+            await route.abort("blockedbyclient")
+        await ctx.route(lambda url: url.split(":")[0] in ("http", "https", "ws", "wss")
+                        and not url.startswith(self.base + "/"), refuse)
+        if c.device == "android":
+            await self.barcode_detector(ctx)
+
+        def dialog(d):
+            p.dialog = d
+            note("dialog", type=d.type, text=d.message)
+        def opened(pg):
+            pg.on("dialog", dialog)
+            pg.on("download", lambda d: p.downloads.append(d))
+        ctx.on("page", opened)
+        ctx.on("console", lambda m: m.type == "error" and not m.text.startswith(
+            "Failed to load resource") and note("console", text=m.text))
+        ctx.on("weberror", lambda e: note("page-error", text=str(e.error)))
+        ctx.on("request", lambda r: p.inflight.add(r))
+
+        def failed(r):
+            p.inflight.discard(r)
+            note("request-failed", method=r.method, url=r.url, error=r.failure)
+        ctx.on("requestfailed", failed)
+
+        async def finished(r):
+            p.inflight.discard(r)
+            ms = round(r.timing["responseEnd"])
+            if ms > self.slow_ms:
+                note("slow", ms=ms, method=r.method, url=r.url)
+            res = await r.response()
+            if res and res.status >= 400:
+                html = "text/html" in res.headers.get("content-type", "")  # a page: its words show
+                body = "" if html else (await res.text())[:300]
+                note("http", status=res.status, method=r.method, url=r.url, body=body)
+        ctx.on("requestfinished", finished)
+        p.page = await ctx.new_page()
+        self.all[key] = p
+        return p
+
+    async def barcode_detector(self, ctx):
+        """Android's Chrome reads a QR in the page (BarcodeDetector), as the app's scanner asks
+        (public/scan.js); here a polyfill does, its reader served from the world's own address."""
+        if not BARCODE_JS.exists():
+            raise ActError("an Android phone needs the sim's BarcodeDetector: cd sim && npm install")
+        await ctx.add_init_script(  # one script: Playwright wraps each, so its var is not global
+            BARCODE_JS.read_text() + "\nBarcodeDetectionAPI.prepareZXingModule({overrides: {"
+            "locateFile: (path, prefix) => path.endsWith('.wasm')"
+            f" ? '{self.base}/__sim/zxing/' + path : prefix + path}}}});")
+
+        async def reader(route):
+            file = ZXING / route.request.url.rsplit("/", 1)[-1]
+            await (route.fulfill(path=file, content_type="application/wasm") if file.exists()
+                   else route.abort())
+        await ctx.route(f"{self.base}/__sim/zxing/*", reader)
+
+    # One command for one person, one at a time per person.
+
+    async def act(self, key: str, args: list[str], line: str | None = None) -> str:
+        """One command. After a refusal the rest of its command line (line, a player's shell's
+        name for it) is refused too: a player chains commands written from one screen, and they
+        would run on blind (TK Homes' builder sim run 11)."""
+        was = self.refused.get(key)
+        if line and was and was[0] == line:
+            raise ActError(f'nothing was done: "{was[1]}" before it on this command line was '
+                           "refused, so the rest of the line is not run")
+        try:
+            return await self._act(key, args)
+        except ActError:
+            if line:
+                self.refused[key] = (line, " ".join(args))
+            raise
+
+    async def _act(self, key, args):
+        if not args:
+            raise ActError(f"commands: {COMMANDS}")
+        lock = self.locks.setdefault(key, asyncio.Lock())
+        async with lock:
+            p = await self.open(key)
+            p.step += 1
+            cmd, rest = args[0], args[1:]
+            self.log(person=key, step=p.step, kind="act", cmd=cmd, args=rest)
+            fn = getattr(self, f"do_{cmd}", None)
+            if fn is None:
+                raise ActError(f"commands: {COMMANDS}")
+            answers = (cmd, rest[0].lower() if rest else "") in (
+                ("press", "enter"), ("press", "escape"), ("click", "ok"))
+            if p.dialog and cmd == "look":
+                return shows(p.dialog)
+            if p.dialog and not answers and cmd not in ("text", "texts"):
+                raise ActError(f"answer the pop-up first.\n{shows(p.dialog)}")
+            start = p.page.url
+            if cmd in ACTIONS and not p.dialog:  # a pop-up's answer is the action that opened it
+                p.mark = await self.mark(p)
+            try:
+                said = await fn(p, rest)
+            except PlaywrightError as e:
+                raise ActError(brief(e)) from None
+            return said if said is not None else await self.after(p, start)
+
+    async def do_look(self, p, _=None):
+        if p.page.url == "about:blank":
+            return "page: (nothing open)"
+        text, p.next = await p.page.evaluate(
+            "from => [window.__sim.look(from), window.__sim.next]", p.next)
+        return text
+
+    async def do_wait(self, p, _):
+        """Sits and watches the screen: shown again once anything on it changes or a pop-up
+        opens, else said that nothing did."""
+        screen = lambda: p.page.evaluate("() => window.__sim.screen()")  # noqa: E731
+        was, end = await screen(), asyncio.get_running_loop().time() + self.wait_s
+        while asyncio.get_running_loop().time() < end:
+            await asyncio.sleep(0.25)
+            if p.dialog:
+                return shows(p.dialog)
+            try:
+                now = await screen()
+            except PlaywrightError:  # mid-navigation
+                continue
+            if now != was:
+                await self.settle(p)
+                return await self.do_look(p)
+        return f"nothing on the screen changed in {self.wait_s:g} s"
+
+    async def do_goto(self, p, args):
+        url = args[0] if args else ""
+        if not url:
+            raise ActError("goto <link or /path>")
+        if not (url.startswith("/") or url.startswith(self.base + "/") or url == self.base):
+            raise ActError(f"that link doesn't open. Active Impact is at {self.base}/")
+        return await self.going(p.page.goto(self.base + url if url.startswith("/") else url,
+                                            wait_until="commit", timeout=self.load_s * 1000))
+
+    async def do_click(self, p, args):
+        what = " ".join(args)
+        if p.dialog and what.lower() == "ok":
+            return await self.answer(p, True)
+        h = await self.target(p, what)
+        if await h.evaluate("e => e.tagName === 'SELECT'"):
+            options = await h.evaluate("e => [...e.options].map(o => o.text.trim()).slice(0, 15)")
+            raise ActError(f"nothing picked: {what} is a list. type {what} <a choice> picks one "
+                           f"of {' | '.join(options)}")
+        await self.or_dialog(p, h.tap() if p.card.device in PHONES
+                             else h.click(no_wait_after=True))  # after() waits for a page
+
+    async def do_type(self, p, args):
+        if len(args) < 2:
+            raise ActError("type <ref or name> <text>")
+        h, text = await self.target(p, args[0]), " ".join(args[1:])
+        kind = await h.evaluate("e => e.tagName === 'SELECT' ? 'select' : e.type")
+        if kind == "select":
+            try:
+                await h.select_option(label=text)
+            except PlaywrightError:
+                raise ActError(f'no option "{text}"') from None
+            return
+        if kind == "datetime-local":  # its picker gives a date and a time: 2026-12-09 09:00
+            text = re.sub(r"^(\d{4}-\d\d-\d\d)[ T](\d\d?:\d\d)$",
+                          lambda m: f"{m[1]}T{m[2].zfill(5)}", text.strip())
+        try:
+            await h.fill(text)
+        except PlaywrightError:
+            if kind not in ("time", "date", "datetime-local"):
+                raise
+        if kind in ("time", "date", "datetime-local") and await h.input_value() != text:
+            # left as it was: a picker's box takes only what the picker gives
+            raise ActError({"time": "nothing typed: this box takes a time, as 13:30",
+                            "date": "nothing typed: this box takes a date, as 2026-12-09",
+                            "datetime-local": "nothing typed: this box takes a date and a time, "
+                                              "as 2026-12-09 09:00"}[kind])
+
+    async def do_press(self, p, args):
+        key = args[0] if args else ""
+        if not key:
+            raise ActError("press <key>, like Enter, Escape, Tab, Backspace")
+        if p.dialog:
+            return await self.answer(p, key.lower() == "enter")
+        await self.or_dialog(p, p.page.keyboard.press(key))
+
+    async def do_back(self, p, _):
+        return await self.going(p.page.go_back(wait_until="commit", timeout=self.load_s * 1000))
+
+    async def do_text(self, p, args):
+        if len(args) < 2:
+            raise ActError("text <person> <message>")
+        # A name unquoted is its words (./act text Grace Holloway "...", Lit's run 1): the longest
+        # run of them that names someone in the cast, else the first word.
+        n = next((n for n in range(len(args) - 1, 0, -1) if self.whom(" ".join(args[:n]))[0]), 1)
+        return await self.send(p.card.key, p.card.name, " ".join(args[:n]), " ".join(args[n:]),
+                               p.step)
+
+    async def do_texts(self, p, _):
+        key = p.card.key
+        mine = [t for t in self.texts if key in (t["from"], t["to"])]
+        if not mine:
+            return "no texts"
+        out = ["texts, oldest first:"]
+        for n, t in enumerate(self.texts):
+            if t["to"] == key:
+                new = "(new) " if n >= self.texts_seen.get(key, 0) else ""
+                out.append(f'- {new}{t["from_name"]}, {self.when(t["at"], p)}: "{t["body"]}"')
+            elif t["from"] == key:
+                out.append(f'- you to {t["to_name"]}, {self.when(t["at"], p)}: "{t["body"]}"')
+        self.texts_seen[key] = len(self.texts)
+        return "\n".join(out)
+
+    # What a command leans on
+
+    async def target(self, p, what):
+        if not what:
+            raise ActError("say which: a ref from look (e3) or the control's name in quotes")
+        found = await p.page.evaluate("w => window.__sim.find(w)", what)
+        if found.get("gone"):
+            raise ActError(f"{what} is not on the screen now as you saw it: nothing was done. "
+                           f"On screen now:\n{await self.do_look(p)}")
+        if found.get("error"):
+            raise ActError(found["error"])
+        return (await p.page.evaluate_handle("() => window.__sim.found")).as_element()
+
+    async def or_dialog(self, p, action):
+        """Runs an action that may open a pop-up, which holds it until it is answered."""
+        task = asyncio.ensure_future(action)
+        while not task.done() and not p.dialog:
+            await asyncio.sleep(0.05)
+        if task.done():
+            task.result()
+        else:
+            p.pending = task
+
+    async def answer(self, p, yes):
+        d, p.dialog = p.dialog, None
+        await (d.accept() if yes else d.dismiss())
+        if p.pending:
+            task, p.pending = p.pending, None
+            try:
+                await asyncio.wait_for(task, 5)
+            except (PlaywrightError, asyncio.TimeoutError):
+                pass
+
+    async def going(self, nav):
+        """The browser's own way to a page (goto, back): once it is coming, after() waits for it
+        to load, as for an action's."""
+        try:
+            await nav
+        except PlaywrightTimeout:
+            return self.loading()
+
+    def loading(self):
+        return f"still loading after {self.load_s:g} s"
+
+    async def mark(self, p):
+        """The page before an action, so after() can tell whether it set the page going."""
+        if p.page.url == "about:blank":
+            return None
+        try:
+            return await asyncio.wait_for(p.page.evaluate("() => window.__sim.mark()"),
+                                          self.load_s)
+        except (PlaywrightError, asyncio.TimeoutError):  # mid-way to another: any page is new
+            return None
+
+    async def arrive(self, p):
+        """After an action: if it set the page going to another (page.js says so, or it is there
+        already), waits for that page to load, at most load_s, else says it is still loading.
+        Under load its request can start well after the action, so the page is asked, not the
+        requests in flight (TK Homes' load 5: "ok", and the new page only a look later)."""
+        doc, n = p.mark or (None, 0)
+        loop = asyncio.get_running_loop()
+        end = loop.time() + self.load_s
+        while not p.dialog and loop.time() < end:
+            try:
+                now, ready, sent = await asyncio.wait_for(p.page.evaluate(
+                    "n => window.__sim ? window.__sim.state(n) : ['', document.readyState, false]",
+                    n), end - loop.time())
+            except asyncio.TimeoutError:
+                break
+            except PlaywrightError:  # between the old page and the new
+                now = None
+            if now is not None and (ready == "complete" if now != doc else not sent):
+                return None
+            await asyncio.sleep(0.1)
+        return None if p.dialog else self.loading()
+
+    async def settle(self, p):
+        """Waits for the screen to settle: requests done and quiet a moment, or a pop-up open."""
+        loop = asyncio.get_running_loop()
+        await asyncio.sleep(0.12)
+        end, quiet = loop.time() + 4, loop.time()
+        while loop.time() < end and not p.dialog:
+            if p.inflight:
+                quiet = loop.time()
+            elif loop.time() - quiet >= 0.25:
+                break
+            await asyncio.sleep(0.05)
+
+    async def after(self, p, start):
+        """A short line on what changed: a new page, a pop-up, the browser's own bubble, a line
+        the page now says that it worked; or that the page it opened is still loading."""
+        late = await self.arrive(p)
+        if not late:
+            await self.settle(p)
+        if p.dialog:
+            return shows(p.dialog)
+        out = []
+        if p.page.url != start:
+            out.append(f"now at {p.page.url.removeprefix(self.base) or '/'}")
+        while p.downloads:  # a file the tap downloaded, kept in the world as a phone keeps it
+            d = p.downloads.pop(0)
+            path = self.dir / "downloads" / p.card.key / d.suggested_filename
+            await d.save_as(path)
+            out.append(f"downloaded: {d.suggested_filename} (saved as {path})")
+        try:
+            out += [f'showed: "{f}"' for f in await p.page.evaluate("() => window.__sim.flashes()")]
+            out += [f'shows: "{s}"' for s in await p.page.evaluate("() => window.__sim.said()")]
+        except PlaywrightError:
+            pass
+        return "\n".join(out + [late] if late else out) or "ok"
+
+    def whom(self, to) -> tuple[str | None, str]:
+        """Someone in the cast, by card, name or first name: (their key, their name); else
+        (None, the name as said)."""
+        said = " ".join(to.split())
+        for f in sorted(self.cast.glob("*.md")):
+            c = card(self.cast, f.stem)
+            if said.lower() in (c.key, c.name.lower(), c.name.split()[0].lower()):
+                return c.key, c.name
+        return None, said
+
+    async def send(self, sender, sender_name, to, body, step=None):
+        """A text to someone in the cast, else to someone outside it, as named: kept in the log,
+        and they never play. sender is None for someone outside the cast."""
+        key, name = self.whom(to)
+        self.texts.append({"at": self.now(), "from": sender, "from_name": sender_name,
+                           "to": key, "to_name": name, "body": body})
+        self.log(person=sender or sender_name, step=step, kind="text", to=key or name, body=body)
+        return f"sent to {name}"
+
+    def when(self, at, who):
+        tz = who.timezone if isinstance(who, Card) else who.card.timezone
+        return datetime.fromtimestamp(at, ZoneInfo(tz)).strftime("%b %d %-I:%M %p")
+
+    # For the world, and a run's turns
+
+    async def inbox(self, key) -> list[dict]:
+        """What reached their phone since they last looked, oldest first, now seen: texts."""
+        c, n = card(self.cast, key), self.texts_seen.get(key, 0)
+        got = [{"kind": "text", "from": t["from_name"], "when": self.when(t["at"], c),
+                "body": t["body"]} for t in self.texts[n:] if t["to"] == key]
+        self.texts_seen[key] = len(self.texts)
+        return got
+
+    async def pick_up(self, key):
+        """A new turn: the player has seen no screen yet, so refs start again at e1."""
+        p = self.all.get(key)
+        self.refused.pop(key, None)
+        if p is None:
+            return
+        p.next = 1
+        for pg in p.ctx.pages:
+            try:
+                await pg.evaluate("() => window.__sim?.forget()")
+            except PlaywrightError:
+                pass
+
+    async def new_phone(self, key):
+        """A fresh browser: nothing saved, signed in nowhere."""
+        p = self.all.pop(key, None)
+        if p is not None:
+            await p.ctx.close()
+        self.log(person=key, kind="new-phone")
+
+    async def use(self, key, device):
+        """Their phone or their computer for a turn: a browser each, kept for the world, so the
+        one put down is as they left it when picked up again."""
+        p = self.all.pop(key, None)
+        if p is not None:
+            self.parked[key, p.card.device] = p
+        if (q := self.parked.pop((key, device), None)) is not None:
+            self.all[key] = q
+        self.devices[key] = device
+
+    async def shoot(self, key, file: Path) -> bool:
+        """Their screen as it is, the whole page (a turn's end, for the report), if one is open:
+        shot from its top, else a sticky header is drawn where they had scrolled to, then put back
+        where they were."""
+        p = self.all.get(key)
+        if p is None or p.page is None or p.page.url == "about:blank":
+            return False
+        file.parent.mkdir(parents=True, exist_ok=True)
+        y = await p.page.evaluate("() => { const y = scrollY; scrollTo(0, 0); return y; }")
+        try:
+            await p.page.screenshot(path=file, full_page=True)
+        finally:
+            await p.page.evaluate("y => scrollTo(0, y)", y)
+        return True
+
+    async def evaluate(self, key, js):
+        return await (await self.open(key)).page.evaluate(js)
+
+    def browsers(self):
+        return [*self.all.values(), *self.parked.values()]
+
+    async def set_time(self, at: float):
+        """Time passed: every browser's clock reads the world's."""
+        for p in self.browsers():
+            await p.ctx.clock.set_system_time(at)
+
+    async def reload(self):
+        """Later a phone opens the app afresh: each open page reloads at the new time, and has
+        drawn itself (its requests done) before time is said to have moved."""
+        for p in self.browsers():
+            if p.dialog:
+                await self.answer(p, False)
+            for pg in p.ctx.pages:
+                if pg.url != "about:blank":
+                    try:
+                        await pg.reload(wait_until="domcontentloaded")
+                    except PlaywrightError:
+                        pass
+            await self.settle(p)
+
+    async def close(self):
+        if self.browser:
+            await self.browser.close()
+            await self.pw.stop()
+
+
+def shows(d) -> str:
+    """A pop-up, as a person sees it."""
+    if d.type == "alert":
+        return f'a pop-up is showing:\n"{d.message}"\npress Enter for OK'
+    return f'a question is showing:\n"{d.message}"\npress Enter for OK, or Escape for Cancel'
+
+
+def brief(e) -> str:
+    """Playwright's errors run to many lines; a person needs the first."""
+    first = str(e.message if hasattr(e, "message") else e).split("\n")[0]
+    first = re.sub(r"^[\w.]+: ", "", first)
+    if re.search(r"Timeout \d+ms exceeded", first):
+        return "that did not work within 5 s (is it covered, disabled or gone? look again)"
+    return first

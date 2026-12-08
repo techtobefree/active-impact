@@ -2,3 +2,4 @@
 -r requirements.txt
 pytest
 httpx
+playwright  # the simulation (sim/README.md); its browser is the installed Chrome

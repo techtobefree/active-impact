@@ -73,6 +73,7 @@ alembic/    migrations — evolve the schema over time (upgraded on boot)
 public/     the PWA — index.html shell, app.js router, api.js, ui.js, views/*
 tests/      pytest (real Postgres test DB)
 scripts/    smoke.py, seed.py, backup.sh
+sim/        the simulation: people played by Claude use the real pages in a throwaway world (sim/README.md)
 docs/       intent + the design tree (start at docs/design/OVERVIEW.md)
 ```
 
