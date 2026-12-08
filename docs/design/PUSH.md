@@ -100,7 +100,10 @@ person always learns *why* they will or will not be buzzed:
 | Anything else unsupported | One honest line; the in-app bell still works |
 
 The nudge is deliberately not a nag banner on every screen: it lives where somebody
-has already expressed interest in notifications by opening the notifications page.
+has already expressed interest in notifications by opening the notifications page,
+and on the one other page where a buzz is the point: the giver's own active offer,
+to hear when someone claims it. There the same card shows only in the *off* state,
+says that is what it is for, and is gone once on or where the phone cannot.
 
 ## 7. What a notification says
 

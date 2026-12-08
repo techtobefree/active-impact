@@ -282,3 +282,135 @@ def test_the_givers_bell_shows_who_claimed_what(register, phone):
     news = phone.locator("article.activity", has_text="Denise")
     expect(news).to_contain_text("Denise claimed Day-old bread")
     assert news.get_by_role("link", name="Day-old bread").get_attribute("href") == f"#/catalog/{item['id']}"
+
+
+# ---- the giver's own offer page -----------------------------------------------
+
+# Headless Chrome has no push service, so the platform call that needs one is
+# stubbed (as e2e/tests/push.spec.js does); asking, registering and what the
+# screen says are the app's own.
+_FAKE_PUSH = """
+(() => {
+  const fake = {
+    endpoint: 'https://push.example/giver',
+    toJSON: () => ({ endpoint: 'https://push.example/giver', keys: { p256dh: 'k', auth: 'a' } }),
+    unsubscribe: () => Promise.resolve(true),
+  };
+  let current = null;
+  const install = (reg) => {
+    Object.defineProperty(reg, 'pushManager', { configurable: true, value: {
+      subscribe: () => { current = fake; return Promise.resolve(fake); },
+      getSubscription: () => Promise.resolve(current),
+    } });
+    return reg;
+  };
+  const ready = navigator.serviceWorker.ready;
+  Object.defineProperty(navigator.serviceWorker, 'ready', { get: () => ready.then(install), configurable: true });
+})();
+"""
+
+
+def _post_bread(phone, price=None):
+    """The phone (a guest) posts an offer, as the giver; returns its id."""
+    from playwright.sync_api import expect
+
+    phone.goto("/#/catalog/new")
+    phone.locator("input[name=title]").fill("Day-old bread")
+    if price is not None:
+        phone.locator("input[name=price_tokens]").fill(str(price))
+    phone.get_by_role("button", name="Post", exact=True).click()
+    expect(phone.get_by_role("heading", name="Day-old bread")).to_be_visible()
+    return db.query_one("SELECT id FROM catalog_items WHERE title = 'Day-old bread'")["id"]
+
+
+def _section(phone, label):
+    """The text from a section label to the next one, as a person reads it."""
+    return phone.evaluate(
+        """(label) => {
+          const heads = [...document.querySelectorAll('.section-label')];
+          const at = heads.find((h) => h.textContent.trim() === label);
+          if (!at) return null;
+          let text = '', n = at.nextElementSibling;
+          while (n && !n.classList.contains('section-label')) { text += n.innerText + '\\n'; n = n.nextElementSibling; }
+          return text;
+        }""",
+        label,
+    )
+
+
+def test_the_givers_page_says_who_claimed_a_free_offer_and_when(register, phone):
+    from playwright.sync_api import expect
+
+    item_id = _post_bread(phone)
+    expect(phone.get_by_text("Nobody has claimed this yet")).to_be_visible()
+    assert "Nobody has claimed this yet" in (_section(phone, "Claimed") or "")
+
+    denise, _d, _ = register("denise", display_name="Denise")
+    _claim(denise, item_id)
+    phone.reload()
+    expect(phone.get_by_text("claimed this")).to_be_visible()
+    text = _section(phone, "Claimed")
+    assert "Denise" in text and "claimed this" in text
+    assert re.search(r"\d{1,2}:\d{2}", text), text          # when, to the minute
+    assert not re.search(r"redeem|retire|token|🪙", text, re.I), text
+
+
+def test_the_givers_page_names_tokens_where_some_were_spent(register, phone):
+    from playwright.sync_api import expect
+
+    item_id = _post_bread(phone, price=2)
+    denise, du, _ = register("denise", display_name="Denise")
+    _fund(du["id"], 5)
+    _claim(denise, item_id)
+    phone.reload()
+    expect(phone.get_by_text("claimed this, 2 🪙 retired")).to_be_visible()
+    text = _section(phone, "Claimed")
+    assert "2 🪙 retired" in text and not re.search(r"redeem", text, re.I), text
+
+
+def test_the_givers_page_offers_to_buzz_this_phone_until_it_does(phone):
+    from playwright.sync_api import expect
+
+    phone.context.grant_permissions(["notifications"])
+    phone.context.add_init_script(_FAKE_PUSH)
+    item_id = _post_bread(phone)
+
+    card = phone.locator(".card", has_text="when someone claims this")
+    expect(card).to_be_visible()
+    card.get_by_role("button", name="Notify me on this phone").click()
+    expect(card).to_have_count(0)                            # on: nothing more to offer
+    assert db.query_one("SELECT COUNT(*) AS c FROM push_subscriptions")["c"] == 1
+
+    phone.goto("/#/")
+    phone.goto(f"/#/catalog/{item_id}")
+    expect(phone.get_by_role("heading", name="Day-old bread")).to_be_visible()
+    phone.wait_for_timeout(1000)                             # its state has been asked by now
+    expect(phone.get_by_text("Notify me on this phone")).to_have_count(0)
+
+
+def test_a_phone_that_cannot_buzz_is_offered_nothing(phone):
+    from playwright.sync_api import expect
+
+    phone.context.add_init_script("delete window.PushManager;")
+    _post_bread(phone)
+    phone.wait_for_timeout(1000)
+    expect(phone.get_by_text("Notify me on this phone")).to_have_count(0)
+    expect(phone.get_by_text("Home Screen")).to_have_count(0)
+
+
+def test_the_wallet_says_claimed_too(register, phone):
+    from playwright.sync_api import expect
+
+    item_id = _post_bread(phone)                             # the phone gives bread
+    denise, _d, _ = register("denise", display_name="Denise")
+    _claim(denise, item_id)
+    hector, _h, _ = register("hector", display_name="Hector")
+    other = _offer(hector, title="Soup")
+    _guest_claims(phone, other["id"])                        # and takes soup
+
+    phone.goto("/#/wallet")
+    expect(phone.get_by_text("Soup")).to_be_visible()
+    expect(phone.get_by_text(re.compile("Denise"))).to_be_visible()
+    page = phone.locator("#view").inner_text()
+    assert not re.search(r"redeem|request", page, re.I), page
+    assert "claimed" in page.lower()

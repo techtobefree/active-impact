@@ -1,10 +1,11 @@
 // Catalog: offers|needs list, create (offer/need), detail with role-aware actions.
 import { api, apiBlobURL, currentUser } from '../api.js';
 import {
-  el, esc, mount, clear, spinner, emptyState, statusPill, fmtDate,
+  el, esc, mount, clear, spinner, emptyState, statusPill, fmtDate, fmtDateTime,
   addForm, imagesStrip, toast, toastErr, errMessage,
 } from '../ui.js';
 import { refresh, refreshMe } from '../app.js';
+import { phoneCard } from './social.js';
 
 // ---- shared card bits -------------------------------------------------------
 
@@ -231,13 +232,19 @@ export async function detailView(id) {
   wrap.append(head);
 
   if (isPoster) {
-    // What this listing has honoured. Nothing to act on — a claim is already
-    // settled by the time it appears here (T11).
-    wrap.append(el('<div class="section-label">Redeemed</div>'));
-    if (detail.redeemed_count) {
+    // This phone, if it could buzz when someone claims this and does not yet.
+    if (detail.kind === 'offer' && detail.status === 'active') {
+      wrap.append(phoneCard({
+        askOnly: true,
+        offText: 'Get a notification on this phone when someone claims this, even when the app is closed.',
+      }));
+    }
+    // Who claimed this, and when. Nothing to act on: a claim is already settled
+    // by the time it appears here (T11). Tokens only where some were spent.
+    wrap.append(el('<div class="section-label">Claimed</div>'));
+    if (detail.burned_tokens) {
       wrap.append(el(
-        `<div class="card"><strong>${esc(detail.burned_tokens)} 🪙 retired</strong> across `
-        + `${esc(detail.redeemed_count)} redemption${detail.redeemed_count === 1 ? '' : 's'}`
+        `<div class="card"><strong>${esc(detail.burned_tokens)} 🪙 retired</strong>`
         + '<div class="small muted">Tokens claimants earned through service, spent here and taken out of circulation.</div></div>'
       ));
     }
@@ -309,28 +316,28 @@ async function fillClaims(box, itemId) {
     const mine = (claims || []).filter((c) => c.item_id === Number(itemId));
     clear(box);
     if (!mine.length) {
-      box.append(el('<p class="muted small">Nobody has redeemed this yet.</p>'));
+      box.append(el('<p class="muted small">Nobody has claimed this yet.</p>'));
       return;
     }
-    for (const claim of mine) box.append(redemptionRow(claim));
+    for (const claim of mine) box.append(claimRow(claim));
   } catch (e) {
     clear(box);
     box.append(el(`<p class="muted small">${esc(errMessage(e))}</p>`));
   }
 }
 
-// A record, not a decision: who took it and what it cost them. There are no
-// buttons here on purpose — the poster has nothing left to approve (T6).
-function redemptionRow(claim) {
+// A record, not a decision: who claimed it and when, and what it cost them when
+// it cost anything. No buttons on purpose: the poster has nothing to approve (T6).
+function claimRow(claim) {
   const row = el('<div class="card row wrap"></div>');
   const c = claim.claimant || {};
   const info = el('<div class="grow"></div>');
   info.append(el(`<div><a href="#/u/${esc(c.id)}">${esc(c.display_name)}</a></div>`));
   info.append(el(`<div class="small muted">${esc(
-    claim.price_tokens === 0 ? 'took this for free' : 'retired ' + claim.price_tokens + ' 🪙 for this'
+    claim.price_tokens > 0 ? `claimed this, ${claim.price_tokens} 🪙 retired` : 'claimed this'
   )}</div>`));
   row.append(info);
-  if (claim.decided_at) row.append(el(`<div class="small muted">${esc(fmtDate(claim.decided_at))}</div>`));
+  row.append(el(`<div class="small muted">${esc(fmtDateTime(claim.decided_at || claim.created_at))}</div>`));
   return row;
 }
 

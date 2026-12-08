@@ -1,4 +1,4 @@
-// Wallet: balance hero, tip form, ledger, and what I have redeemed.
+// Wallet: balance hero, tip form, ledger, and what I have claimed.
 import { api, currentUser } from '../api.js';
 import {
   el, esc, mount, addForm, statusPill, emptyState, spinner,
@@ -21,7 +21,7 @@ function ledgerRow(e) {
   const who = cp
     ? `<a href="#/u/${esc(cp.id)}">${esc(cp.display_name)}</a>`
     : e.kind === 'burn'
-      ? '<span class="muted">retired — out of circulation</span>'
+      ? '<span class="muted">retired, out of circulation</span>'
       : '<span class="muted">system</span>';
   const note = e.note ? `<div class="muted small">${esc(e.note)}</div>` : '';
   const amtColor = inbound ? 'var(--green)' : 'var(--red)';
@@ -35,7 +35,7 @@ function ledgerRow(e) {
   </div>`);
 }
 
-// Something I redeemed (claimant view). Settled on arrival, so there is nothing
+// Something I claimed (claimant view). Settled on arrival, so there is nothing
 // to chase and nothing to cancel — the row is a receipt (T11).
 function myClaimRow(c) {
   const item = c.item || {};
@@ -44,11 +44,11 @@ function myClaimRow(c) {
       <div><a href="#/catalog/${esc(item.id)}">${esc(item.title || 'Item')}</a></div>
       <div class="muted small">${c.price_tokens === 0 ? 'free' : esc(c.price_tokens) + ' 🪙 retired'}${c.decided_at ? ' · ' + esc(fmtDateTime(c.decided_at)) : ''}</div>
     </div>
-    <div class="stack center" style="gap:.4rem">${statusPill(c.status)}</div>
+    ${c.status === 'redeemed' ? '' : `<div class="stack center" style="gap:.4rem">${statusPill(c.status)}</div>`}
   </div>`);
 }
 
-// Somebody redeeming one of my own items (poster view). No buttons: I cannot
+// Somebody claiming one of my own offers (poster view). No buttons: I cannot
 // refuse a claim on a listing I have not withdrawn (T6), and the tokens are
 // already gone rather than owed to me (T4).
 function incomingRow(c) {
@@ -62,7 +62,7 @@ function incomingRow(c) {
       <div><a href="#/catalog/${esc(item.id)}">${esc(item.title || 'Item')}</a></div>
       <div class="muted small">${who} · ${c.price_tokens === 0 ? 'free' : esc(c.price_tokens) + ' 🪙 retired'}${c.decided_at ? ' · ' + esc(fmtDateTime(c.decided_at)) : ''}</div>
     </div>
-    <div class="stack center" style="gap:.4rem">${statusPill(c.status)}</div>
+    ${c.status === 'redeemed' ? '' : `<div class="stack center" style="gap:.4rem">${statusPill(c.status)}</div>`}
   </div>`);
 }
 
@@ -119,15 +119,15 @@ export async function walletView() {
     ? ledger.map(ledgerRow)
     : [emptyState('Nothing in your ledger yet — volunteer an hour to earn your first token.')];
 
-  // ---- what I redeemed (claimant) ----
+  // ---- what I claimed (claimant) ----
   const mineNodes = mine.length
     ? mine.map(myClaimRow)
-    : [emptyState('You haven’t redeemed anything yet.')];
+    : [emptyState('You haven’t claimed anything yet.')];
 
-  // ---- what people redeemed from me (poster) ----
+  // ---- what people claimed from me (poster) ----
   const incomingNodes = incoming.length
     ? incoming.map(incomingRow)
-    : [emptyState('Nobody has redeemed one of your offers yet.')];
+    : [emptyState('Nobody has claimed one of your offers yet.')];
 
   const root = el('<div class="stack"></div>');
   root.append(
@@ -135,9 +135,9 @@ export async function walletView() {
     tipForm,
     label('Ledger'),
     ...ledgerNodes,
-    label('My requests'),
+    label('What I claimed'),
     ...mineNodes,
-    label('Requests on my items'),
+    label('Claimed from my offers'),
     ...incomingNodes,
   );
   mount(root);

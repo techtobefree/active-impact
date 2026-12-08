@@ -335,10 +335,17 @@ export async function notificationsView() {
 // Notifications on the PHONE, with the app closed (PUSH.md §6). Shows exactly one
 // of five states, so a person always learns WHY they will or will not be buzzed —
 // and never gets a switch that cannot work.
-function phoneCard() {
+//
+// `askOnly` is the same card where turning it on is the point of the page (the
+// giver's own offer, to hear when someone claims it): shown only while this device
+// could buzz and does not yet, and gone once it does or where it cannot.
+// `offText` says what it is for there.
+export function phoneCard({ askOnly = false, offText } = {}) {
   const card = el('<div class="card stack"></div>');
   const paint = (state) => {
     clear(card);
+    card.classList.toggle('hidden', askOnly && state !== 'off');
+    if (askOnly && state !== 'off') return;
     card.append(el('<div><strong>On this phone</strong></div>'));
 
     if (state === 'ios-needs-install') {
@@ -385,9 +392,9 @@ function phoneCard() {
     }
 
     // 'off' — supported, not registered here yet.
-    card.append(el('<p class="muted" style="margin:0">Get a notification on this ' +
+    card.append(el(`<p class="muted" style="margin:0">${esc(offText || 'Get a notification on this ' +
       'device when someone claims your offer, invites you, or people you follow RSVP ' +
-      'or check in, even when the app is closed.</p>'));
+      'or check in, even when the app is closed.')}</p>`));
     const on = el('<button class="act primary block">Notify me on this phone</button>');
     on.onclick = async () => {
       on.disabled = true;
@@ -401,7 +408,8 @@ function phoneCard() {
     card.append(on);
   };
 
-  paint('off');                       // optimistic frame; corrected a tick later
+  if (askOnly) card.classList.add('hidden');   // nothing until it is known to be offerable
+  else paint('off');                  // optimistic frame; corrected a tick later
   pushState().then((s) => { if (card.isConnected) paint(s); }).catch(() => {});
   return card;
 }

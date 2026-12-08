@@ -210,7 +210,10 @@ so he had no way to know to set a loaf aside.
 | **S18** | **Claims on my offers are a third notification source**, beside activity and invites (S14): `kind: "claimed"`, the claimant as actor, carrying `item {id, title}`, derived from `catalog_claims` itself. Same watermark, same switch, and a push to my devices only (`push.send_to`), sent after the claim commits. | The claim row is already the record of who took what, so nothing new is stored. Like an invite (S13) it is addressed to one person: who took the free food is nobody else's news, so it is no activity row and in no feed. The claim itself is unchanged: it is still the redemption (T11). |
 
 The claimer's screen says what happens next, once, in plain words: it is theirs to
-collect and the giver has been told. Tokens are spoken of only when some were spent.
+collect and the giver has been told. The giver's own offer page lists who claimed it
+and when, and offers the bell screen's phone card while this phone could buzz for it
+and does not. Tokens are spoken of only when some were spent, and the one word on
+screen, for both people, is *claimed*.
 
 
 | # | Invariant |

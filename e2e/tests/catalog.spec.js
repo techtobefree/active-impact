@@ -120,7 +120,7 @@ test.describe('Catalog', () => {
     // The claimant paid, and the ledger names no recipient — because there isn't one.
     await expect(page.locator('#balance')).toHaveText('🪙 ' + (before - 1));
     await page.goto('/#/wallet');
-    await expect(page.getByText(/retired — out of circulation/i).first()).toBeVisible();
+    await expect(page.getByText(/retired, out of circulation/i).first()).toBeVisible();
     await shot(page, testInfo, 'ledger-burn-row');
     await expectNoGenericError(page);
 
