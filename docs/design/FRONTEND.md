@@ -74,8 +74,10 @@ window.addEventListener('hashchange', render);
 
 **Always signed in (SERVICE_LOG.md §4/§7).** On boot, if there is no `ai_token`,
 `POST /auth/guest` mints a silent GUEST session BEFORE the first render — so every
-route is authed. A brand-new guest (a first run) lands on `#/log`; a returning
-token renders the feed. Sign-out drops back to a fresh guest.
+route is authed. Then the bare address opens Home (`#/`), the one feed, for a
+brand-new guest too (SERVICE_LOG.md D6, stale since F6): Home asks for no location
+as it opens, only the screens that need one do (Log, Use my location). A link
+(`#/projects/:id`, `#/events/:id`, `#/c/:code`) opens what it names. Sign-out drops back to a fresh guest.
 
 **Auth gating & return-to (critical for the QR flow):** a GUEST token counts as
 authed, so protected routes never bounce to the convert screen. The `AUTH` routes

@@ -165,8 +165,7 @@ def act(world, person, *args):
 def register(world, person, password="password123"):
     """Their account, made on the Me page from the guest the app opens as."""
     c = people.card(world.cast, person)
-    if "wants to know your location" in act(world, person, "goto", "/"):  # a first open logs
-        act(world, person, "press", "Enter")
+    act(world, person, "goto", "/")
     act(world, person, "click", "Me")
     act(world, person, "type", "you@example.com", c.email)
     act(world, person, "type", "e.g. Jordan Kay", c.name)
@@ -233,7 +232,9 @@ def test_an_event_tomorrow_is_live_a_day_later(tmp_path):
         act(w, "rosa", "type", "Where to meet", "Govalle Park")
         act(w, "rosa", "type", starts, "2026-12-09 09:00")
         assert act(w, "rosa", "click", "Create project") == "now at /#/projects/1"
-        act(w, "rosa", "click", "Log a service")
+        # The log screen asks where she is as it opens (Home never does); she is at no place.
+        assert "wants to know your location" in act(w, "rosa", "click", "Log a service")
+        act(w, "rosa", "press", "Enter")
         act(w, "rosa", "click", "Choose")
         assert "Nothing is happening near you right now." in act(w, "rosa", "look")
         w.advance(1)

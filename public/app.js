@@ -86,8 +86,7 @@ export async function refreshMe() {
 }
 
 // Ensure we hold a valid session — validating an existing token, else silently
-// creating a GUEST (SERVICE_LOG.md §4). Returns true when a FRESH guest was just
-// created (a first run / after an expiry), false for an already-valid session.
+// creating a GUEST (SERVICE_LOG.md §4).
 //
 // SINGLE-FLIGHT: boot calls this, and so does the router when a route arrives
 // before boot has finished (a QR deep link on a first run). Sharing the one
@@ -103,18 +102,17 @@ export function ensureSession() {
 async function _ensureSession() {
   if (getToken()) {
     const me = await refreshMe(); // validates; a dead token (401) is cleared here
-    if (me) return false;
+    if (me) return;
     // Token still present ⇒ /me failed transiently (offline), NOT a dead session:
     // keep it rather than clobbering a valid account with a throwaway guest.
-    if (getToken()) return false;
+    if (getToken()) return;
   }
   try {
     const data = await api('/auth/guest', { method: 'POST' });
     setSession(data.token, data.user);
     updateBalance(data.user);
-    return true;
   } catch {
-    return false; // offline — the view will surface the error
+    // offline: the view will surface the error
   }
 }
 
@@ -256,13 +254,10 @@ if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').cat
 (async () => {
   await checkVersion(); // record the build we loaded with
   // Guarantee a session BEFORE the first render so the app is always signed in.
-  const freshGuest = await ensureSession();
-  const atRoot = !location.hash || location.hash === '#/';
-  if (freshGuest && atRoot) {
-    // FIRST RUN (a brand-new guest, landing at the root) -> straight to the Log
-    // screen (camera up). A returning token renders the feed normally.
-    if (location.hash === '#/log') render(); else location.hash = '#/log';
-  } else if (!location.hash) {
+  // A first visit is no different from any other: the bare address opens Home,
+  // the one feed, which asks for no location; a link opens what it names.
+  await ensureSession();
+  if (!location.hash) {
     location.hash = '#/';
   } else if (!hasRendered) {
     // Only if nothing painted while the session was being minted — re-rendering

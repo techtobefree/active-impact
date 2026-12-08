@@ -32,7 +32,7 @@
 > (§6), photos (§8), and moderation (§9) — is unchanged and still current.
 >
 > **UPDATE — the FRONTEND (§7) is now IMPLEMENTED (2026-07).** The guest-first boot
-> (`app.js` mints a guest before first render; a first run lands on `#/log`), the
+> (`app.js` mints a guest before first render; a first run lands on Home since F6, see D6), the
 > feed-home + log + record-detail views (`public/views/records.js`), the 🙌 cheer
 > toggle, the reframed single **convert** screen (`public/views/auth.js`, reused by
 > the guest Me "create account" card in `public/views/profile.js`), and the
@@ -48,7 +48,7 @@
 open app ──► have a token? ──yes──► HOME = service feed (others' + yours) + a big "＋ Log" button
    │                │
    │                └──no──► silently create a GUEST account (browser remembers the token)
-   │                          first run goes STRAIGHT to the Log screen (camera + caption)
+   │                          and opens Home, first run or not (D6, stale since F6)
    │
 returning real user taps "Sign in" ──► enters email+password ──► signs in; any guest logs on
                                                                    this device MERGE into that account
@@ -71,7 +71,7 @@ ledger — it is a **separate log** (see Non-goals).
 | D3 | **Auto handle + avatar, zero input.** A guest is instantly given a friendly `display_name` (e.g. "Kind Otter") + the existing deterministic-color avatar. Renameable anytime. Carries over on conversion. | Maximum friction reduction — "go straight to logging." |
 | D4 | **Capture = photo + caption.** Date auto-set. Photo is the star of the card; caption is the "what did you do?". No hours/location/category for MVP. | "Take a picture right there"; post in seconds. |
 | D5 | **Feed = browse + one "cheer" reaction.** A single 🙌 per person per record, with a count. **No comments** (yet). | Social warmth with near-zero moderation/scope cost. |
-| D6 | **Feed is HOME + always-present "Log" button.** The service feed is the landing screen; Projects / Catalog / Wallet demote to secondary nav. One cohesive app. New users are dropped straight into the Log screen on first run. | This layer is the primary UI for everyone. |
+| D6 | **Feed is HOME + always-present "Log" button.** The service feed is the landing screen; Projects / Catalog / Wallet demote to secondary nav. One cohesive app. ~~New users are dropped straight into the Log screen on first run.~~ **Stale (2026-12-08, F6):** prime's "One feed" (intent.md, 2026-08-01) folded this feed into the projects feed, so a first visit to the bare address opens **Home**, that one feed, like any other visit; the ＋ Log button is there for whoever wants it. Sent to Log, all five newcomers of the simulation's run 1 hunted for Home, and its photo target asked for their location the moment it opened. A link still opens what it names. | This layer is the primary UI for everyone. |
 | D7 | **Convert = attach-or-merge.** New email → attach email+password to the guest (becomes real). Email already exists → **merge**: verify the existing account's password, re-point the guest's records to it, retire the guest. | "All that data gets associated with their email"; never lose logs; secure (proves ownership). |
 
 ### Smaller calls (flagged; adjustable — see §11)
@@ -225,7 +225,7 @@ Feed enrichment (cheer_count / i_cheered) must be **batched by record id** (no N
   logic stays.
 - **New routes:** `#/` → **feed** (was projects list); `#/log` → the create screen (or a modal);
   `#/r/(\d+)` → record detail (share target). Existing `#/projects...` etc. keep their paths.
-- **First run:** brand-new guest lands on `#/log` (camera up) once, then on the feed thereafter.
+- **First run:** lands on Home like any visit (D6 is stale since F6, 2026-12-08).
 
 ### Views
 | Route | Content |
@@ -281,7 +281,7 @@ Public UGC from anonymous accounts needs a floor of safety:
   convert-merge wrong password → 401; create record (record + image in one tx); feed
   excludes `hidden` and another user's `mine`; cheer toggle idempotent + count; report →
   auto-hide at threshold; author-only delete; `me_shape.is_guest`; caption/image validation.
-- **e2e (Playwright):** first-run → land on Log → post a photo+caption → it appears at the top
+- **e2e (Playwright):** first-run → land on Home (F6) → post a photo+caption → it appears at the top
   of the feed; cheer flips + count; a second (guest) user sees it and cheers; convert a guest
   to a real account and confirm the record still shows as mine after "logging in"; delete.
 - **Data safety:** the `users` email/password → nullable migration must be guarded and

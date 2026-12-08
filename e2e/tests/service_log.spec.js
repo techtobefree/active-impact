@@ -39,7 +39,7 @@ async function liveProject(page, title) {
 test.describe('Service log on events (the one feed)', () => {
   test('log to an event: it lands on that event and rides the project card home', async ({ page }, testInfo) => {
     await page.goto('/');
-    await expect(page).toHaveURL(/#\/log$/);           // first run: brand-new guest
+    await expect(page).toHaveURL(/#\/$/);              // first run: a brand-new guest lands on Home (F6)
     const title = 'Live Cleanup ' + uname('proj');
     const { eventId } = await liveProject(page, title);
 
@@ -72,7 +72,7 @@ test.describe('Service log on events (the one feed)', () => {
 
   test('the check-in signal attaches a photo with no GPS and no picking', async ({ page }, testInfo) => {
     await page.goto('/');
-    await expect(page).toHaveURL(/#\/log$/);
+    await expect(page).toHaveURL(/#\/$/);   // first run: Home (F6)
     const title = 'Checked In ' + uname('ci');
     const { eventId } = await liveProject(page, title);
 
@@ -101,6 +101,8 @@ test.describe('Service log on events (the one feed)', () => {
 
   test('nothing to match: the photo is still saved, and can be attached after', async ({ page }, testInfo) => {
     await page.goto('/');
+    await expect(page).toHaveURL(/#\/$/);   // first run: Home (F6), then ＋ Log
+    await page.locator('#fab-log').click();
     await expect(page).toHaveURL(/#\/log$/);
     await expect(page.locator('.target')).toContainText(/not linked to an event/i);
 
@@ -133,7 +135,7 @@ test.describe('Service log on events (the one feed)', () => {
 
   test('a second guest sees it, cheers it; converting keeps it mine; then delete', async ({ page }, testInfo) => {
     await page.goto('/');
-    await expect(page).toHaveURL(/#\/log$/);
+    await expect(page).toHaveURL(/#\/$/);   // first run: Home (F6)
     const title = 'Shared Cleanup ' + uname('shared');
     const { eventId } = await liveProject(page, title);
 
@@ -152,12 +154,11 @@ test.describe('Service log on events (the one feed)', () => {
     await postRecord(page, caption);
     await expect(page).toHaveURL(new RegExp(`#/events/${eventId}$`));
 
-    // Become a brand-new guest: clear the session at the root and re-boot (the
-    // first-run redirect to #/log only fires there).
+    // Become a brand-new guest: clear the session at the root and re-boot.
     await page.goto('/#/');
     await page.evaluate(() => localStorage.clear());
     await page.reload();
-    await expect(page).toHaveURL(/#\/log$/); // fresh guest → first-run Log (boot finished)
+    await expect(page.getByRole('button', { name: /^upcoming$/i })).toBeVisible(); // fresh guest → Home (boot finished)
 
     // The event's public feed shows the first guest's record; this one can cheer.
     await page.goto(`/#/events/${eventId}`);
@@ -173,7 +174,7 @@ test.describe('Service log on events (the one feed)', () => {
     await page.goto('/#/');
     await page.evaluate(() => localStorage.clear());
     await page.reload();
-    await expect(page).toHaveURL(/#\/log$/);
+    await expect(page.getByRole('button', { name: /^upcoming$/i })).toBeVisible(); // fresh guest → Home (boot finished)
     const mine = 'Cooked meals ' + uname('mine');
     await page.goto(`/#/log/${eventId}`);
     await postRecord(page, mine);
