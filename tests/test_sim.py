@@ -616,6 +616,10 @@ def test_a_follower_gets_the_buzz_on_android_and_on_an_iphone_once_installed(tmp
                 break
             time.sleep(0.1)
         assert act(w, "june", "tap", "1") == "now at /#/events/2"
+        got = w.inbox("ken")  # a run's next turn: what reached his phone since, told once
+        assert [(m["kind"], m["on"]) for m in got] == [("notification", "phone")]
+        assert got[0]["body"] == "Rosa Delgado: is going to Boggy Creek trail cleanup"
+        assert w.inbox("ken") == []
         assert "Boggy Creek trail cleanup" in act(w, "ken", "notifications")
     finally:
         stop(w)

@@ -2,6 +2,7 @@
 name: Hector Ruiz
 email: hector.ruiz@example.com
 device: android
+knows: rosa
 ---
 Hector Ruiz, 59, owns Ruiz Bakery on East Cesar Chavez, the panadería his father opened in 1979:
 bolillos, conchas, empanadas, tres leches to order. He is up at 3:30 and baking by 4; the shop is

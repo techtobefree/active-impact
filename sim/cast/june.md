@@ -2,6 +2,7 @@
 name: June Whitaker
 email: june.whitaker@example.com
 device: desktop
+knows: rosa
 ---
 June Whitaker, 71, in the same house in Govalle, East Austin, for forty years, five blocks from the
 park. A retired school librarian, thirty-four years at an elementary school; widowed. Her daughter

@@ -197,6 +197,18 @@ class World:
     def inbox(self, person: str) -> list[dict]:
         return self.call(self.people.inbox(person))
 
+    def text(self, sender: str, to: str, body: str):
+        """A text from someone, one of the cast or outside it, by name (a scenario's line)."""
+        key, name = self.people.whom(sender)
+        return self.call(self.people.send(key, name, to, body))
+
+    def at(self, person: str, place: str | None):
+        """Where they are for a turn: one of the world's places, or none."""
+        if place is None:
+            self.people.where.pop(person, None)
+        else:
+            self.place(people.card(self.cast, person), place)
+
     # By hand (sim/act <person> use | shot | place): what a run does for a turn
 
     async def by_hand(self, op, person, args):

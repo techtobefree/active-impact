@@ -7,8 +7,8 @@ anticipate their needs", and not expensive. The pattern is Lit Coaching's (`/cod
 TK Homes', cut to what this app needs: there is no mail and no AI in the app, so neither is here.
 
 This folder is the ground they stand on (a throwaway world, a browser for each person, the world's
-places and photos), the people (`cast/`) and what happens in their lives (`scenarios/`). `sim/smoke`
-walks the check-in path end to end.
+places and photos), the people (`cast/`), what happens in their lives (`scenarios/`) and the runner
+that plays it (`sim/run`). `sim/smoke` walks the check-in path end to end.
 
 Nothing here touches the dev app or its data: a world is its own database, an app on a loopback
 port that is not :8000, and browsers that refuse any other host.
@@ -93,8 +93,9 @@ A person's browser (cookies, the page they are on) lasts as long as the world. O
 them a guest, as it does anyone; they make an account on the Me page.
 
 **Cards.** Each person is `sim/cast/<person>.md`: front matter `name:`, `email:`, `device: iphone |
-android | desktop` (the scanner and push differ by it, so a card always says) and `timezone:`
-(their browser's; America/Chicago otherwise), then who they are (their life, device and habits,
+android | desktop` (the scanner and push differ by it, so a card always says), `timezone:`
+(their browser's; America/Chicago otherwise) and `knows:` (whom of the cast they have a number
+for, by key: `knows: june, hector`), then who they are (their life, device and habits,
 patience) for whoever plays them. An iPhone is an iPhone 14 (390 wide, touch), an Android phone a
 Pixel 7 (412 wide, touch), a desktop 1280 by 720. The cast: Rosa Delgado, who organizes a monthly
 creek cleanup in East Austin from her iPhone; Ken Okafor, a nursing student on an Android phone who
@@ -160,8 +161,13 @@ stops it, loudly, and leaves the world up to look at; green, it stops the world.
 A scenario (`sim/scenarios/<name>.md`) is Lit's form: an opening that names its first date (`Day 1
 is 2026-12-07`), then days (`## Day N`) of life events, one per line: `- person: It is 7:45 pm. What
 happens.`, the time on that person's own clock, or `- person (phone): ...` / `(desktop)` for a turn
-on that device and not the card's. They are things that happen in people's lives, never
-instructions for the app. Its cast is the people its events name.
+on that device and not the card's (`(new phone)`, a fresh one). An event that puts them `at` one of
+the world's places (`at Govalle Park`; `at home`, their own, as `Rosa's house`) puts them there for
+the turn, else at none. They are things that happen in people's lives, never instructions for the
+app. Its cast is the people its events name. A text that reaches one of them, a link someone gave
+them before they first open the app, is a line of its own, sent at its time on their clock as from
+whoever it names, of the cast or not: `- 11:30 pm, Bri texts ken: it tracks ur hours {link}`,
+`{link}` the app's address.
 
 `second-saturday`: two weeks around one Saturday cleanup. Rosa puts December's on the app with the
 church's waiver and brings her regulars to it, runs the check-in at the park and wants who came and
@@ -171,6 +177,67 @@ she earned away, and later can't remember January's date; Ken finds the cleanup 
 late, and needs a record of his hours for his instructor; Hector puts his day-old bread up and
 meets someone who came for it; Denise, with no tokens, signs up as needing them and comes for the
 bread.
+
+## A run
+
+```sh
+sim/run <scenario> [--days 1,6]   # a fresh world, the turns, the interviews, the ranked findings
+```
+
+`sim/run` stops any running world and starts a fresh one in its own process, at the scenario's
+first time. Then each line in order: a text is sent at its time; an event is one turn, the world's
+clock first moved to the time it names and the person put where it says. `claude -p` (`SIM_MODEL`,
+Sonnet: Lit's demo found Haiku players repeat themselves) plays that person, given their card, their
+diary so far, what reached their phone since their last turn (texts, and notifications on any of
+their devices), today's date and time and the event. It can run only `./act ...` as that person (at
+most `SIM_MAX_ACTIONS`, 60, a turn), from a folder of its own (`players/<person>/`), with Lit's
+flags: Bash its only tool, `./act` its only command, no MCP servers, no settings, no session kept,
+each turn capped. A refusal stops the rest of its command line, and a pipe of its own cuts nothing
+of a screen. They can text whom their card says they know and whoever they have texted with. The
+turn ends when the event is done or the person would give up on the app for it, with a diary entry
+and out-of-character notes (`- [page: line] what happened`). A turn always ends, and says how: the
+CLI's own ending, cut off at 20 minutes, or crashed (claude ended with no result); a command the CLI
+refused is marked denied, as it never ran, and the player goes on. `--days` plays only those days,
+their texts too; time still passes. The world stops with the run; its folder keeps everything.
+
+## Interviews
+
+At the end of a run each player is interviewed in role from their own weeks (each turn's event,
+what they did, with each ref named by the screen that showed it, their diary and notes): week to
+week, what would you really do with it; what did you expect and not find; what would you never
+touch; what would make you stop. Then, out of character, the line of their card or the scenario
+that bears on each answer: it holds, it is wrong, or it was not foreseen. One `claude -p` per
+player, no tools, at once, reading only the run's folder (`turns/<tag>.json`), so
+`.venv/bin/python -m sim.interview <run folder>` interviews an earlier run again. `interviews.md`
+lists the assumed wrong and the not foreseen first.
+
+## The report
+
+`report.md` in the run's folder, rewritten after every turn: what the run cost and where it ended
+if early; the findings, ranked; the interviews' assumed wrong and not foreseen; then by day and
+person the event, the device and place, what reached their phone, the diary, the notes and what the
+turn cost; and the side log's problems grouped (below). The findings are ranked at the end by one
+`claude -p` with no tools: the turns' notes, the side log and the interviews' lists, merged where
+they are one problem and ranked by how much each would hurt a real person (hours lost or never
+counted, someone serving without the waiver, tokens lost or misdirected, a person in need exposed
+or turned away, someone giving up, first); what is the app's design is kept and marked so. Each
+turn's transcript is `turns/<tag>.md` (`.jsonl` raw, `.json` what the interviews read), and its
+screen at its end, the whole page, `shots/<tag>.png`.
+
+## Budget
+
+A whole run costs at most $5 (`SIM_BUDGET_USD`): the players' turns, the interviews and the
+ranking. The app has no AI, so nothing else.
+
+- **Each call is capped.** Every player turn is `claude -p --max-budget-usd 0.40`
+  (`SIM_TURN_USD`), every interview `--max-budget-usd 0.10` (`SIM_INTERVIEW_USD`), the ranking
+  `0.20`. The CLI checks its cap between calls to the model, so a call can carry it past by that
+  call alone.
+- **A running total ends the run.** Before every turn the run adds up what it has spent (each
+  call's `total_cost_usd`). The turn is played only if the total, its cap, every player's
+  interview cap, the ranking's and a margin of $0.50 (a call past its cap) fit in the budget; else
+  the turns end there and the interviews and the ranking follow, so they always fit. The report
+  says where it ended and why.
 
 ## What goes wrong underneath
 
@@ -190,6 +257,12 @@ app opens the link in a code on a screen, an Android scanner reads a screen thro
 a fresh camera shows the room; a photo is picked from the set and read by what it shows; a camera
 app reads an event's printed sign; the push service opens a real send to an endpoint it made, and
 answers 410 once it is unsubscribed; Ken (Android, allowed) follows Rosa, she RSVPs, his `wait`
-wakes, his lock screen shows it and tapping it opens the event, while June at her desk said no and
-got nothing; June's iPhone can't in Safari, and installed, signed in afresh and allowed, gets the
-next one.
+wakes, his lock screen shows it and tapping it opens the event, and a run's next turn is told it
+once, while June at her desk said no and got nothing; June's iPhone can't in Safari, and installed,
+signed in afresh and allowed, gets the next one.
+
+`tests/test_sim_run.py` (in the suite; a fake player and a fake model, a real world with no
+browser): a scenario's days, events and texts, each at its time on that person's clock; a turn's
+device and place; the prompts and whom they can text; the player's shell runs `./act` and nothing
+else; a refused command is marked and a turn always ends; the side log's problems grouped; the
+budget ends the turns before the interviews; the report, the interviews and the ranking.

@@ -2,6 +2,7 @@
 name: Rosa Delgado
 email: rosa.delgado@example.com
 device: iphone
+knows: june, hector, denise
 ---
 Rosa Delgado, 41, East Austin. She runs the after-school program at East Side Community Church,
 3 to 6 pm on weekdays, about twenty kids; married to Mario, an electrician with the city; two kids

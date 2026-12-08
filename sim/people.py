@@ -61,11 +61,13 @@ class Card:
     device: str  # iphone, android or desktop
     timezone: str
     about: str  # who they are, for whoever plays them
+    knows: tuple = ()  # whom of the cast they have a number for, by key
 
 
 def card(cast: Path, key: str) -> Card:
     """sim/cast/<key>.md: front matter name, email, device (iphone, android or desktop), optional
-    timezone; then who they are."""
+    timezone and knows (whom of the cast they can text, by key: `knows: june, hector`); then who
+    they are."""
     file = cast / f"{key}.md"
     if not re.fullmatch(r"[a-z][a-z0-9_-]*", key) or not file.exists():
         known = ", ".join(sorted(p.stem for p in cast.glob("*.md")))
@@ -77,7 +79,8 @@ def card(cast: Path, key: str) -> Card:
     if device not in DEVICES:
         raise ActError(f"{file}: device is iphone, android or desktop, not {device!r}")
     return Card(key, front.get("name") or key, front.get("email"), device,
-                front.get("timezone") or TIMEZONE, text[head.end() if head else 0:].strip())
+                front.get("timezone") or TIMEZONE, text[head.end() if head else 0:].strip(),
+                tuple(k for k in re.split(r"[,\s]+", front.get("knows", "")) if k))
 
 
 def places(file: Path = PLACES) -> dict[str, tuple[float, float]]:
@@ -871,12 +874,21 @@ class People:
     # For the world, and a run's turns
 
     async def inbox(self, key) -> list[dict]:
-        """What reached their phone since they last looked, oldest first, now seen: texts."""
+        """What reached them since they last looked, oldest first, now seen: texts, and the
+        notifications on each of their devices' lock screens."""
         c, n = card(self.cast, key), self.texts_seen.get(key, 0)
-        got = [{"kind": "text", "from": t["from_name"], "when": self.when(t["at"], c),
-                "body": t["body"]} for t in self.texts[n:] if t["to"] == key]
+        got = [(t["at"], {"kind": "text", "from": t["from_name"], "when": self.when(t["at"], c),
+                          "body": t["body"]}) for t in self.texts[n:] if t["to"] == key]
         self.texts_seen[key] = len(self.texts)
-        return got
+        for p in self.browsers():
+            for m in p.lock if p.card.key == key else []:
+                if m["new"]:
+                    m["new"] = False
+                    got.append((m["at"], {
+                        "kind": "notification", "when": self.when(m["at"], c),
+                        "on": "phone" if p.card.device in PHONES else "computer",
+                        "body": f"{m['title']}: {m['body']}"}))
+        return [m for _, m in sorted(got, key=lambda x: x[0])]
 
     async def pick_up(self, key):
         """A new turn: the player has seen no screen yet, so refs start again at e1."""

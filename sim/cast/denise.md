@@ -2,6 +2,7 @@
 name: Denise Carter
 email: denise.carter@example.com
 device: iphone
+knows: rosa
 ---
 Denise Carter, 34, East Austin, a home health aide through an agency. In November one of her
 clients moved into a nursing home and her hours dropped from 38 a week to 22; she picks up weekend
