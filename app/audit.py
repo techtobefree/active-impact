@@ -2,7 +2,8 @@
 
 One immutable row per check-in / check-out, written in the SAME tx as the state
 change it records (see docs/design/DOMAIN.md § Audit log). Rows are never updated
-or deleted -- they are the source of truth for later reporting.
+or deleted -- they are the source of truth for later reporting. The one exception
+is whose they are: a guest's merge re-points its rows to its account (auth._merge).
 
 Renamed from ``app/events.py`` when the ``events`` name was reassigned to the new
 service-project occurrence table; this writes the ``audit_log`` table, and every

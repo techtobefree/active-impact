@@ -115,8 +115,9 @@ exactly like login. From then on the guest is "logged in" and can post/cheer.
 - `email` free → set `email`, `password_hash`, optional `display_name` on the current
   guest row → it is now a real account. Same id, same records. Return a fresh session.
 - `email` taken → **merge**: `bcrypt.checkpw(password, existing.password_hash)`; if it
-  matches, in one tx re-point the guest's `service_records.user_id` and `cheers.user_id`
-  to the existing account, delete the guest user + its sessions, and return a session for
+  matches, in one tx re-point everything that points at the guest to the existing account
+  (`auth._merge`; the account's own copy wins where both have one), delete the guest user
+  + its sessions, and return a session for
   the **existing** account. If it doesn't match → `401 invalid_credentials` (do not reveal
   which case it was beyond "wrong password for that email").
 - Never allow converting a guest that would collide on `display_name` — handles are

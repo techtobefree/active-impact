@@ -1,6 +1,6 @@
 # A guest who has RSVP'd or checked in cannot MERGE into an existing account
 
-**Status:** open · **Severity:** high (unhandled 500, user-visible, data-losing path)
+**Status:** fixed (2026-12-08) · **Severity:** high (unhandled 500, user-visible, data-losing path)
 **Found:** 2026-08-01, while designing CHECKIN_PROOF.md (§3)
 **Pre-existing:** yes — not introduced by the attestation work
 
@@ -57,36 +57,30 @@ then try to "save your account" with an email they already used — and hit a 50
 The peer check-in in `CHECKIN_PROOF.md` adds `attestations` as an eighth FK of the
 same shape, widening the same hole.
 
-## Fix sketch (not done — needs its own TDD pass)
+## Fix
 
-Extend the MERGE transaction to re-point every user-referencing table before the
-delete, handling the ones with per-user uniqueness the way `cheers`/`reports`
-already are (delete the guest's colliding rows first, then re-point the rest):
+Found again by the simulation's run 1: June's phone guest had checked in and held
+tokens, could never join her account, and her hours and tokens stayed on a guest
+named "Brave Hare".
 
-| Table | Column(s) | Collision rule |
-|---|---|---|
-| `rsvps` | `user_id` | UNIQUE `(event_id, user_id)` — delete colliding, re-point rest |
-| `participations` | `user_id` | partial UNIQUE on open rows — delete/close colliding, re-point rest |
-| `attestations` | `scanner_user_id`, `subject_user_id` | UNIQUE triple; also the `scanner <> subject` CHECK can be violated by a merge that makes both sides the same person — delete those rows |
-| `token_entries` | `from_user_id`, `to_user_id` | append-only ledger — re-point, then **recompute both balances** (I1) |
-| `follows` | `user_id` | UNIQUE `(user_id, project_id)` |
-| `projects` | `owner_id` | straight re-point |
-| `project_leaders` | `user_id` | PK `(project_id, user_id)` |
-| `catalog_items` / `catalog_claims` | `poster_id` / `claimant_id` | claims have a partial UNIQUE on pending |
+`auth._merge` now carries every column that points at `users`, in the convert's
+one transaction:
 
-The ledger is the delicate part: merging two balances must preserve I1 exactly,
-and `token_entries` is append-only (I2), so the merge has to re-point rather than
-compensate — and then rebuild `users.balance` for the survivor.
+- each column is re-pointed to the account (`_CARRY` lists them all);
+- where the account already has the same row (the same RSVP, the same follow, the
+  same cheer), the guest's copy goes, so nothing is doubled;
+- a row between the two of them (the guest followed the account, the account
+  scanned the guest) would have the account name itself, so it goes;
+- both checked in at one event at once: the earlier check-in stands;
+- the ledger goes through `tokens.merge`, the one module that writes it: entries
+  change whose they are, never an amount or kind, and the guest's balance is added
+  to the account's, so I1 holds (DOMAIN.md I2 now names this one UPDATE);
+- the guest's sessions end, and the device gets a new one for the account.
 
-A cheaper interim mitigation, if the full merge is deferred: catch the
-`ForeignKeyViolation` and return a real error (`409 merge_not_supported` with a
-message telling the volunteer to sign in on the existing account directly) so at
-least it is not a 500.
+## Covered by
 
-## Tests to add with the fix
-
-- guest with an RSVP merges cleanly
-- guest with an open participation merges; the participation follows
-- guest and target account both RSVP'd to the same event → one row survives
-- guest with earned tokens merges; `users.balance` of the survivor = Σ entries (I1)
-- guest who attested / was attested merges; no self-referencing attestation survives
+`tests/test_guest_merge.py`. It reads every foreign key to `users` from Postgres,
+gives the guest a row in each, and asserts that after the merge none points at
+the guest and the account holds exactly what both had. A table added later that
+points at `users` fails it until the guest is given a row there, and so until the
+merge carries it. A second test covers what both already had.

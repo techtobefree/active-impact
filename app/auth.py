@@ -228,8 +228,8 @@ def convert(body: ConvertIn, user: dict = Depends(current_user)):
     - Only a guest (email IS NULL) may convert; a real account -> 409 not_a_guest.
     - email FREE  -> set email/password_hash(+display_name) on this same row; it
       becomes a real account (same id, same records). Returns a fresh session.
-    - email TAKEN -> verify the existing account's password; on match, MERGE the
-      guest's records/cheers/reports into it (one tx), retire the guest, and
+    - email TAKEN -> verify the existing account's password; on match, MERGE
+      everything of the guest's into it (one tx, _merge), retire the guest, and
       return a NEW session for the EXISTING account. Mismatch -> 401.
     """
     if user["email"] is not None:
@@ -261,39 +261,87 @@ def convert(body: ConvertIn, user: dict = Depends(current_user)):
             raise api_error(409, "email_taken")
         return {"token": token, "user": me_shape(row)}
 
-    # MERGE: prove ownership of the existing account, then re-point + retire guest.
+    # MERGE: prove ownership of the existing account, then hand it everything.
     if not _check_password(body.password, existing["password_hash"]):
         raise api_error(401, "invalid_credentials")
-    existing_id = existing["id"]
     with db.tx() as c:
-        # Records carry no per-user uniqueness -- straight re-point.
-        c.execute(
-            "UPDATE service_records SET user_id = %s WHERE user_id = %s",
-            (existing_id, guest_id),
-        )
-        # cheers/reports have UNIQUE(record_id, user_id): delete the guest's rows
-        # that would collide with the existing account's, then re-point the rest.
-        for table in ("cheers", "reports"):
-            c.execute(
-                f"DELETE FROM {table} WHERE user_id = %s AND record_id IN "
-                f"(SELECT record_id FROM {table} WHERE user_id = %s)",
-                (guest_id, existing_id),
-            )
-            c.execute(
-                f"UPDATE {table} SET user_id = %s WHERE user_id = %s",
-                (existing_id, guest_id),
-            )
-        # Re-point the guest's image uploads: images.uploaded_by has no cascade,
-        # so it must not dangle when the guest row is deleted.
-        c.execute(
-            "UPDATE images SET uploaded_by = %s WHERE uploaded_by = %s",
-            (existing_id, guest_id),
-        )
-        # Retire the guest: its sessions first, then the row itself.
-        c.execute("DELETE FROM sessions WHERE user_id = %s", (guest_id,))
-        c.execute("DELETE FROM users WHERE id = %s", (guest_id,))
-        token = _new_session(c, existing_id)
-    return {"token": token, "user": me_shape(existing)}
+        _merge(c, guest_id, existing["id"])
+        token = _new_session(c, existing["id"])
+        merged = c.execute("SELECT * FROM users WHERE id = %s", (existing["id"],)).fetchone()
+    return {"token": token, "user": me_shape(merged)}
+
+
+# Every column that points at users, with what makes a guest's row ("g") one the
+# account already has ("a"): such a row goes, and the rest become the account's.
+# tests/test_guest_merge.py reads the columns from the schema, so one missing
+# here fails there. sessions and token_entries are handled in _merge itself.
+_CARRY = (
+    ("service_records", "user_id", None),
+    ("cheers", "user_id", "a.record_id = g.record_id"),
+    ("reports", "user_id", "a.record_id = g.record_id"),
+    ("images", "uploaded_by", None),
+    ("activities", "user_id", None),
+    ("push_subscriptions", "user_id", None),
+    ("projects", "owner_id", None),
+    ("project_leaders", "user_id", "a.project_id = g.project_id"),
+    ("follows", "user_id", "a.project_id = g.project_id"),
+    ("rsvps", "user_id", "a.event_id = g.event_id"),
+    ("participations", "user_id", None),
+    ("catalog_items", "poster_id", None),
+    ("catalog_claims", "claimant_id", None),
+    ("audit_log", "actor_user_id", None),
+    ("audit_log", "subject_user_id", None),
+    ("user_follows", "follower_id", "a.followee_id = g.followee_id"),
+    ("user_follows", "followee_id", "a.follower_id = g.follower_id"),
+    ("blocks", "blocker_id", "a.blocked_id = g.blocked_id"),
+    ("blocks", "blocked_id", "a.blocker_id = g.blocker_id"),
+    ("invites", "inviter_id", "a.invitee_id = g.invitee_id AND a.project_id = g.project_id "
+                              "AND a.event_id IS NOT DISTINCT FROM g.event_id"),
+    ("invites", "invitee_id", "a.inviter_id = g.inviter_id AND a.project_id = g.project_id "
+                              "AND a.event_id IS NOT DISTINCT FROM g.event_id"),
+    ("attestations", "scanner_user_id",
+     "a.event_id = g.event_id AND a.subject_user_id = g.subject_user_id"),
+    ("attestations", "subject_user_id",
+     "a.event_id = g.event_id AND a.scanner_user_id = g.scanner_user_id"),
+)
+
+# Tables that refuse a row naming one person twice: a row between the guest and
+# the account (the guest followed the account, the account scanned the guest)
+# would have the account name itself, so it goes.
+_BETWEEN = (
+    ("user_follows", "follower_id", "followee_id"),
+    ("blocks", "blocker_id", "blocked_id"),
+    ("invites", "inviter_id", "invitee_id"),
+    ("attestations", "scanner_user_id", "subject_user_id"),
+)
+
+
+def _merge(c, guest_id: int, account_id: int) -> None:
+    """The guest turns out to be this account: everything it has becomes the
+    account's, once, and the guest is gone. One tx, the caller's."""
+    from app import tokens  # tokens imports this module
+
+    ids = {"g": guest_id, "a": account_id}
+    # Its sessions proved only the guest; the caller hands the device a new one.
+    c.execute("DELETE FROM sessions WHERE user_id = %(g)s", ids)
+    for table, x, y in _BETWEEN:
+        c.execute(f"DELETE FROM {table} WHERE ({x}, {y}) IN ((%(g)s, %(a)s), (%(a)s, %(g)s))", ids)
+    # One person checked in twice at one event: the earlier check-in stands.
+    c.execute(
+        "DELETE FROM participations p WHERE p.user_id IN (%(g)s, %(a)s) "
+        "AND p.checked_out_at IS NULL AND EXISTS (SELECT 1 FROM participations q "
+        "  WHERE q.user_id IN (%(g)s, %(a)s) AND q.user_id <> p.user_id "
+        "  AND q.event_id = p.event_id AND q.checked_out_at IS NULL "
+        "  AND (q.checked_in_at, q.id) < (p.checked_in_at, p.id))",
+        ids,
+    )
+    for table, col, same in _CARRY:
+        if same:
+            c.execute(f"DELETE FROM {table} g WHERE g.{col} = %(g)s AND EXISTS "
+                      f"(SELECT 1 FROM {table} a WHERE a.{col} = %(a)s AND {same})", ids)
+        c.execute(f"UPDATE {table} SET {col} = %(a)s WHERE {col} = %(g)s", ids)
+    tokens.merge(c, guest_id, account_id)
+    c.execute("DELETE FROM users WHERE id = %(g)s", ids)
 
 
 @router.post("/auth/logout", status_code=204)

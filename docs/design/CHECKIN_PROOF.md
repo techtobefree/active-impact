@@ -86,13 +86,6 @@ favour of a real one the person already owned, which is the desired outcome — 
 **a QR printed under the retired token stops resolving** (404 → "show a fresh
 code"). No silent wrong-person attribution: the token is gone, not reassigned.
 
-> **Known gap, pre-existing:** the MERGE path re-points `service_records`,
-> `cheers`, `reports`, and `images` but *not* `participations`, `rsvps`,
-> `token_entries`, or `follows` — all of which have un-cascaded FKs to
-> `users.id`. A guest who has checked in anywhere therefore cannot merge (the
-> `DELETE FROM users` raises a FK violation). `attestations` adds one more FK of
-> the same shape. Tracked in `docs/issues/GUEST_MERGE_FK.md`; out of scope here.
-
 ---
 
 ## 4. The QR payload

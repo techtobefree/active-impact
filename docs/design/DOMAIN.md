@@ -96,8 +96,9 @@ Conceptual rules:
   log entry until they attach it. **cheers** are one 🙌
   per user per record (toggle = insert/delete on the UNIQUE(record_id,user_id));
   **reports** auto-hide a record (`hidden=true`) once **3 distinct** reporters file
-  one. On **convert** (guest→real), a guest's records/cheers/reports re-point to the
-  target account in one tx and the guest row is retired.
+  one. On **convert** (guest→real), everything that points at the guest re-points to
+  the target account in one tx (the account's own copy wins where both have one) and
+  the guest row is retired (`auth._merge`).
 
 ## DDL house style
 
@@ -597,7 +598,7 @@ volunteers (flat rate is intent).
 |---|-----------|
 | I1 | `users.balance` = Σ entries in − Σ entries out for every user, always ≥ 0 |
 | I1b | Circulating supply = Σ `earn` − Σ `burn` = Σ all balances. Tokens enter only through service and leave only through redemption; a `tip` moves one between people and changes neither side of that equation (T1) |
-| I2 | `token_entries` is append-only: no UPDATE/DELETE code path exists — asserted by a static source check that only `app/tokens.py` writes the table (BUILD_PLAN M4) |
+| I2 | `token_entries` is append-only: no DELETE, and one UPDATE, `tokens.merge`, which on a guest's merge changes whose entries they are, never an amount or a kind. Asserted by a static source check that only `app/tokens.py` writes the table (BUILD_PLAN M4) |
 | I3 | At most one open participation per (event, user) — enforced by partial unique index |
 | I4 | `minutes`/`tokens_awarded` are set exactly once, **atomically** with `checked_out_at` — the checkout UPDATE is guarded `… WHERE checked_out_at IS NULL`, so concurrent checkouts (double-tap / self-vs-leader / checkout-vs-close) mint once, never twice |
 | I5 | Waiver rows are never mutated; a text edit inserts version n+1 |

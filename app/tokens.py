@@ -101,6 +101,23 @@ def burn(c, from_user_id: int, amount: int, claim_id: int | None = None,
     ).fetchone()
 
 
+def merge(c, guest_id: int, account_id: int) -> None:
+    """A guest turns out to be this account (auth.convert's MERGE): its entries
+    become the account's, and so does its balance.
+
+    The one write to token_entries that is not an append (I2): no amount, kind or
+    row changes, only whose they are, because the two were one person all along.
+    The balance moves with them, so I1 holds for the account: its in minus out,
+    over both sets of entries, is the two balances added.
+    """
+    ids = {"g": guest_id, "a": account_id}
+    c.execute("UPDATE token_entries SET from_user_id = %(a)s WHERE from_user_id = %(g)s", ids)
+    c.execute("UPDATE token_entries SET to_user_id = %(a)s WHERE to_user_id = %(g)s", ids)
+    c.execute("UPDATE users SET balance = balance + "
+              "(SELECT balance FROM users WHERE id = %(g)s) WHERE id = %(a)s", ids)
+    c.execute("UPDATE users SET balance = 0 WHERE id = %(g)s", ids)
+
+
 def do_checkout(c, participation: dict, actor_user_id: int | None = None) -> dict | None:
     """Close an OPEN participation and mint its tokens, in the caller's tx.
 

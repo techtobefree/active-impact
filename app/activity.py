@@ -31,7 +31,8 @@ VISIBLE_TO = (
 
 
 def record(c, kind: str, user_id: int, *, event_id=None, project_id=None, record_id=None) -> None:
-    """Append one activity row inside the caller's tx. Never updated or deleted.
+    """Append one activity row inside the caller's tx. Never updated or deleted, but
+    re-pointed when a guest merges into its account (auth._merge).
 
     The project is derived from the event when the caller has not already got it
     to hand, so no call site has to look it up just to fill in a column.
