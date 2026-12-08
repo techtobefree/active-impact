@@ -80,14 +80,8 @@ async function scannerFirstCheckin(evt) {
 function actionEl(evt, onDone, { stopNav = false } = {}) {
   const guard = (e) => { if (stopNav) { e.preventDefault(); e.stopPropagation(); } };
 
-  // Over: no action — a thank-you chip (with hours) or a plain "Ended" chip.
-  if (evt.is_over) {
-    return el(evt.my_hours_here > 0
-      ? `<span class="pill green">🎉 ${esc(evt.my_hours_here)}h</span>`
-      : '<span class="pill muted">Ended</span>');
-  }
-
-  // Checked in: offer Check out (closes the participation, mints tokens).
+  // Checked in: offer Check out (closes the participation, mints tokens), and
+  // still once the event is over: whoever stayed to finish must be able to leave.
   if (evt.my_open_participation) {
     const btn = el('<button class="act primary">Check out</button>');
     btn.onclick = async (e) => {
@@ -101,6 +95,13 @@ function actionEl(evt, onDone, { stopNav = false } = {}) {
       } catch (err) { btn.disabled = false; toastErr(err); }
     };
     return btn;
+  }
+
+  // Over: no action, a thank-you chip (with hours) or a plain "Ended" chip.
+  if (evt.is_over) {
+    return el(evt.my_hours_here > 0
+      ? `<span class="pill green">🎉 ${esc(evt.my_hours_here)}h</span>`
+      : '<span class="pill muted">Ended</span>');
   }
 
   // RSVP'd (not yet on site): offer Check in: camera first, the waiver screen second.

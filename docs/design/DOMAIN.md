@@ -72,11 +72,12 @@ Conceptual rules:
   `active|closed`, claims have their lifecycle. No soft-delete columns exist
   except none at all — images are hard-deleted (nothing references them).
 - **An event is over** when `status='completed'` OR `now() > starts_at +
-  expected_minutes` (a per-EVENT property). The feed splits projects on exactly
-  this: **`upcoming` = has a not-over event** (card shows the soonest such event),
-  **`past` = has no not-over event** (card shows the most-recent event, or null) —
-  complementary, so a project whose only event ended shows under `past` and never
-  under `upcoming`.
+  expected_minutes` (a per-EVENT property). The feed splits projects on it, per
+  person: **`upcoming` = has an event live for me**, one not over or one I am
+  still checked into (card shows the soonest such event), **`past` = has none**
+  (card shows the most-recent event, or null). They are complementary, so a
+  project whose only event ended shows under `past`, except to someone still
+  checked in there, who must still be able to check out.
 - **A follow** (`follows`) is a lightweight bookmark / interest signal, one row
   per (user, project), distinct from an RSVP (attendance intent on an event). It
   carries no powers; it only drives `is_following` and `follower_count`.

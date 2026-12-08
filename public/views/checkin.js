@@ -68,9 +68,10 @@ export async function scanView(qrToken, eventId) {
   const action = el('<div class="card stack center"></div>');
   if (isSelf) {
     renderOwnCode(action, project);
-  } else if (mine && mine.attested) {
-    // Already verified here — nothing to gain from confirming again.
-    renderCheckedIn(action, project, mine.id, mine.checked_in_at, true);
+  } else if (mine && (mine.attested || event.is_over)) {
+    // Already verified here, nothing to gain from confirming again; or the event
+    // is over and all that is left is to check out.
+    renderCheckedIn(action, project, mine.id, mine.checked_in_at, mine.attested);
   } else {
     renderAgree(action, event, waiver, project, async (body) => {
       const res = await api(path + '/confirm', { method: 'POST', body });

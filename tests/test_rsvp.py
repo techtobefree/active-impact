@@ -400,3 +400,33 @@ def test_list_card_is_over_reflects_backdated_event(register):
     card = _card(vol, pid, scope="past")
     assert card is not None
     assert card["event"]["is_over"] is True
+
+
+# ---- still checked in once the event is over --------------------------------
+
+def test_still_checked_in_after_the_end_keeps_the_card_and_checks_out(register):
+    """Ken checked in at 9:00 for 9 to 12 and stayed to carry bags. At 12:05 the
+    event is over but he is still on site: his Home feed (upcoming) keeps the card,
+    its event carrying his open participation, and checking out mints his hours.
+    For Rosa, not checked in, the same event is past."""
+    owner, _o, _ = register("rosa_f2")
+    vol, v, _ = register("ken_f2")
+    proj = make_project(owner, expected_minutes=180)
+    pid, eid = proj["id"], first_event(proj)["id"]
+    part_id = check_in(vol, f"/api/events/{eid}/checkin").json()["my_open_participation"]["id"]
+    # It is 12:05: the event began 185 minutes ago, when he checked in.
+    db.query("UPDATE events SET starts_at = now() - interval '185 minutes' WHERE id = %s", (eid,))
+    _backdate(part_id, 185)
+
+    ev = _card(vol, pid)["event"]
+    assert ev["id"] == eid and ev["is_over"] is True
+    assert ev["my_open_participation"]["id"] == part_id
+    assert _card(vol, pid, scope="past") is None
+    assert _card(owner, pid) is None and _card(owner, pid, scope="past") is not None
+
+    r = vol.post(f"/api/participations/{part_id}/checkout")
+    assert r.status_code == 200, r.text
+    assert r.json()["minutes"] == 185 and r.json()["tokens_awarded"] == 3
+    assert _balance(v["id"]) == 3
+    # Checked out, the event is past for him too.
+    assert _card(vol, pid) is None and _card(vol, pid, scope="past") is not None

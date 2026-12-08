@@ -90,6 +90,43 @@ test.describe('RSVP flow', () => {
     await expectNoGenericError(page);
   });
 
+  test('still checked in after the end: Check out on the feed card and the event page', async ({ page }, testInfo) => {
+    await registerUI(page, uemail('stayed'), 'password123', 'Stayed Late');
+    const title = 'E2E Stayed Late ' + uname();
+    await createProject(page, title, dtLocal(0));
+    await page.getByRole('button', { name: /^rsvp$/i }).click();
+    await page.getByRole('button', { name: /^check in$/i }).click();
+    await page.getByRole('button', { name: /i agree/i }).click();
+    await expect(page.getByText(/you're checked in/i)).toBeVisible();
+    const eventId = page.url().match(/#\/events\/(\d+)\/checkin/)[1];
+
+    // The organizer moves the event 4 hours back: it is over, and she never left.
+    await page.evaluate(async (ev) => {
+      const r = await fetch(`/api/events/${ev}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + localStorage.getItem('ai_token') },
+        body: JSON.stringify({ starts_at: new Date(Date.now() - 4 * 3600e3).toISOString() }),
+      });
+      if (!r.ok) throw new Error('PATCH ' + r.status);
+    }, eventId);
+
+    // Home (Upcoming) keeps her card, and it offers Check out, not "Ended".
+    await page.goto('/#/');
+    await findInFeed(page, title);
+    const card = page.locator('a.card', { hasText: title });
+    await expect(card.getByRole('button', { name: /^check out$/i })).toBeVisible();
+    await shot(page, testInfo, 'feed-check-out-after-end');
+
+    // So does the event page; checking out there works.
+    await page.goto(`/#/events/${eventId}`);
+    const out = page.getByRole('button', { name: /^check out$/i });
+    await expect(out).toBeVisible();
+    await out.click();
+    await expect(page.getByRole('button', { name: /^check out$/i })).toHaveCount(0);
+    await shot(page, testInfo, 'event-checked-out-after-end');
+    await expectNoGenericError(page);
+  });
+
   test('act on an event straight from the feed card', async ({ page }, testInfo) => {
     await registerUI(page, uemail('feed'), 'password123', 'Feed Volunteer');
     const title = 'E2E Feed Action ' + uname(); // unique so the feed card is unambiguous across runs

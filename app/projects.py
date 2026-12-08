@@ -41,6 +41,13 @@ _NOT_OVER = (
     "(e.status <> 'completed' AND "
     "now() <= e.starts_at + make_interval(mins => e.expected_minutes))"
 )
+# An event still live FOR THE CALLER (alias ``e``; one %s, their user id): not
+# over, or over while they are still checked in, so their feed keeps the card
+# that offers their Check out.
+_LIVE_FOR_ME = (
+    f"({_NOT_OVER} OR EXISTS (SELECT 1 FROM participations op "
+    "WHERE op.event_id = e.id AND op.user_id = %s AND op.checked_out_at IS NULL))"
+)
 # is_over as a selectable expression (alias ``e``).
 _IS_OVER_EXPR = (
     "(e.status = 'completed' OR "
@@ -296,12 +303,13 @@ def list_projects(
 ):
     """project_card[] for a scope, each embedding ONE relevant event.
 
-    - upcoming (default): projects with >=1 not-over event; card shows the SOONEST
-      not-over event; ordered by that event ASC.
-    - past: projects with NO not-over event; card shows the most-recent event (or
-      null); ordered by that event DESC.
+    - upcoming (default): projects with >=1 event live for me (_LIVE_FOR_ME: not
+      over, or over while I am still checked in); card shows the SOONEST of them;
+      ordered by that event ASC.
+    - past: projects with NO event live for me; card shows the most-recent event
+      (or null); ordered by that event DESC.
     - mine: projects I lead OR have an rsvp/participation in; DESC. Card prefers the
-      soonest not-over event, else the most recent.
+      soonest event live for me, else the most recent.
     """
     uid = user["id"]
     params: list = []
@@ -312,8 +320,8 @@ def list_projects(
             FROM projects p
             LEFT JOIN LATERAL (
                 SELECT e.id AS event_id FROM events e WHERE e.project_id = p.id
-                ORDER BY {_NOT_OVER} DESC,
-                         CASE WHEN {_NOT_OVER} THEN e.starts_at END ASC NULLS LAST,
+                ORDER BY {_LIVE_FOR_ME} DESC,
+                         CASE WHEN {_LIVE_FOR_ME} THEN e.starts_at END ASC NULLS LAST,
                          e.starts_at DESC, e.id DESC
                 LIMIT 1
             ) ce ON true
@@ -326,7 +334,7 @@ def list_projects(
                             JOIN rsvps r ON r.event_id = e2.id WHERE r.user_id = %s)
             )
         """
-        params += [uid, uid, uid]
+        params += [uid, uid, uid, uid, uid]
         order = "ORDER BY p.created_at DESC, p.id DESC"
     elif scope == "past":
         base = f"""
@@ -337,9 +345,10 @@ def list_projects(
                 WHERE e.project_id = p.id ORDER BY e.starts_at DESC, e.id DESC LIMIT 1
             ) pe ON true
             WHERE NOT EXISTS (
-                SELECT 1 FROM events e WHERE e.project_id = p.id AND {_NOT_OVER}
+                SELECT 1 FROM events e WHERE e.project_id = p.id AND {_LIVE_FOR_ME}
             )
         """
+        params += [uid]
         order = "ORDER BY pe.starts_at DESC NULLS LAST, p.id DESC"
     else:  # upcoming
         base = f"""
@@ -347,11 +356,12 @@ def list_projects(
             FROM projects p
             JOIN LATERAL (
                 SELECT e.id AS event_id, e.starts_at FROM events e
-                WHERE e.project_id = p.id AND {_NOT_OVER}
+                WHERE e.project_id = p.id AND {_LIVE_FOR_ME}
                 ORDER BY e.starts_at ASC, e.id ASC LIMIT 1
             ) se ON true
             WHERE true
         """
+        params += [uid]
         order = "ORDER BY se.starts_at ASC, p.id ASC"
 
     if q:
