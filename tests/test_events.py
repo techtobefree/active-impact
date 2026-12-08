@@ -9,6 +9,7 @@ whose only event ended.
 from datetime import datetime, timedelta, timezone
 
 from app import db
+from tests.conftest import soon
 
 
 def _future(days=1):
@@ -20,7 +21,7 @@ def make_project(client, title="Beach Cleanup", location_text="The Beach",
     body = {
         "title": title,
         "location_text": location_text,
-        "starts_at": starts_at or _future(),
+        "starts_at": starts_at or soon(),
         "expected_minutes": expected_minutes,
     }
     body.update(extra)

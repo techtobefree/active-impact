@@ -9,6 +9,8 @@ batched by event id via ``event_state_maps`` so the feed has no N+1.
 """
 from __future__ import annotations
 
+from datetime import datetime, timedelta
+
 from app import db
 
 
@@ -125,6 +127,16 @@ def event_is_over(event: dict) -> bool:
     return bool(r["over"])
 
 
+# A check-in is made at the event: it opens this long before the start, in time for
+# whoever comes early to set up, and closes when the event is over (event_is_over).
+CHECKIN_OPENS_BEFORE = timedelta(hours=1)
+
+
+def checkin_opens_at(event: dict) -> datetime:
+    """When check-in opens for this event (projects.agreed_waiver_id enforces it)."""
+    return event["starts_at"] - CHECKIN_OPENS_BEFORE
+
+
 def event_state_maps(event_ids: list[int], user_id: int) -> dict[int, dict]:
     """Batch per-event/per-user action state for a set of event ids (no N+1).
 
@@ -210,6 +222,7 @@ def event_card(event: dict | None, state: dict) -> dict | None:
         "expected_minutes": event["expected_minutes"],
         "status": event["status"],
         "is_over": event_is_over(event),
+        "checkin_opens_at": checkin_opens_at(event),
         "cover_image_id": cover_image_id("event", event["id"]),
         "checked_in_count": int(st["checked_in_count"]),
         # What people logged here. The FEED (F3): the two newest photos ride along

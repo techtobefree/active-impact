@@ -22,9 +22,23 @@ const PNG_1x1 = Buffer.from(
 );
 
 test.describe('RSVP flow', () => {
+  test('days early, Check in says when check-in opens and checks nobody in', async ({ page }, testInfo) => {
+    await registerUI(page, uemail('early'), 'password123', 'Early Volunteer');
+    await createProject(page, 'E2E Early Cleanup ' + uname(), dtLocal(4));
+    await page.getByRole('button', { name: /^rsvp$/i }).click();
+    await page.getByRole('button', { name: /^check in$/i }).click();
+
+    await expect(page).toHaveURL(/#\/events\/\d+\/checkin$/);
+    await expect(page.getByText(/check-in opens/i)).toBeVisible();
+    await expect(page.getByText('Volunteer waiver')).toBeVisible();
+    await expect(page.getByRole('button', { name: /i agree/i })).toHaveCount(0);
+    await shot(page, testInfo, 'not-open-yet');
+    await expectNoGenericError(page);
+  });
+
   test('RSVP → check in → check out → back to check in, plus the event-leader toggle', async ({ page }, testInfo) => {
     await registerUI(page, uemail('rsvp'), 'password123', 'RSVP Organizer');
-    await createProject(page, 'E2E RSVP Cleanup ' + uname(), dtLocal(7)); // future → live, never "over"
+    await createProject(page, 'E2E RSVP Cleanup ' + uname(), dtLocal(0)); // now: check-in is open, not over
 
     // The action now lives on the event row in the detail's Events section.
     // Nothing yet → RSVP.
@@ -33,14 +47,21 @@ test.describe('RSVP flow', () => {
     await shot(page, testInfo, 'rsvp-available');
     await rsvp.click();
 
-    // RSVP'd → "Check in" (self-service, no QR).
+    // RSVP'd → "Check in".
     const checkin = page.getByRole('button', { name: /^check in$/i });
     await expect(checkin).toBeVisible();
     await shot(page, testInfo, 'rsvpd');
     await expectNoGenericError(page);
 
-    // Check in → "Check out".
+    // Check in: no scanner in headless Chrome, so the event's own check-in screen,
+    // the waiver and I agree (CHECKIN_PROOF.md §7.1). Then back to the project.
     await checkin.click();
+    await expect(page).toHaveURL(/#\/events\/\d+\/checkin$/);
+    await expect(page.getByText('Volunteer waiver')).toBeVisible();
+    await page.getByRole('button', { name: /i agree/i }).click();
+    await expect(page.getByText(/you're checked in/i)).toBeVisible();
+    await shot(page, testInfo, 'agreed');
+    await page.goBack();
     const checkout = page.getByRole('button', { name: /^check out$/i });
     await expect(checkout).toBeVisible();
     await shot(page, testInfo, 'checked-in');
@@ -72,7 +93,7 @@ test.describe('RSVP flow', () => {
   test('act on an event straight from the feed card', async ({ page }, testInfo) => {
     await registerUI(page, uemail('feed'), 'password123', 'Feed Volunteer');
     const title = 'E2E Feed Action ' + uname(); // unique so the feed card is unambiguous across runs
-    await createProject(page, title, dtLocal(7)); // future → live, never "over"
+    await createProject(page, title, dtLocal(0)); // now: check-in is open, not over
 
     // Back to the projects list (Upcoming).
     await page.goto('/#/projects');
@@ -91,8 +112,13 @@ test.describe('RSVP flow', () => {
     await shot(page, testInfo, 'feed-rsvpd');
     await expectNoGenericError(page);
 
-    // Check in from the list → "Check out", still without leaving the list.
+    // Check in from the list: the waiver first (no scanner in headless Chrome),
+    // then back on the list the card offers "Check out".
     await card.getByRole('button', { name: /^check in$/i }).click();
+    await expect(page).toHaveURL(/#\/events\/\d+\/checkin$/);
+    await page.getByRole('button', { name: /i agree/i }).click();
+    await expect(page.getByText(/you're checked in/i)).toBeVisible();
+    await page.goBack();
     await expect(page).toHaveURL(/#\/projects$/);
     await expect(card.getByRole('button', { name: /^check out$/i })).toBeVisible();
     await shot(page, testInfo, 'feed-checked-in');

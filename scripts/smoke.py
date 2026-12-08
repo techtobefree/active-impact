@@ -98,9 +98,12 @@ check(s == 200 and b"<svg" in raw, "qr.svg is SVG", s)
 # 4. b resolves the code, agrees, cannot double-agree
 s, j = call("GET", f"/api/checkin/{code}", token=tok_b)
 check(s == 200 and j.get("project", {}).get("id") == pid, "resolve checkin code", (s, j))
+agreed = {"waiver_id": j["waiver"]["id"]}   # the waiver the landing showed
 s, j = call("POST", f"/api/checkin/{code}/agree", token=tok_b)
+check(s == 422 and j.get("detail") == "waiver_not_agreed", "no agreement, no check-in", (s, j))
+s, j = call("POST", f"/api/checkin/{code}/agree", token=tok_b, body=agreed)
 check(s == 201 and j.get("id"), "b agrees (checks in)", (s, j))
-s, j = call("POST", f"/api/checkin/{code}/agree", token=tok_b)
+s, j = call("POST", f"/api/checkin/{code}/agree", token=tok_b, body=agreed)
 check(s == 409 and j.get("detail") == "already_checked_in", "duplicate agree 409", (s, j))
 
 # 5. a checks b out via the roster (rows carry participation id)

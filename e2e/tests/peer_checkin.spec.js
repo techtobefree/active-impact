@@ -6,9 +6,10 @@
 // verified. Both halves are asserted through the UI, not the API.
 //
 // Headless Chrome has no BarcodeDetector, so the Check in button here also
-// exercises the documented FALLBACK: no scanner → plain asserted check-in (§7.1).
+// exercises the documented FALLBACK: no scanner → the event's own check-in screen,
+// the waiver and I agree, an asserted check-in (§7.1).
 const { test, expect } = require('@playwright/test');
-const { shot, expectNoGenericError, registerUI, uname, uemail } = require('../helpers');
+const { shot, expectNoGenericError, registerUI, uname, uemail, dtLocal } = require('../helpers');
 
 // A person's code is only ever handed out by its owner, so read it the way the
 // owner's own client does: the private /api/me shape.
@@ -30,7 +31,7 @@ test.describe('Peer check-in', () => {
     await page.getByRole('link', { name: /new service project/i }).click();
     await page.locator('input[name=title]').fill(title);
     await page.locator('input[name=location_text]').fill('Riverside, north gate');
-    await page.locator('input[name=starts_at]').fill('2099-03-01T10:00');
+    await page.locator('input[name=starts_at]').fill(dtLocal(0));   // now: check-in is open
     await page.getByRole('button', { name: /create project/i }).click();
     await expect(page.getByRole('heading', { name: title })).toBeVisible();
 
@@ -43,16 +44,17 @@ test.describe('Peer check-in', () => {
     // Creating a project doesn't RSVP you to its event — the action starts at RSVP.
     await page.getByRole('button', { name: /^rsvp$/i }).click();
 
-    // Check in with the BUTTON. No scanner in headless Chrome → the fallback
-    // fires and she is recorded as self-reported (§7.1).
+    // Check in with the BUTTON. No scanner in headless Chrome → the fallback: the
+    // waiver and I agree, and she is recorded as self-reported (§7.1).
     await page.getByRole('button', { name: /^check in$/i }).click();
+    await page.getByRole('button', { name: /i agree/i }).click();
+    await expect(page.getByText(/you're checked in/i)).toBeVisible();
+    await page.goto(`/#/events/${eventId}`);
     await expect(page.getByText(/self-reported/i)).toBeVisible();
     await expectNoGenericError(page);
     await shot(page, testInfo, 'ana-self-reported');
 
-    // Her personal code for this event — the thing other people scan. Opening it
-    // must SURVIVE the check-in above: a whole-view refresh landing late used to
-    // rebuild the page and close this card again (only visible on real latency).
+    // Her personal code for this event: the thing other people scan.
     await page.getByText(/show my code/i).click();
     await expect(page.getByRole('img', { name: /personal check-in qr/i })).toBeVisible();
     await expect(page.getByText(/print it and pin it up/i)).toBeVisible();
@@ -99,7 +101,7 @@ test.describe('Peer check-in', () => {
     await page.getByRole('link', { name: /new service project/i }).click();
     await page.locator('input[name=title]').fill(title);
     await page.locator('input[name=location_text]').fill('Somewhere');
-    await page.locator('input[name=starts_at]').fill('2099-03-01T10:00');
+    await page.locator('input[name=starts_at]').fill(dtLocal(0));   // now: check-in is open
     await page.getByRole('button', { name: /create project/i }).click();
     await page.getByRole('link', { name: /^manage$/i }).click();
     const eventId = page.url().match(/#\/events\/(\d+)\/lead/)[1];
@@ -107,7 +109,8 @@ test.describe('Peer check-in', () => {
     await page.goto(`/#/events/${eventId}`);
     await page.getByRole('button', { name: /^rsvp$/i }).click();
     await page.getByRole('button', { name: /^check in$/i }).click();
-    await expect(page.getByText(/self-reported/i)).toBeVisible();
+    await page.getByRole('button', { name: /i agree/i }).click();
+    await expect(page.getByText(/you're checked in/i)).toBeVisible();
     const token = await myQrToken(page);
 
     // A code only counts when somebody ELSE reads it — say so, don't dead-end.

@@ -7,24 +7,20 @@ NEW version), I3 (one open participation per event/user, re-check-in allowed aft
 checkout), I12 (the 29/30/90-minute boundaries and the mint cap 600@120 -> 4), and
 I1 (a zero-minute checkout mints nothing and leaves balance == ledger sum).
 """
-from datetime import datetime, timedelta, timezone
 
 import pytest
 
 from app import db
+from tests.conftest import check_in, soon
 
 
 # ---- helpers ----------------------------------------------------------------
-
-def _future(days=1):
-    return (datetime.now(timezone.utc) + timedelta(days=days)).isoformat()
-
 
 def make_project(client, expected_minutes=120, waiver_text=None, **extra):
     body = {
         "title": "Beach Cleanup",
         "location_text": "The Beach",
-        "starts_at": _future(),
+        "starts_at": soon(),
         "expected_minutes": expected_minutes,
     }
     if waiver_text is not None:
@@ -105,7 +101,7 @@ def test_resolve_shows_my_open_participation(register):
     owner, _o, _ = register("owner")
     code = first_event(make_project(owner))["checkin_code"]
     vol, _v, _ = register("vol")
-    part = vol.post(f"/api/checkin/{code}/agree").json()
+    part = check_in(vol, f"/api/checkin/{code}/agree").json()
     body = vol.get(f"/api/checkin/{code}").json()
     assert body["my_open_participation"]["id"] == part["id"]
     assert "checked_in_at" in body["my_open_participation"]
@@ -120,7 +116,7 @@ def test_agree_pins_current_waiver(register):
     code, current_wid = ev["checkin_code"], detail["waiver"]["id"]
 
     vol, vu, _ = register("vol")
-    r = vol.post(f"/api/checkin/{code}/agree")
+    r = check_in(vol, f"/api/checkin/{code}/agree")
     assert r.status_code == 201, r.text
     part = r.json()
     assert part["waiver_id"] == current_wid
@@ -140,7 +136,7 @@ def test_agree_after_waiver_edit_pins_new_version(register):
     code, pid, v1_id = ev["checkin_code"], detail["id"], detail["waiver"]["id"]
 
     vol, _v, _ = register("vol")
-    p1 = vol.post(f"/api/checkin/{code}/agree").json()
+    p1 = check_in(vol, f"/api/checkin/{code}/agree").json()
     assert p1["waiver_id"] == v1_id
     # Check out so a re-check-in is allowed.
     assert vol.post(f"/api/participations/{p1['id']}/checkout").status_code == 200
@@ -151,13 +147,13 @@ def test_agree_after_waiver_edit_pins_new_version(register):
     assert v2_id != v1_id
 
     # I6: the fresh check-in pins the NEW version, not the one signed before.
-    p2 = vol.post(f"/api/checkin/{code}/agree").json()
+    p2 = check_in(vol, f"/api/checkin/{code}/agree").json()
     assert p2["waiver_id"] == v2_id
 
 
 def test_agree_invalid_code_404(register):
     vol, _v, _ = register("vol")
-    r = vol.post("/api/checkin/nope/agree")
+    r = check_in(vol, "/api/checkin/nope/agree")
     assert r.status_code == 404 and r.json()["detail"] == "invalid_code"
 
 
@@ -165,7 +161,7 @@ def test_agree_closed_event_404(register):
     owner, _o, _ = register("owner")
     ev = first_event(make_project(owner))
     owner.post(f"/api/events/{ev['id']}/close")
-    r = owner.post(f"/api/checkin/{ev['checkin_code']}/agree")
+    r = check_in(owner, f"/api/checkin/{ev['checkin_code']}/agree")
     assert r.status_code == 404 and r.json()["detail"] == "invalid_code"
 
 
@@ -173,7 +169,7 @@ def test_leader_checks_in_through_agree(register):
     owner, ou, _ = register("owner")
     code = first_event(make_project(owner))["checkin_code"]
     # The leader has the code on their lead screen and signs the same way.
-    r = owner.post(f"/api/checkin/{code}/agree")
+    r = check_in(owner, f"/api/checkin/{code}/agree")
     assert r.status_code == 201
     assert r.json()["user_id"] == ou["id"]
 
@@ -184,8 +180,8 @@ def test_duplicate_agree_409(register):
     owner, _o, _ = register("owner")
     code = first_event(make_project(owner))["checkin_code"]
     vol, _v, _ = register("vol")
-    assert vol.post(f"/api/checkin/{code}/agree").status_code == 201
-    r = vol.post(f"/api/checkin/{code}/agree")
+    assert check_in(vol, f"/api/checkin/{code}/agree").status_code == 201
+    r = check_in(vol, f"/api/checkin/{code}/agree")
     assert r.status_code == 409 and r.json()["detail"] == "already_checked_in"
 
 
@@ -193,9 +189,9 @@ def test_recheckin_allowed_after_checkout(register):
     owner, _o, _ = register("owner")
     code = first_event(make_project(owner))["checkin_code"]
     vol, _v, _ = register("vol")
-    p1 = vol.post(f"/api/checkin/{code}/agree").json()
+    p1 = check_in(vol, f"/api/checkin/{code}/agree").json()
     assert vol.post(f"/api/participations/{p1['id']}/checkout").status_code == 200
-    r = vol.post(f"/api/checkin/{code}/agree")
+    r = check_in(vol, f"/api/checkin/{code}/agree")
     assert r.status_code == 201
     assert r.json()["id"] != p1["id"]
 
@@ -206,7 +202,7 @@ def test_checkout_by_self(register):
     owner, _o, _ = register("owner")
     code = first_event(make_project(owner, expected_minutes=120))["checkin_code"]
     vol, vu, _ = register("vol")
-    p = vol.post(f"/api/checkin/{code}/agree").json()
+    p = check_in(vol, f"/api/checkin/{code}/agree").json()
     _backdate(p["id"], 90)
     r = vol.post(f"/api/participations/{p['id']}/checkout")
     assert r.status_code == 200, r.text
@@ -221,7 +217,7 @@ def test_checkout_by_leader(register):
     owner, _o, _ = register("owner")
     code = first_event(make_project(owner, expected_minutes=120))["checkin_code"]
     vol, vu, _ = register("vol")
-    p = vol.post(f"/api/checkin/{code}/agree").json()
+    p = check_in(vol, f"/api/checkin/{code}/agree").json()
     _backdate(p["id"], 30)
     r = owner.post(f"/api/participations/{p['id']}/checkout")
     assert r.status_code == 200, r.text
@@ -234,7 +230,7 @@ def test_checkout_by_stranger_403(register):
     code = first_event(make_project(owner))["checkin_code"]
     vol, vu, _ = register("vol")
     stranger, _s, _ = register("stranger")
-    p = vol.post(f"/api/checkin/{code}/agree").json()
+    p = check_in(vol, f"/api/checkin/{code}/agree").json()
     r = stranger.post(f"/api/participations/{p['id']}/checkout")
     assert r.status_code == 403 and r.json()["detail"] == "not_allowed"
     # nothing minted, still open
@@ -254,7 +250,7 @@ def test_checkout_already_checked_out_409(register):
     owner, _o, _ = register("owner")
     code = first_event(make_project(owner))["checkin_code"]
     vol, _v, _ = register("vol")
-    p = vol.post(f"/api/checkin/{code}/agree").json()
+    p = check_in(vol, f"/api/checkin/{code}/agree").json()
     assert vol.post(f"/api/participations/{p['id']}/checkout").status_code == 200
     r = vol.post(f"/api/participations/{p['id']}/checkout")
     assert r.status_code == 409 and r.json()["detail"] == "already_checked_out"
@@ -267,7 +263,7 @@ def test_mint_boundaries(register, minutes, tokens):
     owner, _o, _ = register("owner")
     code = first_event(make_project(owner, expected_minutes=120))["checkin_code"]
     vol, vu, _ = register("vol")
-    p = vol.post(f"/api/checkin/{code}/agree").json()
+    p = check_in(vol, f"/api/checkin/{code}/agree").json()
     _backdate(p["id"], minutes)
     body = vol.post(f"/api/participations/{p['id']}/checkout").json()
     # actual elapsed is stored truthfully; tokens are the half-up hours.
@@ -281,7 +277,7 @@ def test_mint_cap_backdated_checkout(register):
     owner, _o, _ = register("owner")
     code = first_event(make_project(owner, expected_minutes=120))["checkin_code"]
     vol, vu, _ = register("vol")
-    p = vol.post(f"/api/checkin/{code}/agree").json()
+    p = check_in(vol, f"/api/checkin/{code}/agree").json()
     _backdate(p["id"], 600)
     body = vol.post(f"/api/participations/{p['id']}/checkout").json()
     assert body["minutes"] == 600            # stored truthfully
@@ -295,7 +291,7 @@ def test_zero_minute_checkout_no_earn_row(register):
     owner, _o, _ = register("owner")
     code = first_event(make_project(owner))["checkin_code"]
     vol, vu, _ = register("vol")
-    p = vol.post(f"/api/checkin/{code}/agree").json()
+    p = check_in(vol, f"/api/checkin/{code}/agree").json()
     # immediate checkout: < 30s elapsed -> 0 minutes, 0 tokens
     body = vol.post(f"/api/participations/{p['id']}/checkout").json()
     assert body["minutes"] == 0
@@ -318,7 +314,7 @@ def test_earn_row_matches_balance_after_mint(register):
     owner, _o, _ = register("owner")
     code = first_event(make_project(owner, expected_minutes=120))["checkin_code"]
     vol, vu, _ = register("vol")
-    p = vol.post(f"/api/checkin/{code}/agree").json()
+    p = check_in(vol, f"/api/checkin/{code}/agree").json()
     _backdate(p["id"], 90)
     body = vol.post(f"/api/participations/{p['id']}/checkout").json()
     rows = db.query(
@@ -338,5 +334,5 @@ def test_auth_required(api, register):
     owner, _o, _ = register("owner")
     code = first_event(make_project(owner))["checkin_code"]
     assert api.get(f"/api/checkin/{code}").status_code == 401
-    assert api.post(f"/api/checkin/{code}/agree").status_code == 401
+    assert check_in(api, f"/api/checkin/{code}/agree").status_code == 401
     assert api.post("/api/participations/1/checkout").status_code == 401

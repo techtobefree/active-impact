@@ -54,10 +54,13 @@ function attestPill(attested) {
 }
 
 // The Check in button is SCANNER-FIRST (CHECKIN_PROOF.md §7.1): try the camera so
-// the check-in can be corroborated, and fall back to the plain asserted check-in
-// only when there is no scanner here. Cancelling is NOT the same as unavailable —
-// backing out is a decision, so it does nothing.
-async function scannerFirstCheckin(eventId, onDone) {
+// the check-in can be corroborated. With no scanner here, it goes to the event's
+// own check-in screen: the waiver, and I agree. Before check-in opens it goes
+// there without the camera, and the screen says when. Cancelling is NOT the same
+// as unavailable: backing out is a decision, so it does nothing.
+async function scannerFirstCheckin(evt) {
+  const screen = `#/events/${evt.id}/checkin`;
+  if (Date.now() < new Date(evt.checkin_opens_at)) { location.hash = screen; return; }
   const res = await scanQR();
   if (res.text) {
     const hash = parseScan(res.text);
@@ -66,9 +69,7 @@ async function scannerFirstCheckin(eventId, onDone) {
     return;
   }
   if (res.cancelled) return;
-  toast("Camera scanning isn't available here — checking you in as self-reported.");
-  await api(`/events/${eventId}/checkin`, { method: 'POST' });
-  onDone();
+  location.hash = screen;
 }
 
 // A compact action node reflecting one EVENT's is_over / participation / rsvp
@@ -102,13 +103,13 @@ function actionEl(evt, onDone, { stopNav = false } = {}) {
     return btn;
   }
 
-  // RSVP'd (not yet on site): offer Check in — camera first, assertion second.
+  // RSVP'd (not yet on site): offer Check in: camera first, the waiver screen second.
   if (evt.my_rsvp) {
     const btn = el('<button class="act primary">Check in</button>');
     btn.onclick = async (e) => {
       guard(e);
       btn.disabled = true;
-      try { await scannerFirstCheckin(evt.id, onDone); }
+      try { await scannerFirstCheckin(evt); }
       catch (err) { toastErr(err); }
       finally { btn.disabled = false; }
     };

@@ -9,6 +9,13 @@
 // #/s/{qr_token}/{event_id} — a PERSON's code, reached from the in-app scanner or
 // any native camera. Confirming it records BOTH of us as present, attributed to
 // me, the one holding the camera. That is the ATTESTED layer (CHECKIN_PROOF.md).
+//
+// #/events/{id}/checkin: the event's own check-in, where its Check in button goes
+// with no camera to scan with. An assertion, like #/c/.
+//
+// Each ends in the same I agree (renderAgree): the person's own signature, made at
+// the event. It sends the id of the waiver shown, and appears only while check-in
+// is open.
 import { api } from '../api.js';
 import {
   el, mount, esc, spinner, toast, toastErr, errMessage, fmtDateTime, fmtDuration,
@@ -35,7 +42,8 @@ export async function checkinView(code) {
     renderCheckedIn(action, project, my_open_participation.id,
       my_open_participation.checked_in_at, my_open_participation.attested);
   } else {
-    renderAgree(action, code, project);
+    renderAgree(action, event, waiver, project,
+      (body) => api('/checkin/' + encodeURIComponent(code) + '/agree', { method: 'POST', body }));
   }
   const root = el('<div class="stack"></div>');
   root.append(summaryCard(project, event), waiverBox(waiver), action);
@@ -64,7 +72,14 @@ export async function scanView(qrToken, eventId) {
     // Already verified here — nothing to gain from confirming again.
     renderCheckedIn(action, project, mine.id, mine.checked_in_at, true);
   } else {
-    renderConfirm(action, path, person, project);
+    renderAgree(action, event, waiver, project, async (body) => {
+      const res = await api(path + '/confirm', { method: 'POST', body });
+      toast('✅ Verified');
+      return res.participation;
+    }, {
+      intro: `${esc(person.display_name)} is here with you. Confirming records you both as present, and signs the waiver above for you.`,
+      label: "Confirm, we're both here",
+    });
   }
 
   const root = el('<div class="stack"></div>');
@@ -79,28 +94,6 @@ function withWhoCard(project, event, person, isSelf) {
     ? '<div class="banner warn center">This is <strong>your own</strong> code</div>'
     : `<div class="banner info center">Checking in with <strong>${esc(person.display_name)}</strong></div>`));
   return c;
-}
-
-function renderConfirm(container, path, person, project) {
-  container.replaceChildren();
-  container.append(el(
-    `<p class="muted">${esc(person.display_name)} is here with you. Confirming records you both as present — and signs the waiver above for you.</p>`,
-  ));
-  const btn = el("<button class=\"act primary block big\">Confirm — we're both here</button>");
-  btn.onclick = async () => {
-    btn.disabled = true;
-    try {
-      const res = await api(path + '/confirm', { method: 'POST' });
-      const p = res.participation || {};
-      toast('✅ Verified');
-      renderCheckedIn(container, project, p.id, p.checked_in_at, true);
-    } catch (e) {
-      btn.disabled = false;
-      if (e && (e.status === 409 || e.status === 404)) { toast(errMessage(e)); refresh(); return; }
-      toastErr(e);
-    }
-  };
-  container.append(btn);
 }
 
 function renderOwnCode(container, project) {
@@ -137,22 +130,66 @@ function waiverBox(waiver) {
   return c;
 }
 
-function renderAgree(container, code, project) {
+// The I agree every check-in ends in. `post(body)` makes the check-in and resolves
+// to my participation; the body names the waiver shown above, which the server
+// records as the signature. Before check-in opens, or once the event is over, the
+// screen says so instead of offering it.
+function renderAgree(container, event, waiver, project, post, {
+  intro = 'Ready when you are. Tap below to sign the waiver and check in.',
+  label = 'I agree, check me in',
+} = {}) {
   container.replaceChildren();
-  container.append(el('<p class="muted">Ready when you are — tap below to sign the waiver and check in.</p>'));
-  const btn = el('<button class="act primary block big">I agree — check me in</button>');
+  if (event.is_over) {
+    container.append(el('<p class="muted">This event is over, so check-in is closed.</p>'), links(project));
+    return;
+  }
+  if (Date.now() < new Date(event.checkin_opens_at)) {
+    container.append(
+      el(`<p>Check-in opens <strong>${esc(fmtDateTime(event.checkin_opens_at))}</strong>, shortly before the event starts.</p>`),
+      el('<p class="muted">Check in when you get there. You can read the waiver now.</p>'),
+      links(project),
+    );
+    return;
+  }
+  container.append(el(`<p class="muted">${intro}</p>`));
+  const btn = el(`<button class="act primary block big">${esc(label)}</button>`);
   btn.onclick = async () => {
     btn.disabled = true;
     try {
-      const row = await api('/checkin/' + encodeURIComponent(code) + '/agree', { method: 'POST' });
-      renderCheckedIn(container, project, row.id, row.checked_in_at);
+      const p = await post({ waiver_id: waiver.id });
+      renderCheckedIn(container, project, p.id, p.checked_in_at, p.attested);
     } catch (e) {
       btn.disabled = false;
-      if (e && e.status === 409) { toast(errMessage(e)); refresh(); return; } // re-fetch → checked-in state
+      // Already in, not open yet, or the waiver changed while they read: re-fetch.
+      if (e && (e.status === 409 || e.status === 404)) { toast(errMessage(e)); refresh(); return; }
       toastErr(e);
     }
   };
   container.append(btn);
+}
+
+// ---- #/events/{id}/checkin: the event's own check-in -----------------------
+
+export async function eventCheckinView(eventId) {
+  mount(spinner());
+  let ev;
+  try {
+    ev = await api('/events/' + encodeURIComponent(eventId));
+  } catch (e) {
+    mount(problemCard(() => eventCheckinView(eventId), e));
+    return;
+  }
+  const { project, waiver, my_open_participation: mine } = ev;
+  const action = el('<div class="card stack center"></div>');
+  if (mine) {
+    renderCheckedIn(action, project, mine.id, mine.checked_in_at, mine.attested);
+  } else {
+    renderAgree(action, ev, waiver, project, async (body) =>
+      (await api(`/events/${ev.id}/checkin`, { method: 'POST', body })).my_open_participation);
+  }
+  const root = el('<div class="stack"></div>');
+  root.append(summaryCard(project, ev), waiverBox(waiver), action);
+  mount(root);
 }
 
 function renderCheckedIn(container, project, participationId, checkedInAt, attested = false) {

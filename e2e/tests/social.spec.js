@@ -52,7 +52,8 @@ test.describe('Following people', () => {
     await ana.goto(`/#/events/${eventId}`);
     await ana.getByRole('button', { name: /^rsvp$/i }).click();
     await ana.getByRole('button', { name: /^check in$/i }).click();
-    await expect(ana.getByText(/self-reported/i)).toBeVisible();
+    await ana.getByRole('button', { name: /i agree/i }).click();   // the waiver (no scanner here)
+    await expect(ana.getByText(/you're checked in/i)).toBeVisible();
 
     // I open her page: her information at the top, then what she has been doing.
     await registerUI(page, uemail('me'), 'password123', 'Follower One');

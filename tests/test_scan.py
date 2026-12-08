@@ -8,22 +8,18 @@ waiver signature -- while the scanner's own always pins a real waiver, I6), and
 I15 (``participations.attested`` is set at insert and flipped by a later scan only
 on a still-open participation).
 """
-from datetime import datetime, timedelta, timezone
 
 from app import db
+from tests.conftest import check_in, soon
 
 
 # ---- helpers ----------------------------------------------------------------
-
-def _future(days=1):
-    return (datetime.now(timezone.utc) + timedelta(days=days)).isoformat()
-
 
 def make_project(client, expected_minutes=120, **extra):
     body = {
         "title": "Beach Cleanup",
         "location_text": "The Beach",
-        "starts_at": _future(),
+        "starts_at": soon(),
         "expected_minutes": expected_minutes,
     }
     body.update(extra)
@@ -135,7 +131,7 @@ def test_attendee_can_fetch_their_event_qr(register):
 
 def test_checked_in_attendee_can_fetch_their_event_qr(register):
     _owner, _d, ev, (ana, _au), _ben = _setup(register)
-    ana.post(f"/api/events/{ev['id']}/checkin")
+    check_in(ana, f"/api/events/{ev['id']}/checkin")
     assert ana.get(f"/api/events/{ev['id']}/my-qr.svg").status_code == 200
 
 
@@ -163,7 +159,7 @@ def test_personal_qr_url_shape():
 
 def test_resolve_personal_qr(register):
     _owner, detail, ev, (ana, ana_u), (ben, _bu) = _setup(register)
-    ana.post(f"/api/events/{ev['id']}/checkin")
+    check_in(ana, f"/api/events/{ev['id']}/checkin")
 
     r = ben.get(f"/api/scan/{qr_token(ana)}/{ev['id']}")
     assert r.status_code == 200, r.text
@@ -203,9 +199,9 @@ def test_resolve_missing_event_404(register):
 
 def test_confirm_records_both_people(register):
     _owner, detail, ev, (ana, ana_u), (ben, ben_u) = _setup(register)
-    ana.post(f"/api/events/{ev['id']}/checkin")          # ana is already on site
+    check_in(ana, f"/api/events/{ev['id']}/checkin")          # ana is already on site
 
-    r = ben.post(f"/api/scan/{qr_token(ana)}/{ev['id']}/confirm")
+    r = check_in(ben, f"/api/scan/{qr_token(ana)}/{ev['id']}/confirm")
     assert r.status_code == 201, r.text
     body = r.json()
     assert body["attested"] is True
@@ -231,8 +227,8 @@ def test_confirm_records_both_people(register):
 
 def test_confirm_puts_the_scanner_on_the_rsvp_list(register):
     _owner, _d, ev, (ana, ana_u), (ben, ben_u) = _setup(register)
-    ana.post(f"/api/events/{ev['id']}/checkin")
-    ben.post(f"/api/scan/{qr_token(ana)}/{ev['id']}/confirm")
+    check_in(ana, f"/api/events/{ev['id']}/checkin")
+    check_in(ben, f"/api/scan/{qr_token(ana)}/{ev['id']}/confirm")
     rows = db.query("SELECT user_id FROM rsvps WHERE event_id=%s", (ev["id"],))
     assert {r["user_id"] for r in rows} == {ana_u["id"], ben_u["id"]}
 
@@ -240,12 +236,12 @@ def test_confirm_puts_the_scanner_on_the_rsvp_list(register):
 def test_confirm_upgrades_an_already_asserted_scanner(register):
     """Ben checked in with the button first, then scanned. No second participation."""
     _owner, _d, ev, (ana, _au), (ben, ben_u) = _setup(register)
-    ana.post(f"/api/events/{ev['id']}/checkin")
-    ben.post(f"/api/events/{ev['id']}/checkin")
+    check_in(ana, f"/api/events/{ev['id']}/checkin")
+    check_in(ben, f"/api/events/{ev['id']}/checkin")
     before = _participation(ev["id"], ben_u["id"])
     assert before["attested"] is False                    # the button is an assertion
 
-    r = ben.post(f"/api/scan/{qr_token(ana)}/{ev['id']}/confirm")
+    r = check_in(ben, f"/api/scan/{qr_token(ana)}/{ev['id']}/confirm")
     assert r.status_code == 201, r.text
     after = _participation(ev["id"], ben_u["id"])
     assert after["id"] == before["id"]                    # upgraded, not duplicated
@@ -262,7 +258,7 @@ def test_scanning_someone_not_checked_in_creates_no_participation_for_them(regis
     _owner, _d, ev, (ana, ana_u), (ben, ben_u) = _setup(register)
     ana.post(f"/api/events/{ev['id']}/rsvp")              # RSVP'd only -- never agreed
 
-    r = ben.post(f"/api/scan/{qr_token(ana)}/{ev['id']}/confirm")
+    r = check_in(ben, f"/api/scan/{qr_token(ana)}/{ev['id']}/confirm")
     assert r.status_code == 201, r.text
 
     # The sighting is stored (P8) ...
@@ -277,10 +273,10 @@ def test_pending_attestation_upgrades_the_subject_on_later_checkin(register):
     """P8 / §5.4: scanned at 09:00, taps Check in at 09:05 -> already attested."""
     _owner, _d, ev, (ana, ana_u), (ben, _bu) = _setup(register)
     ana.post(f"/api/events/{ev['id']}/rsvp")
-    ben.post(f"/api/scan/{qr_token(ana)}/{ev['id']}/confirm")
+    check_in(ben, f"/api/scan/{qr_token(ana)}/{ev['id']}/confirm")
     assert _participation(ev["id"], ana_u["id"]) is None
 
-    assert ana.post(f"/api/events/{ev['id']}/checkin").status_code == 200
+    assert check_in(ana, f"/api/events/{ev['id']}/checkin").status_code == 200
     assert _participation(ev["id"], ana_u["id"])["attested"] is True
 
 
@@ -288,9 +284,9 @@ def test_pending_attestation_upgrades_a_later_code_agree(register):
     """The same catch-up applies to the event-code path, not just the button."""
     _owner, _d, ev, (ana, ana_u), (ben, _bu) = _setup(register)
     ana.post(f"/api/events/{ev['id']}/rsvp")
-    ben.post(f"/api/scan/{qr_token(ana)}/{ev['id']}/confirm")
+    check_in(ben, f"/api/scan/{qr_token(ana)}/{ev['id']}/confirm")
 
-    r = ana.post(f"/api/checkin/{ev['checkin_code']}/agree")
+    r = check_in(ana, f"/api/checkin/{ev['checkin_code']}/agree")
     assert r.status_code == 201, r.text
     assert _participation(ev["id"], ana_u["id"])["attested"] is True
 
@@ -299,10 +295,10 @@ def test_pending_attestation_upgrades_a_later_code_agree(register):
 
 def test_rescanning_the_same_person_is_a_noop_not_an_error(register):
     _owner, _d, ev, (ana, _au), (ben, ben_u) = _setup(register)
-    ana.post(f"/api/events/{ev['id']}/checkin")
-    first = ben.post(f"/api/scan/{qr_token(ana)}/{ev['id']}/confirm")
+    check_in(ana, f"/api/events/{ev['id']}/checkin")
+    first = check_in(ben, f"/api/scan/{qr_token(ana)}/{ev['id']}/confirm")
     assert first.status_code == 201
-    second = ben.post(f"/api/scan/{qr_token(ana)}/{ev['id']}/confirm")
+    second = check_in(ben, f"/api/scan/{qr_token(ana)}/{ev['id']}/confirm")
     assert second.status_code == 201, second.text
     assert len(_attestations(ev["id"])) == 1
     assert db.query_one(
@@ -313,8 +309,8 @@ def test_rescanning_the_same_person_is_a_noop_not_an_error(register):
 
 def test_scanning_your_own_code_409(register):
     _owner, _d, ev, (ana, _au), _ben = _setup(register)
-    ana.post(f"/api/events/{ev['id']}/checkin")
-    r = ana.post(f"/api/scan/{qr_token(ana)}/{ev['id']}/confirm")
+    check_in(ana, f"/api/events/{ev['id']}/checkin")
+    r = check_in(ana, f"/api/scan/{qr_token(ana)}/{ev['id']}/confirm")
     assert r.status_code == 409 and r.json()["detail"] == "self_scan"
     assert _attestations(ev["id"]) == []
 
@@ -322,7 +318,7 @@ def test_scanning_your_own_code_409(register):
 def test_resolving_your_own_code_is_flagged(register):
     """Resolve stays 200 so the UI can explain it kindly rather than 404."""
     _owner, _d, ev, (ana, ana_u), _ben = _setup(register)
-    ana.post(f"/api/events/{ev['id']}/checkin")
+    check_in(ana, f"/api/events/{ev['id']}/checkin")
     body = ana.get(f"/api/scan/{qr_token(ana)}/{ev['id']}").json()
     assert body["person"]["id"] == ana_u["id"]
     assert body["is_self"] is True
@@ -331,9 +327,9 @@ def test_resolving_your_own_code_is_flagged(register):
 def test_the_reverse_scan_is_a_separate_sighting(register):
     """Ben scans Ana, then Ana scans Ben: two rows, both directions kept."""
     _owner, _d, ev, (ana, ana_u), (ben, ben_u) = _setup(register)
-    ana.post(f"/api/events/{ev['id']}/checkin")
-    ben.post(f"/api/scan/{qr_token(ana)}/{ev['id']}/confirm")
-    ana.post(f"/api/scan/{qr_token(ben)}/{ev['id']}/confirm")
+    check_in(ana, f"/api/events/{ev['id']}/checkin")
+    check_in(ben, f"/api/scan/{qr_token(ana)}/{ev['id']}/confirm")
+    check_in(ana, f"/api/scan/{qr_token(ben)}/{ev['id']}/confirm")
     rows = _attestations(ev["id"])
     assert len(rows) == 2
     assert {(r["scanner_user_id"], r["subject_user_id"]) for r in rows} == {
@@ -344,16 +340,16 @@ def test_the_reverse_scan_is_a_separate_sighting(register):
 
 def test_confirm_on_an_over_event_409(register):
     _owner, _d, ev, (ana, _au), (ben, _bu) = _setup(register)
-    ana.post(f"/api/events/{ev['id']}/checkin")
+    check_in(ana, f"/api/events/{ev['id']}/checkin")
     _make_event_over(ev["id"])
-    r = ben.post(f"/api/scan/{qr_token(ana)}/{ev['id']}/confirm")
+    r = check_in(ben, f"/api/scan/{qr_token(ana)}/{ev['id']}/confirm")
     assert r.status_code == 409 and r.json()["detail"] == "event_over"
     assert _attestations(ev["id"]) == []
 
 
 def test_confirm_unknown_token_404(register):
     _owner, _d, ev, _ana, (ben, _bu) = _setup(register)
-    r = ben.post(f"/api/scan/nope/{ev['id']}/confirm")
+    r = check_in(ben, f"/api/scan/nope/{ev['id']}/confirm")
     assert r.status_code == 404 and r.json()["detail"] == "invalid_qr"
 
 
@@ -362,11 +358,11 @@ def test_confirm_unknown_token_404(register):
 def test_a_closed_participation_is_not_retroactively_attested(register):
     """A sighting during today's shift must not vouch for one closed earlier."""
     _owner, _d, ev, (ana, ana_u), (ben, _bu) = _setup(register)
-    first = ana.post(f"/api/events/{ev['id']}/checkin").json()
+    first = check_in(ana, f"/api/events/{ev['id']}/checkin").json()
     pid = first["my_open_participation"]["id"]
     assert ana.post(f"/api/participations/{pid}/checkout").status_code == 200
 
-    ben.post(f"/api/scan/{qr_token(ana)}/{ev['id']}/confirm")
+    check_in(ben, f"/api/scan/{qr_token(ana)}/{ev['id']}/confirm")
 
     closed = db.query_one("SELECT attested FROM participations WHERE id=%s", (pid,))
     assert closed["attested"] is False
@@ -374,13 +370,13 @@ def test_a_closed_participation_is_not_retroactively_attested(register):
 
 def test_button_checkin_is_asserted_not_attested(register):
     _owner, _d, ev, (ana, ana_u), _ben = _setup(register)
-    ana.post(f"/api/events/{ev['id']}/checkin")
+    check_in(ana, f"/api/events/{ev['id']}/checkin")
     assert _participation(ev["id"], ana_u["id"])["attested"] is False
 
 
 def test_code_agree_is_asserted_not_attested(register):
     _owner, _d, ev, (ana, ana_u), _ben = _setup(register)
-    ana.post(f"/api/checkin/{ev['checkin_code']}/agree")
+    check_in(ana, f"/api/checkin/{ev['checkin_code']}/agree")
     assert _participation(ev["id"], ana_u["id"])["attested"] is False
 
 
@@ -388,8 +384,8 @@ def test_code_agree_is_asserted_not_attested(register):
 
 def test_roster_exposes_attested(register):
     owner, _d, ev, (ana, ana_u), (ben, ben_u) = _setup(register)
-    ana.post(f"/api/events/{ev['id']}/checkin")
-    ben.post(f"/api/scan/{qr_token(ana)}/{ev['id']}/confirm")
+    check_in(ana, f"/api/events/{ev['id']}/checkin")
+    check_in(ben, f"/api/scan/{qr_token(ana)}/{ev['id']}/confirm")
     roster = owner.get(f"/api/events/{ev['id']}/roster").json()
     by_user = {p["user"]["id"]: p for p in roster["participations"]}
     assert by_user[ana_u["id"]]["attested"] is True
@@ -398,7 +394,7 @@ def test_roster_exposes_attested(register):
 
 def test_roster_shows_self_reported_as_not_attested(register):
     owner, _d, ev, (ana, ana_u), _ben = _setup(register)
-    ana.post(f"/api/events/{ev['id']}/checkin")
+    check_in(ana, f"/api/events/{ev['id']}/checkin")
     roster = owner.get(f"/api/events/{ev['id']}/roster").json()
     assert roster["participations"][0]["attested"] is False
 
@@ -406,7 +402,7 @@ def test_roster_shows_self_reported_as_not_attested(register):
 def test_rsvp_list_exposes_is_attested(register):
     owner, _d, ev, (ana, ana_u), (ben, ben_u) = _setup(register)
     ana.post(f"/api/events/{ev['id']}/rsvp")
-    ben.post(f"/api/scan/{qr_token(ana)}/{ev['id']}/confirm")
+    check_in(ben, f"/api/scan/{qr_token(ana)}/{ev['id']}/confirm")
     rows = owner.get(f"/api/events/{ev['id']}/rsvps").json()
     by_user = {r["user"]["id"]: r for r in rows}
     # Ana never checked in, but she was seen -- the organizer can tell.
@@ -417,16 +413,16 @@ def test_rsvp_list_exposes_is_attested(register):
 
 def test_my_open_participation_carries_attested(register):
     _owner, _d, ev, (ana, _au), (ben, _bu) = _setup(register)
-    ana.post(f"/api/events/{ev['id']}/checkin")
-    ben.post(f"/api/scan/{qr_token(ana)}/{ev['id']}/confirm")
+    check_in(ana, f"/api/events/{ev['id']}/checkin")
+    check_in(ben, f"/api/scan/{qr_token(ana)}/{ev['id']}/confirm")
     detail = ana.get(f"/api/events/{ev['id']}").json()
     assert detail["my_open_participation"]["attested"] is True
 
 
 def test_resolve_reports_already_attested(register):
     _owner, _d, ev, (ana, _au), (ben, _bu) = _setup(register)
-    ana.post(f"/api/events/{ev['id']}/checkin")
-    ben.post(f"/api/scan/{qr_token(ana)}/{ev['id']}/confirm")
+    check_in(ana, f"/api/events/{ev['id']}/checkin")
+    check_in(ben, f"/api/scan/{qr_token(ana)}/{ev['id']}/confirm")
     body = ben.get(f"/api/scan/{qr_token(ana)}/{ev['id']}").json()
     assert body["already_attested"] is True
     assert body["my_open_participation"]["attested"] is True
@@ -436,13 +432,13 @@ def test_resolve_reports_already_attested(register):
 
 def test_a_guest_can_scan_and_be_scanned(api, register):
     _owner, _d, ev, (ana, ana_u), _ben = _setup(register)
-    ana.post(f"/api/events/{ev['id']}/checkin")
+    check_in(ana, f"/api/events/{ev['id']}/checkin")
 
     gtok = api.post("/api/auth/guest").json()["token"]
     h = {"Authorization": "Bearer " + gtok}
     guest_id = api.get("/api/me", headers=h).json()["id"]
 
-    r = api.post(f"/api/scan/{qr_token(ana)}/{ev['id']}/confirm", headers=h)
+    r = check_in(api, f"/api/scan/{qr_token(ana)}/{ev['id']}/confirm", headers=h)
     assert r.status_code == 201, r.text
     assert _participation(ev["id"], guest_id)["attested"] is True
     assert _participation(ev["id"], ana_u["id"])["attested"] is True
@@ -454,5 +450,5 @@ def test_auth_required(api, register):
     _owner, _d, ev, (ana, _au), _ben = _setup(register)
     tok = qr_token(ana)
     assert api.get(f"/api/scan/{tok}/{ev['id']}").status_code == 401
-    assert api.post(f"/api/scan/{tok}/{ev['id']}/confirm").status_code == 401
+    assert check_in(api, f"/api/scan/{tok}/{ev['id']}/confirm").status_code == 401
     assert api.get(f"/api/events/{ev['id']}/my-qr.svg").status_code == 401

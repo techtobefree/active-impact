@@ -23,7 +23,7 @@ from fastapi import APIRouter, Depends
 from app import activity, audit, db, push, serializers
 from app.auth import current_user
 from app.deps import api_error
-from app.projects import current_waiver, is_leader
+from app.projects import Agreement, agreed_waiver_id, current_waiver, is_leader
 from app.scan import has_attestation
 from app.tokens import do_checkout
 
@@ -79,8 +79,9 @@ def resolve(code: str, user: dict = Depends(current_user)):
 # ---- agree = check-in (the signature) ---------------------------------------
 
 @router.post("/checkin/{code}/agree", status_code=201)
-def agree(code: str, user: dict = Depends(current_user)):
-    """Sign the waiver: insert a participation pinned to the CURRENT waiver (I6).
+def agree(code: str, body: Agreement | None = None, user: dict = Depends(current_user)):
+    """Sign the waiver: through the gate (agreed_waiver_id), insert a participation
+    pinned to the waiver the person agreed to on this screen (I6).
 
     Leaders check in through this same endpoint (their lead screen has the code).
     One open participation per (event, user) is enforced by the partial unique
@@ -93,8 +94,8 @@ def agree(code: str, user: dict = Depends(current_user)):
     event = _open_event_by_code(code)
     if not event:
         raise api_error(404, "invalid_code")
+    waiver_id = agreed_waiver_id(event, body)
     pid = event["project_id"]
-    waiver = current_waiver(pid)
     attested = has_attestation(event["id"], user["id"])
     try:
         with db.tx() as c:
@@ -107,7 +108,7 @@ def agree(code: str, user: dict = Depends(current_user)):
             row = c.execute(
                 "INSERT INTO participations(event_id, user_id, waiver_id, attested) "
                 "VALUES (%s, %s, %s, %s) RETURNING *",
-                (event["id"], user["id"], waiver["id"], attested),
+                (event["id"], user["id"], waiver_id, attested),
             ).fetchone()
             audit.log(
                 c, "check_in", actor_user_id=user["id"], subject_user_id=user["id"],

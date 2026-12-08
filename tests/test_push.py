@@ -12,6 +12,7 @@ from app import db, push
 
 from tests.test_events import make_project
 from tests.test_feed_matching import _now_event
+from tests.conftest import check_in
 
 
 def _sub(client, endpoint="https://push.example/abc", p256dh="key-abc", auth="auth-abc"):
@@ -150,7 +151,7 @@ def test_push_recipients_match_the_bell_exactly(register):
     ana.post(f"/api/users/{watchers[1][2]['id']}/block")
 
     p, ev = _now_event(ana)
-    ana.post(f"/api/events/{ev['id']}/checkin")
+    check_in(ana, f"/api/events/{ev['id']}/checkin")
 
     buzzed = {s["endpoint"].rsplit("/", 1)[-1] for s in push.recipients(ana_u["id"])}
     belled = {name for name, c, _ in watchers
@@ -214,7 +215,7 @@ def test_checking_in_still_works_when_push_is_broken(monkeypatch, register):
 
     monkeypatch.setattr(push, "recipients", explode)
     p, ev = _now_event(ana)
-    r = ana.post(f"/api/events/{ev['id']}/checkin")
+    r = check_in(ana, f"/api/events/{ev['id']}/checkin")
     assert r.status_code == 200
     assert r.json()["my_open_participation"] is not None
 

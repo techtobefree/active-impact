@@ -6,6 +6,7 @@ distinct name). The app pool binds to the same URL, so requests hit the test DB.
 from __future__ import annotations
 
 import os
+from datetime import datetime, timedelta, timezone
 from urllib.parse import urlsplit, urlunsplit
 
 os.environ.setdefault(
@@ -89,3 +90,17 @@ def register(api):
         return client, data["user"], data["token"]
 
     return _register
+
+
+def check_in(client, path, headers=None):
+    """POST a check-in as a person makes one: having read the waiver its landing (the
+    path without its last segment) shows, and agreed to that one (API.md § Check-in)."""
+    landing = client.get(path.rsplit("/", 1)[0], headers=headers)
+    body = {"waiver_id": landing.json()["waiver"]["id"]} if landing.status_code == 200 else None
+    return client.post(path, json=body, headers=headers)
+
+
+def soon():
+    """A start for an event a test checks in to: ten minutes from now, so check-in is
+    open (CHECKIN_OPENS_BEFORE) and the event is not over."""
+    return (datetime.now(timezone.utc) + timedelta(minutes=10)).isoformat()

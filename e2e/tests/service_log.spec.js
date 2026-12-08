@@ -79,8 +79,10 @@ test.describe('Service log on events (the one feed)', () => {
     // Check in, then log from the plain #/log screen: the server works out where
     // I am from the open participation alone (FEED.md §4 — no location prompt).
     await page.evaluate(async (ev) => {
+      const h = { 'Content-Type': 'application/json', Authorization: 'Bearer ' + localStorage.getItem('ai_token') };
+      const { waiver } = await (await fetch(`/api/events/${ev}`, { headers: h })).json();
       await fetch(`/api/events/${ev}/checkin`, {
-        method: 'POST', headers: { Authorization: 'Bearer ' + localStorage.getItem('ai_token') },
+        method: 'POST', headers: h, body: JSON.stringify({ waiver_id: waiver.id }),
       });
     }, eventId);
 

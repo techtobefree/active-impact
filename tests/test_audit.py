@@ -9,22 +9,18 @@ carries both the occurrence (``event_id``) and its project (``project_id``).
 Re-check-in appends fresh rows; a double checkout adds nothing; a 0-minute
 checkout still logs.
 """
-from datetime import datetime, timedelta, timezone
 
 from app import db
+from tests.conftest import check_in, soon
 
 
 # ---- helpers ----------------------------------------------------------------
-
-def _future(days=1):
-    return (datetime.now(timezone.utc) + timedelta(days=days)).isoformat()
-
 
 def make_project(client, expected_minutes=120, **extra):
     body = {
         "title": "Beach Cleanup",
         "location_text": "The Beach",
-        "starts_at": _future(),
+        "starts_at": soon(),
         "expected_minutes": expected_minutes,
     }
     body.update(extra)
@@ -67,7 +63,7 @@ def test_agree_logs_one_check_in(register):
     ev = first_event(proj)
     code, eid, pid = ev["checkin_code"], ev["id"], proj["id"]
     vol, vu, _ = register("vol")
-    part = vol.post(f"/api/checkin/{code}/agree").json()
+    part = check_in(vol, f"/api/checkin/{code}/agree").json()
 
     rows = _audit(type="check_in", subject_user_id=vu["id"])
     assert len(rows) == 1
@@ -86,7 +82,7 @@ def test_self_checkin_logs_one_check_in(register):
     ev = first_event(proj)
     eid, pid = ev["id"], proj["id"]
     vol, vu, _ = register("vol")
-    r = vol.post(f"/api/events/{eid}/checkin")
+    r = check_in(vol, f"/api/events/{eid}/checkin")
     assert r.status_code == 200, r.text
 
     rows = _audit(type="check_in", subject_user_id=vu["id"])
@@ -104,7 +100,7 @@ def test_self_checkout_logs_check_out(register):
     proj = make_project(owner, expected_minutes=120)
     ev = first_event(proj)
     vol, vu, _ = register("vol")
-    p = vol.post(f"/api/checkin/{ev['checkin_code']}/agree").json()
+    p = check_in(vol, f"/api/checkin/{ev['checkin_code']}/agree").json()
     _backdate(p["id"], 90)
     assert vol.post(f"/api/participations/{p['id']}/checkout").status_code == 200
 
@@ -125,7 +121,7 @@ def test_leader_checkout_logs_actor_leader_subject_volunteer(register):
     proj = make_project(owner, expected_minutes=120)
     ev = first_event(proj)
     vol, vu, _ = register("vol")
-    p = vol.post(f"/api/checkin/{ev['checkin_code']}/agree").json()
+    p = check_in(vol, f"/api/checkin/{ev['checkin_code']}/agree").json()
     _backdate(p["id"], 30)
     assert owner.post(f"/api/participations/{p['id']}/checkout").status_code == 200
 
@@ -148,7 +144,7 @@ def test_close_event_logs_check_out_for_each_open_participation(register):
     vols = []
     for name in ("a", "b", "c"):
         vc, vu, _ = register(name)
-        p = vc.post(f"/api/checkin/{code}/agree").json()
+        p = check_in(vc, f"/api/checkin/{code}/agree").json()
         _backdate(p["id"], 60)
         vols.append((vu, p))
 
@@ -169,10 +165,10 @@ def test_full_cycle_yields_independent_rows(register):
     code = ev["checkin_code"]
     vol, vu, _ = register("vol")
 
-    p1 = vol.post(f"/api/checkin/{code}/agree").json()
+    p1 = check_in(vol, f"/api/checkin/{code}/agree").json()
     _backdate(p1["id"], 90)
     assert vol.post(f"/api/participations/{p1['id']}/checkout").status_code == 200
-    p2 = vol.post(f"/api/checkin/{code}/agree").json()
+    p2 = check_in(vol, f"/api/checkin/{code}/agree").json()
 
     rows = _audit(subject_user_id=vu["id"])
     assert [r["type"] for r in rows] == ["check_in", "check_out", "check_in"]
@@ -187,7 +183,7 @@ def test_double_checkout_does_not_add_second_check_out(register):
     owner, _o, _ = register("owner")
     ev = first_event(make_project(owner))
     vol, _v, _ = register("vol")
-    p = vol.post(f"/api/checkin/{ev['checkin_code']}/agree").json()
+    p = check_in(vol, f"/api/checkin/{ev['checkin_code']}/agree").json()
     assert vol.post(f"/api/participations/{p['id']}/checkout").status_code == 200
     # already checked out -> 409, and NO second check_out row
     assert vol.post(f"/api/participations/{p['id']}/checkout").status_code == 409
@@ -200,7 +196,7 @@ def test_zero_minute_checkout_still_logs_check_out(register):
     owner, _o, _ = register("owner")
     ev = first_event(make_project(owner))
     vol, vu, _ = register("vol")
-    p = vol.post(f"/api/checkin/{ev['checkin_code']}/agree").json()
+    p = check_in(vol, f"/api/checkin/{ev['checkin_code']}/agree").json()
     # immediate checkout: 0 minutes, 0 tokens, but STILL an audit row.
     body = vol.post(f"/api/participations/{p['id']}/checkout").json()
     assert body["minutes"] == 0 and body["tokens_awarded"] == 0

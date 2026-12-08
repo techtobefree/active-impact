@@ -9,7 +9,8 @@ import base64
 from app import db
 
 from tests.test_feed_matching import HERE, NEAR, _now_event, _set_coords
-from tests.test_events import make_project
+from tests.test_events import _future, make_project
+from tests.conftest import check_in
 
 TINY_B64 = base64.b64encode(b"\x89PNG\r\n\x1a\n\x00\x00\x00\x00").decode()
 
@@ -33,7 +34,7 @@ def _card(client, project_id, scope="upcoming"):
 def test_record_attaches_to_the_event_i_checked_into(register):
     client, user, _ = register("ana")
     p, ev = _now_event(client)
-    client.post(f"/api/events/{ev['id']}/checkin")
+    check_in(client, f"/api/events/{ev['id']}/checkin")
     r = _post(client)
     assert r.status_code == 201, r.text
     rec = r.json()
@@ -65,7 +66,7 @@ def test_explicit_event_id_wins(register):
     client, _, _ = register("ana")
     _, checked_into = _now_event(client, title="Checked into")
     p2, chosen = _now_event(client, title="Chosen")
-    client.post(f"/api/events/{checked_into['id']}/checkin")
+    check_in(client, f"/api/events/{checked_into['id']}/checkin")
     r = _post(client, event_id=chosen["id"])
     assert r.json()["event"]["id"] == chosen["id"]
 
@@ -98,7 +99,7 @@ def test_a_matched_record_geolocates_its_event(register):
     """The first checked-in volunteer's phone pins the event for everyone after."""
     client, _, _ = register("ana")
     p, ev = _now_event(client)
-    client.post(f"/api/events/{ev['id']}/checkin")
+    check_in(client, f"/api/events/{ev['id']}/checkin")
     _post(client, lat=HERE[0], lon=HERE[1])
     row = db.query_one("SELECT lat, lon FROM events WHERE id=%s", (ev["id"],))
     assert (round(row["lat"], 4), round(row["lon"], 4)) == HERE
@@ -111,7 +112,7 @@ def test_bootstrap_never_overwrites_a_leaders_coordinates(register):
     client, _, _ = register("ana")
     _, ev = _now_event(client)
     _set_coords(ev["id"], *HERE)
-    client.post(f"/api/events/{ev['id']}/checkin")
+    check_in(client, f"/api/events/{ev['id']}/checkin")
     _post(client, lat=41.5, lon=-70.0)
     row = db.query_one("SELECT lat, lon FROM events WHERE id=%s", (ev["id"],))
     assert (round(row["lat"], 4), round(row["lon"], 4)) == HERE
@@ -248,7 +249,7 @@ def test_deleting_an_event_detaches_its_records_instead_of_deleting_them(registe
 def test_candidates_returns_the_match_and_the_ranked_list(register):
     client, user, _ = register("ana")
     p, ev = _now_event(client)
-    client.post(f"/api/events/{ev['id']}/checkin")
+    check_in(client, f"/api/events/{ev['id']}/checkin")
     other, _ = _now_event(client, title="Other")
     r = client.get("/api/events/candidates")
     assert r.status_code == 200
@@ -273,7 +274,7 @@ def test_candidates_reports_distance_when_gps_is_sent(register):
 
 def test_candidates_is_empty_when_nothing_is_happening(register):
     client, _, _ = register("ana")
-    make_project(client)  # starts tomorrow — outside the window
+    make_project(client, starts_at=_future())  # starts tomorrow, outside the window
     data = client.get("/api/events/candidates").json()
     assert data["match"] is None and data["candidates"] == []
 

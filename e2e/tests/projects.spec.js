@@ -15,7 +15,7 @@ test.describe('Projects', () => {
     await page.locator('input[name=title]').fill(title);
     await page.locator('textarea[name=description]').fill('Bring gloves and sunscreen.');
     await page.locator('input[name=location_text]').fill('Sunset Beach, north lot');
-    await page.locator('input[name=starts_at]').fill(dtLocal(1));
+    await page.locator('input[name=starts_at]').fill(dtLocal(0));   // now: check-in is open
     await shot(page, testInfo, 'new-project-filled');
     await page.getByRole('button', { name: /create project/i }).click();
 

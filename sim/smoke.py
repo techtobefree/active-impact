@@ -121,7 +121,7 @@ def smoke(day: dt.date):
     act("ken", "look", expect="I agree")
 
     step("he agrees to the waiver and is checked in")
-    act("ken", "click", "I agree \N{EM DASH} check me in")
+    act("ken", "click", "I agree, check me in")
     act("ken", "look", expect=r'button "Check out"')
 
     step("he logs his work with a photo of the bags")

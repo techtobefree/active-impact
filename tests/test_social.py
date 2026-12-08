@@ -10,6 +10,7 @@ from app import db
 
 from tests.test_events import make_project, _future
 from tests.test_feed_matching import _now_event
+from tests.conftest import check_in
 
 TINY_B64 = base64.b64encode(b"\x89PNG\r\n\x1a\n\x00\x00\x00\x00").decode()
 
@@ -127,7 +128,7 @@ def test_rsvp_is_activity_once(register):
 def test_checking_in_is_activity(register):
     ana, ana_u, _ = register("ana")
     p, ev = _now_event(ana)
-    ana.post(f"/api/events/{ev['id']}/checkin")
+    check_in(ana, f"/api/events/{ev['id']}/checkin")
     rows = ana.get(f"/api/users/{ana_u['id']}/activity").json()
     # The rsvp the check-in ensures is silent: the check-in is the news.
     assert _volunteering(rows) == ["checked_in"]
@@ -138,7 +139,7 @@ def test_checking_in_by_qr_code_is_activity(register):
     ben, ben_u, _ = register("ben")
     p, ev = _now_event(ana)
     code = ana.get(f"/api/events/{ev['id']}").json()["checkin_code"]
-    ben.post(f"/api/checkin/{code}/agree")
+    check_in(ben, f"/api/checkin/{code}/agree")
     assert _volunteering(ben.get(f"/api/users/{ben_u['id']}/activity").json()) == ["checked_in"]
 
 
@@ -155,7 +156,7 @@ def test_checkout_is_not_activity(register):
     """Only the three actions the founder named are public."""
     ana, ana_u, _ = register("ana")
     p, ev = _now_event(ana)
-    r = ana.post(f"/api/events/{ev['id']}/checkin")
+    r = check_in(ana, f"/api/events/{ev['id']}/checkin")
     ana.post(f"/api/participations/{r.json()['my_open_participation']['id']}/checkout")
     assert _volunteering(ana.get(f"/api/users/{ana_u['id']}/activity").json()) == ["checked_in"]
 
@@ -167,7 +168,7 @@ def test_the_following_feed_is_what_the_people_i_follow_did(register):
     ben, ben_u, _ = register("ben")
     cara, cara_u, _ = register("cara")
     p, ev = _now_event(ben)
-    ben.post(f"/api/events/{ev['id']}/checkin")
+    check_in(ben, f"/api/events/{ev['id']}/checkin")
     cara.post(f"/api/events/{ev['id']}/rsvp")
 
     ana.post(f"/api/users/{ben_u['id']}/follow")
@@ -181,7 +182,7 @@ def test_the_following_feed_is_what_the_people_i_follow_did(register):
 def test_my_own_activity_is_not_in_my_following_feed(register):
     ana, ana_u, _ = register("ana")
     p, ev = _now_event(ana)
-    ana.post(f"/api/events/{ev['id']}/checkin")
+    check_in(ana, f"/api/events/{ev['id']}/checkin")
     assert ana.get("/api/feed/following").json() == []
 
 
@@ -190,7 +191,7 @@ def test_the_following_feed_is_newest_first(register):
     ben, ben_u, _ = register("ben")
     p, ev = _now_event(ben)
     ben.post(f"/api/events/{ev['id']}/rsvp")
-    ben.post(f"/api/events/{ev['id']}/checkin")
+    check_in(ben, f"/api/events/{ev['id']}/checkin")
     ana.post(f"/api/users/{ben_u['id']}/follow")
     assert _volunteering(ana.get("/api/feed/following").json()) == ["checked_in", "rsvp"]
 
@@ -217,7 +218,7 @@ def test_a_blocked_follower_sees_none_of_my_activity(register):
     ana, ana_u, _ = register("ana")
     ben, ben_u, _ = register("ben")
     p, ev = _now_event(ana)
-    ana.post(f"/api/events/{ev['id']}/checkin")
+    check_in(ana, f"/api/events/{ev['id']}/checkin")
     ben.post(f"/api/users/{ana_u['id']}/follow")
 
     assert _volunteering(ben.get("/api/feed/following").json()) == ["checked_in"]
@@ -232,7 +233,7 @@ def test_unblocking_restores_everything(register):
     ana, ana_u, _ = register("ana")
     ben, ben_u, _ = register("ben")
     p, ev = _now_event(ana)
-    ana.post(f"/api/events/{ev['id']}/checkin")
+    check_in(ana, f"/api/events/{ev['id']}/checkin")
     ben.post(f"/api/users/{ana_u['id']}/follow")
     ana.post(f"/api/users/{ben_u['id']}/block")
     r = ana.delete(f"/api/users/{ben_u['id']}/block")
@@ -245,7 +246,7 @@ def test_a_block_does_not_hide_me_from_everyone_else(register):
     ben, ben_u, _ = register("ben")
     cara, cara_u, _ = register("cara")
     p, ev = _now_event(ana)
-    ana.post(f"/api/events/{ev['id']}/checkin")
+    check_in(ana, f"/api/events/{ev['id']}/checkin")
     ben.post(f"/api/users/{ana_u['id']}/follow")
     cara.post(f"/api/users/{ana_u['id']}/follow")
     ana.post(f"/api/users/{ben_u['id']}/block")
@@ -256,7 +257,7 @@ def test_a_block_does_not_hide_me_from_everyone_else(register):
 def test_i_always_see_my_own_activity(register):
     ana, ana_u, _ = register("ana")
     p, ev = _now_event(ana)
-    ana.post(f"/api/events/{ev['id']}/checkin")
+    check_in(ana, f"/api/events/{ev['id']}/checkin")
     assert _volunteering(ana.get(f"/api/users/{ana_u['id']}/activity").json()) == ["checked_in"]
 
 
@@ -284,7 +285,7 @@ def test_unread_counts_rsvps_and_checkins_from_people_i_follow(register):
     ana.post(f"/api/users/{ben_u['id']}/follow")
     p, ev = _now_event(ben)
     ben.post(f"/api/events/{ev['id']}/rsvp")
-    ben.post(f"/api/events/{ev['id']}/checkin")
+    check_in(ben, f"/api/events/{ev['id']}/checkin")
 
     data = ana.get("/api/notifications").json()
     assert data["unread"] == 2
@@ -317,7 +318,7 @@ def test_seen_clears_the_badge_and_new_activity_raises_it_again(register):
     # The items stay readable — seen is not deleted.
     assert len(ana.get("/api/notifications").json()["items"]) == 1
 
-    ben.post(f"/api/events/{ev['id']}/checkin")
+    check_in(ben, f"/api/events/{ev['id']}/checkin")
     assert ana.get("/api/notifications").json()["unread"] == 1
 
 
@@ -339,7 +340,7 @@ def test_a_blocked_follower_is_never_notified(register):
     ben.post(f"/api/users/{ana_u['id']}/follow")
     ana.post(f"/api/users/{ben_u['id']}/block")
     p, ev = _now_event(ana)
-    ana.post(f"/api/events/{ev['id']}/checkin")
+    check_in(ana, f"/api/events/{ev['id']}/checkin")
     assert ben.get("/api/notifications").json()["unread"] == 0
 
 
@@ -407,7 +408,7 @@ def test_upcoming_shows_what_they_are_going_to(register):
 def test_upcoming_marks_where_they_are_right_now(register):
     ana, ana_u, _ = register("ana")
     p, ev = _now_event(ana, title="Happening Now")
-    ana.post(f"/api/events/{ev['id']}/checkin")
+    check_in(ana, f"/api/events/{ev['id']}/checkin")
     rows = ana.get(f"/api/users/{ana_u['id']}/upcoming").json()
     assert [r["is_here_now"] for r in rows] == [True]
 
@@ -509,7 +510,7 @@ def test_the_following_feed_can_be_searched_by_person(register):
     cara, cara_u, _ = register("cara", display_name="Cara Lopez")
     for c in (ben, cara):
         p, ev = _now_event(c)
-        c.post(f"/api/events/{ev['id']}/checkin")
+        check_in(c, f"/api/events/{ev['id']}/checkin")
     ana.post(f"/api/users/{ben_u['id']}/follow")
     ana.post(f"/api/users/{cara_u['id']}/follow")
 

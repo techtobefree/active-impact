@@ -174,6 +174,37 @@ def current_waiver(project_id: int) -> dict | None:
     )
 
 
+class Agreement(BaseModel):
+    """The body of every check-in: the id of the waiver the person was shown on the
+    check-in screen and tapped I agree to."""
+    waiver_id: int | None = None
+
+
+def agreed_waiver_id(event: dict, agreement: Agreement | None) -> int:
+    """The gate of every check-in: the event's button, its code, a person's code.
+
+    A check-in is the person's own signature, made at the event (docs/intent.md:
+    "scan the QR code hit I agree ... that'll be your signature"). So it is refused
+    once the event is over, before check-in opens (serializers.checkin_opens_at),
+    without the waiver they agreed to, and when that waiver is no longer the
+    project's. Returns its id, which the participation pins (I6). ``event`` is an
+    events row selected with ``is_over``.
+    """
+    if serializers.event_is_over(event):
+        raise api_error(409, "event_over")
+    early = db.query_one(
+        "SELECT now() < %s AS early", (serializers.checkin_opens_at(event),)
+    )["early"]
+    if early:
+        raise api_error(409, "checkin_not_open")
+    waiver_id = agreement.waiver_id if agreement else None
+    if waiver_id is None:
+        raise api_error(422, "waiver_not_agreed")
+    if waiver_id != current_waiver(event["project_id"])["id"]:
+        raise api_error(409, "waiver_changed")
+    return waiver_id
+
+
 def _is_following(project_id: int, user_id: int) -> bool:
     return db.query_one(
         "SELECT 1 FROM follows WHERE project_id = %s AND user_id = %s",

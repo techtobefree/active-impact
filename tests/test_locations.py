@@ -11,6 +11,7 @@ from app.locations import normalize
 
 from tests.test_events import make_project, _future
 from tests.test_feed_matching import HERE, NEAR, _now_event, _set_coords
+from tests.conftest import check_in
 
 
 def _loc_of(event_id: int) -> dict | None:
@@ -116,7 +117,7 @@ def test_a_logged_photo_teaches_the_location_too(register):
     import base64
     client, _, _ = register("ana")
     p, ev = _now_event(client, location_text="The Depot")
-    client.post(f"/api/events/{ev['id']}/checkin")
+    check_in(client, f"/api/events/{ev['id']}/checkin")
     client.post("/api/service_records", json={
         "caption": "Sorted boxes", "content_type": "image/png",
         "data_base64": base64.b64encode(b"\x89PNG\r\n\x1a\n\x00\x00\x00\x00").decode(),

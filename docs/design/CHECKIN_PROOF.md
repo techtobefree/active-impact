@@ -53,7 +53,7 @@ and that is exactly what gets stored.
 
 | # | Decision | Rationale |
 |---|---|---|
-| P1 | **The button stays.** It is not removed, gated, or degraded — it just records `attested = false`. | Scanning fails for real reasons (no camera, no permission, bad light, a dead phone). Presence must always be recordable. |
+| P1 | **The button stays.** It is not removed or degraded: it records `attested = false`. Like every check-in it shows the waiver and waits for I agree (§5.4). | Scanning fails for real reasons (no camera, no permission, bad light, a dead phone). Presence must always be recordable. |
 | P2 | **The QR identifies a person + an event**, not a project. `#/s/{qr_token}/{event_id}` | The project is derivable from the event — storing it twice would be a second source of truth. |
 | P3 | **The QR is a URL**, like the existing event QR (D5). | It works with the in-app scanner *and* with any phone's native camera, with zero extra code. A payload-only JSON blob would work with neither. |
 | P4 | **Identity in the QR is an opaque per-user token** (`users.qr_token`), never the raw user id. | A raw id is guessable: anyone could claim any user was anywhere. A token means you must have actually seen the code. One column, generated once — no added moving parts. |
@@ -181,8 +181,9 @@ Given scanner **B** scanning subject **A**'s code for event **E**:
 2. **B** (the scanner — is here, and is agreeing right now on their own device):
    - ensure an `rsvps` row;
    - if B has an open participation → `attested = true`;
-   - else insert one, pinned to the project's current waiver, `attested = true`
-     — the confirm screen shows the waiver, so this **is** B's signature;
+   - else insert one, pinned to the waiver the confirm screen showed B and B
+     agreed to (`{waiver_id}`, through the gate in §5.4), `attested = true`:
+     B's tap **is** B's signature;
    - `audit_log` ← `check_in` when a participation was created.
 3. **A** (the subject — present, but has not agreed to anything on this device):
    - ensure an `rsvps` row;
@@ -205,6 +206,14 @@ attested = EXISTS (SELECT 1 FROM attestations
 which is what makes P8 work: A gets scanned at 09:00, taps Check in at 09:05, and
 lands already attested.
 
+**Every check-in passes one gate** (API.md § Check-in, `projects.agreed_waiver_id`):
+these two and the scan alike are the person's own signature, made at the event. Each
+POST carries `{waiver_id}`, the waiver its screen showed them, and is refused once the
+event is over (`event_over`), before check-in opens (`checkin_not_open`;
+`CHECKIN_OPENS_BEFORE` ahead of the start, served as `checkin_opens_at`), without a
+`waiver_id` (`waiver_not_agreed`), or with one the project has since replaced
+(`waiver_changed`). Nothing creates a participation the person did not agree to.
+
 ### 5.5 New invariants (DOMAIN.md § Invariants)
 
 | # | Invariant |
@@ -221,7 +230,7 @@ lands already attested.
 |---|---|---|
 | `GET /api/events/{id}/my-qr.svg` | **My personal QR for this event** — `image/svg+xml` of `{scheme}://{host}/#/s/{my qr_token}/{id}`. Any attendee (RSVP or participation), not just leaders — this is the code *I* show other people | 403 `not_attending`; 404 |
 | `GET /api/scan/{qr_token}/{event_id}` | Resolve a scanned personal QR → `{person: {id, display_name}, is_self, event: event_card, project: project_card, waiver: {id,version,text}, my_open_participation \| null, already_attested}`. `already_attested` = *this* pair is already recorded here; `is_self` = I scanned my own code — resolve still 200s so the UI can explain it kindly, only confirm refuses | 404 `invalid_qr` (unknown token, or event not `open`) |
-| `POST /api/scan/{qr_token}/{event_id}/confirm` | **The peer check-in.** One tx, exactly §5.3 → **201** `{participation, person, attested: true}` | 404 `invalid_qr`; 409 `self_scan`; 409 `event_over` |
+| `POST /api/scan/{qr_token}/{event_id}/confirm` | **The peer check-in.** One tx, exactly §5.3 → **201** `{participation, person, attested: true}` | 404 `invalid_qr`; 409 `self_scan`; the gate's (§5.4) |
 
 Changed shapes:
 
@@ -232,9 +241,9 @@ Changed shapes:
 - `GET /api/events/{id}/rsvps` rows gain **`is_attested`**, so an organizer can
   see at a glance who is corroborated.
 
-Unchanged: `POST /api/events/{id}/checkin` keeps its path, body, and response.
-It is the *asserted* check-in and always was; only its stored `attested` value
-(false, unless §5.4 finds a prior sighting) is new.
+`POST /api/events/{id}/checkin` keeps its path and response. It is the *asserted*
+check-in and always was; it stores `attested` (false, unless §5.4 finds a prior
+sighting) and, like every check-in, takes `{waiver_id}` through the gate (§5.4).
 
 ---
 
@@ -245,6 +254,9 @@ It is the *asserted* check-in and always was; only its stored `attested` value
 ```
 tap "Check in"
    │
+   ├─ before check-in opens (checkin_opens_at)? → #/events/{id}/checkin, which
+   │     says when it opens; no camera
+   │
    ├─ scanner available? (BarcodeDetector + getUserMedia + a camera)
    │     │
    │     ├─ yes → full-screen scanner overlay
@@ -253,16 +265,17 @@ tap "Check in"
    │     │          └─ user taps Cancel        → do nothing, stay put
    │     │
    │     └─ no / permission denied / no camera
-   │            → toast: "Camera scanning isn't available here — checking you in
-   │                      as self-reported."
-   │            → POST /events/{id}/checkin   (the ASSERTED path, unchanged)
+   │            → #/events/{id}/checkin: the event, the waiver, [ I agree ]
+   │            → POST /events/{id}/checkin {waiver_id}   (the ASSERTED path)
 ```
 
 Cancel is deliberately *not* the same as unavailable: backing out of the scanner
 is a decision, and silently checking someone in after they cancelled would be a
-surprise. Unavailable falls through, because that is the founder's stated
-requirement — *"if that doesn't work then it will say I can't do that and then it
-will just check them in."*
+surprise. Unavailable falls through to the event's own check-in screen, because
+that is the founder's stated requirement, *"if that doesn't work then it will say I
+can't do that and then it will just check them in"*, and checking in is still the
+person's own signature: they read the waiver and tap I agree (*"scan the QR code hit
+I agree ... that'll be your signature"*).
 
 `BarcodeDetector` is Chromium-only today. On Safari/Firefox the fallback fires,
 **and** the native camera still works on the printed code because the QR is a URL
@@ -284,8 +297,8 @@ is the one that can fall back to an asserted check-in, because it knows which
 event that would be.
 
 That difference is the whole design of the fallback here: **the app-bar scanner has
-no event context, so it has nothing to fall back to.** Where §7.1 quietly checks
-you in as self-reported, this one has to explain itself instead:
+no event context, so it has nothing to fall back to.** Where §7.1 falls back to
+the event's own check-in screen, this one has to explain itself instead:
 
 | Outcome | What happens |
 |---|---|
@@ -303,9 +316,10 @@ the unavailable state is a screen a person can actually read.
 |---|---|
 | `#/s/:qr_token/:event_id` | **Peer check-in landing.** "You're checking in with **Ana**" + the event summary + the full waiver + one big confirm. Post-confirm: a ✅ verified state with Check out, mirroring `#/c/{code}` |
 | `#/scan` | **Scan a code** (§7.1b). Opens the camera immediately; explains itself when there is no scanner |
+| `#/events/:id/checkin` | **The event's own check-in** (§7.1's fallback): the event summary + the full waiver + `[ I agree, check me in ]` |
 | `#/events/:id` | Gains **Show my code** for any attendee — a card with the QR (`/my-qr.svg`), the person's name under it, and a "print or hold this up" hint |
 
-`#/c/{code}` (the event-code landing) is untouched.
+On every check-in screen (`#/c/…`, `#/s/…`, `#/events/:id/checkin`) the I agree button shows only while check-in is open; before, the screen says when it opens, and after the event, that it is over.
 
 **Generating** a QR from the app bar is deliberately *not* offered: every code we
 mint belongs to an event (a person's code is per-event too), so there is nothing

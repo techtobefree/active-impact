@@ -30,7 +30,7 @@ from fastapi import APIRouter, Depends, Request, Response
 from app import activity, audit, db, push, serializers
 from app.auth import current_user
 from app.deps import api_error
-from app.projects import current_waiver
+from app.projects import Agreement, agreed_waiver_id, current_waiver
 
 router = APIRouter()
 
@@ -173,7 +173,10 @@ def resolve(qr_token: str, event_id: int, user: dict = Depends(current_user)):
 # ---- confirm = the peer check-in --------------------------------------------
 
 @router.post("/scan/{qr_token}/{event_id}/confirm", status_code=201)
-def confirm(qr_token: str, event_id: int, user: dict = Depends(current_user)):
+def confirm(
+    qr_token: str, event_id: int, body: Agreement | None = None,
+    user: dict = Depends(current_user),
+):
     """Record the sighting and check the scanner in — one transaction (§5.3).
 
     Idempotent by construction: the attestation UNIQUE absorbs a re-scan and the
@@ -183,11 +186,9 @@ def confirm(qr_token: str, event_id: int, user: dict = Depends(current_user)):
     person, event = _resolve(qr_token, event_id)
     if person["id"] == user["id"]:
         raise api_error(409, "self_scan")
-    if event["is_over"]:
-        raise api_error(409, "event_over")
+    waiver_id = agreed_waiver_id(event, body)
 
     pid = event["project_id"]
-    waiver = current_waiver(pid)
     me, subject = user["id"], person["id"]
 
     announced = False
@@ -204,8 +205,8 @@ def confirm(qr_token: str, event_id: int, user: dict = Depends(current_user)):
             "ON CONFLICT (event_id, user_id) DO NOTHING",
             (event_id, me, event_id, subject),
         )
-        # 3. The SCANNER is agreeing right now, on their own device: the confirm
-        #    screen shows the waiver, so this insert IS their signature (I6).
+        # 3. The SCANNER is agreeing right now, on their own device, to the waiver
+        #    the confirm screen showed them: this insert IS their signature (I6).
         #    Targeting the partial unique index makes "already checked in" a
         #    no-op instead of a race.
         row = c.execute(
@@ -213,7 +214,7 @@ def confirm(qr_token: str, event_id: int, user: dict = Depends(current_user)):
             "VALUES (%s, %s, %s, true) "
             "ON CONFLICT (event_id, user_id) WHERE checked_out_at IS NULL DO NOTHING "
             "RETURNING *",
-            (event_id, me, waiver["id"]),
+            (event_id, me, waiver_id),
         ).fetchone()
         if row is None:
             # They were already on site (button or code) — upgrade, don't duplicate.

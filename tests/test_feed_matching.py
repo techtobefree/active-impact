@@ -13,6 +13,7 @@ from app import db
 from app.matching import MAX_MATCH_KM, candidate_rows, reason_for, resolve_event
 
 from tests.test_events import make_project
+from tests.conftest import check_in
 
 # Two points ~1.1 km apart (0.01° of latitude), and one ~110 km away.
 HERE = (40.7128, -74.0060)
@@ -137,7 +138,7 @@ def test_open_participation_beats_a_nearer_event(register):
     _, other = _now_event(client, title="Other")
     _set_coords(mine["id"], 41.0, -74.0)      # far from the phone
     _set_coords(other["id"], *HERE)           # right next to the phone
-    client.post(f"/api/events/{mine['id']}/checkin")
+    check_in(client, f"/api/events/{mine['id']}/checkin")
     assert resolve_event(user["id"], *NEAR) == (mine["id"], "checked_in")
 
 
@@ -146,7 +147,7 @@ def test_checked_out_participation_still_wins_over_geo(register):
     _, mine = _now_event(client, title="Mine")
     _, other = _now_event(client, title="Other")
     _set_coords(other["id"], *HERE)
-    r = client.post(f"/api/events/{mine['id']}/checkin")
+    r = check_in(client, f"/api/events/{mine['id']}/checkin")
     pid = r.json()["my_open_participation"]["id"]
     client.post(f"/api/participations/{pid}/checkout")
     assert resolve_event(user["id"], *NEAR) == (mine["id"], "participated")
@@ -156,9 +157,9 @@ def test_open_participation_beats_a_checked_out_one(register):
     client, user, _ = register("ana")
     _, first = _now_event(client, title="First", minutes_ago=90)
     _, second = _now_event(client, title="Second", minutes_ago=10)
-    r = client.post(f"/api/events/{first['id']}/checkin")
+    r = check_in(client, f"/api/events/{first['id']}/checkin")
     client.post(f"/api/participations/{r.json()['my_open_participation']['id']}/checkout")
-    client.post(f"/api/events/{second['id']}/checkin")
+    check_in(client, f"/api/events/{second['id']}/checkin")
     assert resolve_event(user["id"], None, None) == (second["id"], "checked_in")
 
 
@@ -174,7 +175,7 @@ def test_participation_beats_an_rsvp_elsewhere(register):
     _, rsvped = _now_event(client, title="RSVP'd")
     _, joined = _now_event(client, title="Joined")
     client.post(f"/api/events/{rsvped['id']}/rsvp")
-    client.post(f"/api/events/{joined['id']}/checkin")
+    check_in(client, f"/api/events/{joined['id']}/checkin")
     assert resolve_event(user["id"], None, None) == (joined["id"], "checked_in")
 
 
@@ -192,7 +193,7 @@ def test_someone_elses_checkin_does_not_match_me(register):
     ana, ana_u, _ = register("ana")
     ben, ben_u, _ = register("ben")
     _, ev = _now_event(ana)
-    ana.post(f"/api/events/{ev['id']}/checkin")
+    check_in(ana, f"/api/events/{ev['id']}/checkin")
     assert resolve_event(ben_u["id"], None, None) == (None, None)
 
 
@@ -202,7 +203,7 @@ def test_explicit_beats_everything(register):
     client, user, _ = register("ana")
     _, checked_into = _now_event(client, title="Checked into")
     _, chosen = _now_event(client, title="Chosen")
-    client.post(f"/api/events/{checked_into['id']}/checkin")
+    check_in(client, f"/api/events/{checked_into['id']}/checkin")
     assert resolve_event(user["id"], *NEAR, explicit_event_id=chosen["id"]) == (
         chosen["id"], "explicit",
     )
@@ -212,7 +213,7 @@ def test_explicit_may_name_an_event_outside_the_window(register):
     """A deliberate choice is trusted over the clock — but only for an event I was at."""
     client, user, _ = register("ana")
     _, ev = _now_event(client)
-    client.post(f"/api/events/{ev['id']}/checkin")
+    check_in(client, f"/api/events/{ev['id']}/checkin")
     _shift(ev["id"], days=-30)
     assert resolve_event(user["id"], None, None, explicit_event_id=ev["id"]) == (
         ev["id"], "explicit",

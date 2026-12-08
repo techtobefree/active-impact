@@ -6,22 +6,18 @@ creating a participation + RSVP, re-check-in after checkout, the organizer's
 leader toggle + GET /rsvps roster, closing the event (check out + mint), and the
 per-event/per-user card state carried on GET /projects (card["event"]).
 """
-from datetime import datetime, timedelta, timezone
 
 from app import db
+from tests.conftest import check_in, soon
 
 
 # ---- helpers ----------------------------------------------------------------
-
-def _future(days=1):
-    return (datetime.now(timezone.utc) + timedelta(days=days)).isoformat()
-
 
 def make_project(client, expected_minutes=120, **extra):
     body = {
         "title": "Beach Cleanup",
         "location_text": "The Beach",
-        "starts_at": _future(),
+        "starts_at": soon(),
         "expected_minutes": expected_minutes,
     }
     body.update(extra)
@@ -116,7 +112,7 @@ def test_event_over_blocks_checkin(register):
     eid = first_event(make_project(owner))["id"]
     _make_event_over(eid)
 
-    r = vol.post(f"/api/events/{eid}/checkin")
+    r = check_in(vol, f"/api/events/{eid}/checkin")
     assert r.status_code == 409 and r.json()["detail"] == "event_over"
 
 
@@ -128,7 +124,7 @@ def test_completed_event_is_over(register):
 
     assert vol.get(f"/api/events/{eid}").json()["is_over"] is True
     assert vol.post(f"/api/events/{eid}/rsvp").status_code == 409
-    assert vol.post(f"/api/events/{eid}/checkin").status_code == 409
+    assert check_in(vol, f"/api/events/{eid}/checkin").status_code == 409
 
 
 # ---- self check-in: creates a participation + an RSVP -----------------------
@@ -139,7 +135,7 @@ def test_self_checkin_creates_participation_and_rsvp(register):
     proj = make_project(owner)
     eid = first_event(proj)["id"]
 
-    r = vol.post(f"/api/events/{eid}/checkin")
+    r = check_in(vol, f"/api/events/{eid}/checkin")
     assert r.status_code == 200, r.text
     detail = r.json()
     assert detail["my_open_participation"] is not None
@@ -162,14 +158,14 @@ def test_self_checkin_twice_while_open_409(register):
     vol, _v, _ = register("vol_g")
     eid = first_event(make_project(owner))["id"]
 
-    assert vol.post(f"/api/events/{eid}/checkin").status_code == 200
-    r = vol.post(f"/api/events/{eid}/checkin")
+    assert check_in(vol, f"/api/events/{eid}/checkin").status_code == 200
+    r = check_in(vol, f"/api/events/{eid}/checkin")
     assert r.status_code == 409 and r.json()["detail"] == "already_checked_in"
 
 
 def test_self_checkin_missing_event_404(register):
     vol, _v, _ = register("vol_h")
-    assert vol.post("/api/events/999999/checkin").status_code == 404
+    assert check_in(vol, "/api/events/999999/checkin").status_code == 404
 
 
 def test_recheckin_after_checkout(register):
@@ -177,11 +173,11 @@ def test_recheckin_after_checkout(register):
     vol, _v, _ = register("vol_i")
     eid = first_event(make_project(owner))["id"]
 
-    detail = vol.post(f"/api/events/{eid}/checkin").json()
+    detail = check_in(vol, f"/api/events/{eid}/checkin").json()
     part_id = detail["my_open_participation"]["id"]
     assert vol.post(f"/api/participations/{part_id}/checkout").status_code == 200
 
-    r = vol.post(f"/api/events/{eid}/checkin")
+    r = check_in(vol, f"/api/events/{eid}/checkin")
     assert r.status_code == 200, r.text
     assert r.json()["my_open_participation"] is not None
     assert r.json()["my_rsvp"] == {"is_leader": False}
@@ -234,7 +230,7 @@ def test_rsvps_list_shape_and_state(register):
     vol2, v2, _ = register("vol_m2")
     eid = first_event(make_project(owner))["id"]
 
-    assert vol1.post(f"/api/events/{eid}/checkin").status_code == 200
+    assert check_in(vol1, f"/api/events/{eid}/checkin").status_code == 200
     assert vol2.post(f"/api/events/{eid}/rsvp").status_code == 200
 
     rows = owner.get(f"/api/events/{eid}/rsvps").json()
@@ -279,7 +275,7 @@ def test_qr_checkin_appears_in_rsvps(register):
     ev = first_event(make_project(owner))
     eid, code = ev["id"], ev["checkin_code"]
 
-    assert vol.post(f"/api/checkin/{code}/agree").status_code == 201
+    assert check_in(vol, f"/api/checkin/{code}/agree").status_code == 201
     rows = owner.get(f"/api/events/{eid}/rsvps").json()
     assert any(row["user"]["id"] == v["id"] for row in rows)
 
@@ -369,7 +365,7 @@ def test_list_cards_carry_action_state(register):
     assert ev["my_rsvp"] == {"is_leader": False}
     assert ev["my_open_participation"] is None
 
-    part = vol.post(f"/api/events/{eid}/checkin").json()["my_open_participation"]
+    part = check_in(vol, f"/api/events/{eid}/checkin").json()["my_open_participation"]
     ev = _card(vol, pid)["event"]
     assert ev["my_open_participation"] is not None
     assert ev["my_open_participation"]["id"] == part["id"]

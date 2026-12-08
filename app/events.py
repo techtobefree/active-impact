@@ -26,7 +26,7 @@ from datetime import datetime
 from app import activity, audit, db, locations, matching, push, serializers
 from app.auth import current_user
 from app.deps import Page, api_error, pagination
-from app.projects import current_waiver, is_leader, new_code
+from app.projects import Agreement, agreed_waiver_id, current_waiver, is_leader, new_code
 from app.scan import has_attestation
 from app.tokens import do_checkout
 
@@ -246,21 +246,22 @@ def rsvp(event_id: int, user: dict = Depends(current_user)):
 
 
 @router.post("/events/{event_id}/checkin")
-def self_checkin(event_id: int, user: dict = Depends(current_user)):
-    """Self-service, ASSERTED check-in (no QR): ensure an RSVP, then create a
-    participation pinned to the event's project's CURRENT waiver (I6).
+def self_checkin(
+    event_id: int, body: Agreement | None = None, user: dict = Depends(current_user)
+):
+    """The event's own, ASSERTED check-in (no QR): the person agreed to the waiver
+    on the event's check-in screen. Through the gate (agreed_waiver_id), ensure an
+    RSVP, then create a participation pinned to the waiver they agreed to (I6).
 
-    "I say I was here" — ``attested`` is false unless somebody already scanned
+    "I say I was here": ``attested`` is false unless somebody already scanned
     this person at this event, in which case the sighting catches up with them
-    (CHECKIN_PROOF.md P8 / §5.4). Silent waiver pin.
+    (CHECKIN_PROOF.md P8 / §5.4).
     """
     ev = _get_event(event_id)
     if not ev:
         raise api_error(404, "not_found")
-    if ev["is_over"]:
-        raise api_error(409, "event_over")
+    waiver_id = agreed_waiver_id(ev, body)
     pid = ev["project_id"]
-    waiver = current_waiver(pid)
     attested = has_attestation(event_id, user["id"])
     try:
         with db.tx() as c:
@@ -272,7 +273,7 @@ def self_checkin(event_id: int, user: dict = Depends(current_user)):
             part = c.execute(
                 "INSERT INTO participations(event_id, user_id, waiver_id, attested) "
                 "VALUES (%s, %s, %s, %s) RETURNING id",
-                (event_id, user["id"], waiver["id"], attested),
+                (event_id, user["id"], waiver_id, attested),
             ).fetchone()
             audit.log(
                 c, "check_in", actor_user_id=user["id"], subject_user_id=user["id"],

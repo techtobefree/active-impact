@@ -50,10 +50,11 @@ Conceptual rules:
   status. A project has **many events**. A **catalog item** is a standing
   offer/need for goods or services.
 - **rsvps and participations hang off an EVENT** (`event_id`), not the project.
-  Waivers stay **project-scoped**; checking in to an event pins the event's
-  project's current waiver version.
-- A **participation** is created by agreeing to the waiver at check-in and closed
-  at check-out. It is simultaneously: the attendance record, the signed waiver
+  Waivers stay **project-scoped**; checking in to an event pins the version the
+  person agreed to, which must be the project's current one.
+- A **participation** is created by agreeing to the waiver at check-in, at the
+  event (check-in opens `CHECKIN_OPENS_BEFORE` ahead of the start and closes when the
+  event is over), and closed at check-out. It is simultaneously: the attendance record, the signed waiver
   (via `waiver_id`), and the time sheet (minutes → tokens).
 - The **ledger** (`token_entries`) is append-only; `users.balance` is a cached,
   guarded materialization of it. They must always agree.
@@ -237,7 +238,7 @@ CREATE TABLE IF NOT EXISTS waivers (
 );
 
 -- A participation is the check-in record, the signed waiver, and the time sheet,
--- on an EVENT. Created by POST /api/checkin/{code}/agree; closed by checkout
+-- on an EVENT. Created by a check-in (API.md § Check-in, the gate); closed by checkout
 -- (self, leader, or event close). tokens_awarded is set exactly once, at checkout.
 CREATE TABLE IF NOT EXISTS participations (
   id              SERIAL PRIMARY KEY,
@@ -599,7 +600,7 @@ volunteers (flat rate is intent).
 | I3 | At most one open participation per (event, user) — enforced by partial unique index |
 | I4 | `minutes`/`tokens_awarded` are set exactly once, **atomically** with `checked_out_at` — the checkout UPDATE is guarded `… WHERE checked_out_at IS NULL`, so concurrent checkouts (double-tap / self-vs-leader / checkout-vs-close) mint once, never twice |
 | I5 | Waiver rows are never mutated; a text edit inserts version n+1 |
-| I6 | Every participation's `waiver_id` belongs to its event's `project_id` (waivers are project-scoped; check-in pins the event's project's current waiver) |
+| I6 | Every participation's `waiver_id` belongs to its event's `project_id` and is the version the person agreed to at check-in, which was then the project's current one (waivers are project-scoped) |
 | I7 | A claim has no transitions: it is inserted `redeemed` with `decided_at` already stamped, and is never updated. No endpoint accepts, declines or cancels one (T11) |
 | I8 | A claim with price > 0 ↔ exactly one `burn` entry with that `claim_id`; price 0 has none. A burn's `to_user_id` is NULL — the poster is credited with the *deed*, never the tokens (T12) |
 | I9 | Transfer with insufficient balance changes **nothing** (no entry, no balance drift) |
@@ -609,6 +610,7 @@ volunteers (flat rate is intent).
 | I13 | An `attestations` row always names two **different** users (CHECK) and is unique per (event, scanner, subject) — a repeat scan is a no-op, never an error |
 | I14 | A scan never creates a participation for the **subject**; the scanner's participation always carries a `waiver_id` from the event's project (I6 holds for every row, however created) |
 | I15 | `participations.attested` is true ⟺ an attestation for that (event, user) existed at or before the participation was written — set at insert, and flipped by a later scan only on a participation that is still open |
+| I16 | A participation is created only while check-in is open for its event (from `CHECKIN_OPENS_BEFORE` ahead of `starts_at` until the event is over) and only with the `waiver_id` the person agreed to (API.md § Check-in, the gate) |
 | P-I1…P-I6 | The push invariants — a stable VAPID key, recipients identical to the bell's, dead subscriptions dropped, and no screen offering a switch that cannot work. Stated and tested in [PUSH.md § 8](./PUSH.md#8-invariants) |
 | S-I1…S-I8 | The social invariants — nobody follows or blocks themselves, blocking keeps the follower, a blocked viewer sees no activity anywhere, and unread is exactly the notifiable activity after my watermark. Stated and tested in [SOCIAL.md § 6](./SOCIAL.md#6-invariants) |
 | L-I1…L-I6 | The location invariants — one row per normalized address, coordinates that flow both ways and are never overwritten, prefix-first suggestions that never expose a position. Stated and tested in [LOCATIONS.md § 6](./LOCATIONS.md#6-invariants) |
