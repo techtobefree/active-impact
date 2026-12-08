@@ -117,7 +117,7 @@ export async function walletView() {
   // ---- ledger ----
   const ledgerNodes = ledger.length
     ? ledger.map(ledgerRow)
-    : [emptyState('Nothing in your ledger yet — volunteer an hour to earn your first token.')];
+    : [emptyState('Nothing in your ledger yet. Volunteer an hour to earn your first token.')];
 
   // ---- what I claimed (claimant) ----
   const mineNodes = mine.length
