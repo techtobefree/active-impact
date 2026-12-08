@@ -128,8 +128,10 @@ def project_invite(project_id: int, body: InviteIn, user: dict = Depends(current
     project = _project(project_id)
     invited = _create(user, body.user_ids, project_id, None)
     for invitee_id in invited:
-        push.send_invite(user, invitee_id, {
-            "title": project["title"], "url": f"#/projects/{project_id}",
+        push.send_to(invitee_id, {
+            "title": user["display_name"],
+            "body": f"invited you to {project['title']}",
+            "url": f"#/projects/{project_id}",
         })
     return {"invited": len(invited)}
 
@@ -151,8 +153,10 @@ def event_invite(event_id: int, body: InviteIn, user: dict = Depends(current_use
     event = _event(event_id)
     invited = _create(user, body.user_ids, event["project_id"], event_id)
     for invitee_id in invited:
-        push.send_invite(user, invitee_id, {
-            "title": event["title"], "url": f"#/events/{event_id}",
+        push.send_to(invitee_id, {
+            "title": user["display_name"],
+            "body": f"invited you to {event['title']}",
+            "url": f"#/events/{event_id}",
         })
     return {"invited": len(invited)}
 

@@ -199,7 +199,19 @@ invitee gets it in their notifications and, if they have turned their phone on, 
 a push — and tapping it opens the project or the event, whichever they were asked
 to.
 
-## 6. Invariants
+## 5c. A claim is news for the giver (2026-12-08)
+
+In the simulation's first run Hector the baker posted day-old bread, free, and
+never learned that Denise claimed it: a claim wrote no activity and sent no push,
+so he had no way to know to set a loaf aside.
+
+| # | Decision | Rationale |
+|---|---|---|
+| **S18** | **Claims on my offers are a third notification source**, beside activity and invites (S14): `kind: "claimed"`, the claimant as actor, carrying `item {id, title}`, derived from `catalog_claims` itself. Same watermark, same switch, and a push to my devices only (`push.send_to`), sent after the claim commits. | The claim row is already the record of who took what, so nothing new is stored. Like an invite (S13) it is addressed to one person: who took the free food is nobody else's news, so it is no activity row and in no feed. The claim itself is unchanged: it is still the redemption (T11). |
+
+The claimer's screen says what happens next, once, in plain words: it is theirs to
+collect and the giver has been told. Tokens are spoken of only when some were spent.
+
 
 | # | Invariant |
 |---|---|
@@ -214,6 +226,7 @@ to.
 | **S-I9** | Organizing (`created_project`, `scheduled_event`) reaches followers' feeds but never the bell — the badge is for people turning up, not for admin. |
 | **S-I11** | An invite reaches only the invitee: it creates no activity row and appears in no feed. |
 | **S-I12** | Only people in my follow graph can be invited, enforced server-side; anyone who blocked me cannot be. |
+| **S-I14** | A claim reaches only the poster of the offer: it creates no activity row, appears in no feed, and is never in the claimant's own bell. A claim refused (`insufficient_balance`, `item_closed`) tells nobody. |
 | **S-I13** | Re-inviting the same person to the same **thing** changes nothing and re-notifies nobody — while a project invite and an event invite are separate invitations, and two events of one project are separate again. |
 | **S-I10** | Back-filled activity carries the timestamp of the thing that actually happened, and re-running the migration adds nothing (every insert is NOT EXISTS-guarded). |
 

@@ -238,12 +238,12 @@ def announce_activity(actor: dict, kind: str, event_id: int) -> None:
     _pool.submit(work)
 
 
-def send_invite(inviter: dict, invitee_id: int, target: dict) -> None:
-    """Buzz ONE person: somebody invited them to a project or an event.
+def send_to(user_id: int, payload: dict) -> None:
+    """Buzz ONE person: news addressed to them, not done by someone they follow.
 
-    ``target`` is ``{title, url}`` -- the caller knows whether the invitation was
-    to the project or to one occurrence, and the notification should open
-    whichever was meant. Directed rather than fanned out, so it goes to that
+    An invitation to a project or an event (S14), a claim on their offer (S18).
+    ``payload`` is the notification as the service worker shows it:
+    ``{title, body, url}``. Directed rather than fanned out, so it goes to that
     person's devices only, still off the request path, still honouring their
     notify switch.
     """
@@ -253,20 +253,15 @@ def send_invite(inviter: dict, invitee_id: int, target: dict) -> None:
                 "SELECT ps.endpoint, ps.p256dh, ps.auth FROM push_subscriptions ps "
                 "JOIN users u ON u.id = ps.user_id "
                 "WHERE ps.user_id = %s AND u.notify_activity = true",
-                (invitee_id,),
+                (user_id,),
             )
             if not subs:
                 return
-            payload = {
-                "title": inviter["display_name"],
-                "body": f"invited you to {target['title']}",
-                "url": target["url"],
-            }
             signer, subject = _signer(), _subject()
             for sub in subs:
                 _deliver(sub, payload, signer, subject)
         except Exception as e:  # noqa: BLE001 - a push must never break its caller
-            log.warning("invite push failed: %s", e)
+            log.warning("directed push failed: %s", e)
 
     _pool.submit(work)
 

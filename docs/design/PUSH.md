@@ -122,7 +122,7 @@ new ones, and navigates it to the event.
 | # | Invariant |
 |---|---|
 | **P-I1** | The VAPID public key is stable across restarts and redeploys — a rotation would silently break every existing subscription. |
-| **P-I2** | Push recipients are exactly the bell's recipients: followers of the actor, `notify_activity` on, not blocked, never the actor. |
+| **P-I2** | Push recipients are exactly the bell's recipients: for activity, followers of the actor, `notify_activity` on, not blocked, never the actor; for news addressed to one person (an invitation, a claim on their offer: `push.send_to`), that person, `notify_activity` on. |
 | **P-I3** | A subscription rejected as gone (404/410) is deleted, and one failure never affects another recipient's send. |
 | **P-I4** | Re-subscribing the same endpoint moves it to the current user rather than duplicating it. |
 | **P-I5** | Sending never happens inside the transaction that recorded the activity, and a push failure never fails the action that caused it. |
@@ -131,6 +131,6 @@ new ones, and navigates it to the event.
 ## 9. Deliberately deferred
 
 Digests and quiet hours · per-kind push preferences (the bell's one switch covers
-it) · notifications for anything but `rsvp`/`checked_in` · retrying a failed send ·
+it) · retrying a failed send ·
 delivery receipts · badging the app icon (`setAppBadge`) — a nice follow-on, not
 needed to answer "can you buzz my phone".

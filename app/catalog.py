@@ -12,6 +12,10 @@ could refuse an individual would hold a veto the domain says they do not have.
 **The tokens are destroyed, not paid** (T12). The poster's return is the burn
 itself: a public record that this much service was honoured here (T5).
 
+**A claim is news for the poster** (SOCIAL.md S18): who claimed what, in their
+bell and on their phone, so they know to set it aside. It is addressed to them
+like an invite, never public activity, and derived from the claim itself.
+
 See docs/design/API.md § Catalog and DOMAIN.md (invariants I7, I8, I10).
 """
 from __future__ import annotations
@@ -21,7 +25,7 @@ from typing import Literal
 from fastapi import APIRouter, Depends, Query
 from pydantic import BaseModel, Field, field_validator
 
-from app import db, serializers, tokens
+from app import db, push, serializers, tokens
 from app.auth import current_user
 from app.deps import Page, api_error, pagination
 
@@ -299,6 +303,12 @@ def create_claim(item_id: int, user: dict = Depends(current_user)):
                 (new_q, "closed" if new_q == 0 else it["status"], it["id"]),
             )
 
+    # After the commit (P5): the poster hears who claimed what.
+    push.send_to(it["poster_id"], {
+        "title": user["display_name"],
+        "body": f"claimed {it['title']}",
+        "url": f"#/catalog/{item_id}",
+    })
     return claim_full(claim, _get_item(item_id))
 
 
@@ -326,6 +336,58 @@ def list_claims(
     params += [page.limit, page.offset]
     rows = db.query(sql, params)
     return [claim_full(r, _get_item(r["item_id"])) for r in rows]
+
+
+# ---- as a notification source (S18) -----------------------------------------
+
+def news_for(user_id: int, limit: int, offset: int) -> list[dict]:
+    """Claims on my offers, newest first, as notification cards.
+
+    Shaped like an activity_card so one renderer draws it: ``kind`` is
+    ``claimed``, the actor is the claimant, and ``item`` is what they claimed.
+    """
+    rows = db.query(
+        "SELECT cc.id, cc.created_at, ci.id AS item_id, ci.title, "
+        "       u.id AS actor_id, u.display_name, u.email "
+        "FROM catalog_claims cc "
+        "JOIN catalog_items ci ON ci.id = cc.item_id "
+        "JOIN users u ON u.id = cc.claimant_id "
+        "WHERE ci.poster_id = %s "
+        "ORDER BY cc.created_at DESC, cc.id DESC LIMIT %s OFFSET %s",
+        (user_id, limit, offset),
+    )
+    return [
+        {
+            "id": f"claim-{r['id']}",
+            "kind": "claimed",
+            "actor": {
+                "id": r["actor_id"],
+                "display_name": r["display_name"],
+                "is_guest": r["email"] is None,
+            },
+            "created_at": r["created_at"],
+            "event": None,
+            "record": None,
+            "project": None,
+            "item": {"id": r["item_id"], "title": r["title"]},
+        }
+        for r in rows
+    ]
+
+
+def unread_count(user: dict) -> int:
+    """Claims on my offers since I last opened the bell: the one watermark."""
+    if not user.get("notify_activity", True):
+        return 0
+    row = db.query_one(
+        "SELECT COUNT(*) AS c FROM catalog_claims cc "
+        "JOIN catalog_items ci ON ci.id = cc.item_id "
+        "WHERE ci.poster_id = %s "
+        "AND (%s::timestamptz IS NULL OR cc.created_at > %s::timestamptz)",
+        (user["id"], user["notifications_seen_at"], user["notifications_seen_at"]),
+    )
+    return int(row["c"])
+
 
 # There is no accept, decline or cancel. Claiming already settled it (T11), and
 # an accepted claim's tokens are gone (T12) -- there is no undo to offer either

@@ -147,7 +147,7 @@ export async function newView() {
     offerBtn.classList.toggle('primary', kind === 'offer');
     needBtn.classList.toggle('primary', kind === 'need');
     helper.textContent = kind === 'offer'
-      ? 'Set a token price (0 = free). Claiming is instant, and the tokens are retired — you receive the record, not the tokens.'
+      ? 'Free unless you set a price. Claiming is instant, and any tokens spent are retired: you receive the record, not the tokens.'
       : 'People can tip you tokens from your post.';
 
     // Toggling offer/need rebuilds the form — carry the user's text across.
@@ -165,7 +165,7 @@ export async function newView() {
       },
     ];
     if (kind === 'offer') {
-      fields.push({ name: 'price_tokens', label: 'Price 🪙 (0 = free)', type: 'number', required: true, min: 0, placeholder: '0' });
+      fields.push({ name: 'price_tokens', label: 'Price 🪙 (0 = free)', type: 'number', required: true, min: 0, value: 0 });
       fields.push({ name: 'quantity', label: 'Quantity (optional)', type: 'number', min: 1, placeholder: 'e.g. 3' });
     }
 
@@ -337,14 +337,17 @@ function redemptionRow(claim) {
 function offerViewerCard(id, detail) {
   const card = el('<div class="card stack"></div>');
   const mc = detail.my_claim;
+  const giver = (detail.poster && detail.poster.display_name) || 'The giver';
 
-  // A claim is settled the moment it exists, so this is proof — never a wait.
+  // A claim is settled the moment it exists, so this says what happens next,
+  // once, in plain words: token talk only when tokens were spent.
   if (mc && mc.status === 'redeemed') {
-    card.append(el(`<p>Redeemed ${statusPill('redeemed')} <span class="small muted">${esc(fmtDate(mc.decided_at || mc.created_at))}</span></p>`));
-    card.append(el('<div class="banner info">✅ Show this screen as proof.</div>'));
-    if (mc.price_tokens > 0) {
-      card.append(el(`<p class="small muted">${esc(mc.price_tokens)} 🪙 retired — those tokens are out of circulation for good.</p>`));
-    }
+    card.append(el('<p><strong>It\'s yours to collect.</strong></p>'));
+    card.append(el(`<p>${esc(giver)} has been told. Show this screen when you pick it up.</p>`));
+    const when = fmtDate(mc.decided_at || mc.created_at);
+    card.append(el(`<p class="small muted">${esc(
+      mc.price_tokens > 0 ? `Claimed ${when}, ${mc.price_tokens} 🪙 retired` : `Claimed ${when}`,
+    )}</p>`));
   } else if (mc) {
     // Pre-T11 history: a claim someone declined or the claimant called off.
     card.append(el(`<p class="muted small">Your last claim ${statusPill(mc.status)}</p>`));
@@ -356,26 +359,28 @@ function offerViewerCard(id, detail) {
   }
 
   const free = detail.price_tokens === 0;
-  const label = free ? 'Claim (free)' : `Claim for ${detail.price_tokens} 🪙`;
+  const again = mc && mc.status === 'redeemed';
+  const price = free ? '' : ` for ${detail.price_tokens} 🪙`;
+  const label = again ? `Claim another${price}` : `Claim${free ? ' (free)' : price}`;
   const claim = el(`<button class="act primary block">${esc(label)}</button>`);
   claim.onclick = async () => {
-    // Irreversible and immediate: say so before taking the tokens, not after.
-    if (!free && !confirm(`Claim this for ${detail.price_tokens} 🪙?\n\nThe tokens are retired straight away — this cannot be undone.`)) return;
+    // Free or priced, it is settled the moment it is made: ask first.
+    const told = `${giver} will be told it's yours to collect.`;
+    const ask = free
+      ? `Claim this for free?\n\n${told}`
+      : `Claim this for ${detail.price_tokens} 🪙?\n\nThe tokens are retired straight away, and this cannot be undone. ${told}`;
+    if (!confirm(ask)) return;
     claim.disabled = true;
     try {
       await api(`/catalog/${id}/claim`, { method: 'POST' });
-      toast(free ? 'Claimed' : `Claimed — ${detail.price_tokens} 🪙 retired`);
       await refreshMe();        // the balance in the app bar just changed
-      refresh();
+      refresh();                // the card now says what happens next
     } catch (e) {
       if (e && e.detail === 'insufficient_balance') { claim.disabled = false; toast("You don't have enough tokens yet"); }
       else { toastErr(e); if (e && e.status === 409) refresh(); else claim.disabled = false; }
     }
   };
   card.append(claim);
-  if (mc && mc.status === 'redeemed') {
-    card.append(el('<p class="small muted">Claiming again retires more tokens while any are left.</p>'));
-  }
   return card;
 }
 

@@ -153,7 +153,7 @@ do check in (CHECKIN_PROOF.md P8 / §5.4).
 | `POST /api/catalog` | `{kind, title, description?, price_tokens?, quantity?}` → **201** detail. `price_tokens` required (≥0) for offers, forbidden for needs (422 `price_on_need` / `price_required`) | 422 |
 | `GET /api/catalog/{id}` | Detail: card + `description`, `image_ids[]`, `my_claim \| null`, `redeemed_count` + `burned_tokens` (poster only) | 404 |
 | `PATCH /api/catalog/{id}` | Poster. `{title?, description?, price_tokens?, quantity?, status?}` (status `closed` to end it; price changes don't touch existing claims — snapshot rules) | 403 `not_yours` |
-| `POST /api/catalog/{id}/claim` | **Claiming settles.** One tx: lock the item → re-check active → `burn(claimant, price, claim_id)` (price 0 = no entry) → decrement quantity, close at 0 → **201** claim already `redeemed` with `decided_at`. Active, in-quantity **offers only**; needs 409 `not_claimable`; own item 409 `own_item` | 409 `item_closed`, `insufficient_balance` |
+| `POST /api/catalog/{id}/claim` | **Claiming settles.** One tx: lock the item → re-check active → `burn(claimant, price, claim_id)` (price 0 = no entry) → decrement quantity, close at 0 → **201** claim already `redeemed` with `decided_at`. After the commit the poster is told: it is in their notifications (`kind: "claimed"`, SOCIAL.md S18) and buzzes their devices. Active, in-quantity **offers only**; needs 409 `not_claimable`; own item 409 `own_item` | 409 `item_closed`, `insufficient_balance` |
 | `GET /api/claims` 📄 | `?role=claimant` (default: what I redeemed) `\|poster` (what was redeemed from me) `&status=` — with item + counterparty summaries | — |
 
 There is no accept, decline or cancel: a listing is binding until the poster
@@ -215,7 +215,7 @@ Every activity read composes the one visibility clause in `app/activity.py`:
 | `GET /api/users/{id}/activity` 📄 | **activity_card[]**, newest first. A viewer they blocked gets an empty stream — no error, no banner | 404 |
 | `GET /api/users/{id}/upcoming` | Their **current status**: not-over events they have an RSVP or participation for, soonest first, each `{event_id, project_id, project_title, starts_at, location_text, is_here_now}`. Sits above their history on their page. Same block filter — a blocked viewer gets `[]` | 404 |
 | `GET /api/feed/following` 📄 | **activity_card[]** from everyone I follow, never my own. Powers home's Following tab. `?q=` matches the **person** or the **project** — the home screen's one search box searches whichever tab you are on. Applied after the block filter, never instead of it | — |
-| `GET /api/notifications` 📄 | `{unread, items}` from TWO sources merged newest-first (S14): notifiable activity (`rsvp`, `checked_in`) from my followees, and **invitations addressed to me** (`kind: "invited"`, carrying `project`). `unread` counts both after my watermark, and is 0 when `notify_activity` is off | — |
+| `GET /api/notifications` 📄 | `{unread, items}` from THREE sources merged newest-first (S14, S18): notifiable activity (`rsvp`, `checked_in`) from my followees, **invitations addressed to me** (`kind: "invited"`, carrying `project`), and **claims on my offers** (`kind: "claimed"`, carrying `item {id, title}`). `unread` counts all three after my watermark, and is 0 when `notify_activity` is off | — |
 | `POST /api/notifications/seen` | Moves the watermark to now → `{unread: 0}`. The items stay readable — seen is not a delete | — |
 
 `GET /api/users/{id}` additionally carries `is_following`, `is_blocked`,

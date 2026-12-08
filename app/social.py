@@ -13,7 +13,7 @@ from __future__ import annotations
 
 from fastapi import APIRouter, Depends, Query, Response
 
-from app import activity, db, invites, serializers
+from app import activity, catalog, db, invites, serializers
 from app.auth import current_user
 from app.deps import Page, api_error, pagination
 
@@ -268,15 +268,19 @@ def notifications(
     """
     rows = activity.following(user["id"], page.limit, page.offset, kinds=activity.NOTIFIABLE)
     items = activity.cards(rows, user["id"])
-    # Invitations are addressed to me rather than done by somebody I follow, so
-    # they are a second source (S14) -- merged here, newest first, sharing the
-    # one watermark so the badge stays a single honest number.
+    # Invitations (S14) and claims on my offers (S18) are addressed to me rather
+    # than done by somebody I follow, so they are sources of their own -- merged
+    # here, newest first, sharing the one watermark so the badge stays a single
+    # honest number.
     items = sorted(
-        items + invites.for_user(user["id"], page.limit, page.offset),
+        items
+        + invites.for_user(user["id"], page.limit, page.offset)
+        + catalog.news_for(user["id"], page.limit, page.offset),
         key=lambda i: i["created_at"], reverse=True,
     )[: page.limit]
     return {
-        "unread": activity.unread_count(user) + invites.unread_count(user),
+        "unread": activity.unread_count(user) + invites.unread_count(user)
+        + catalog.unread_count(user),
         "items": items,
     }
 

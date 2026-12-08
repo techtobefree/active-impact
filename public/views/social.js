@@ -22,6 +22,7 @@ const VERB = {
   created_project: 'started',
   scheduled_event: 'scheduled a new event at',
   invited: 'invited you to',
+  claimed: 'claimed',
 };
 const MARK = {
   checked_in: ['green', '📍 here'],
@@ -40,9 +41,12 @@ export function activityCard(a) {
   const card = el('<article class="card activity"></article>');
   const row = el('<div class="row"></div>');
   row.append(avatarEl(a.actor));
-  // An invite points at the project; everything else at the occurrence.
+  // An invite points at the project, a claim at the offer; everything else at
+  // the occurrence.
   const ev = a.event;
-  const what = a.project
+  const what = a.item
+    ? `<a href="#/catalog/${esc(a.item.id)}">${esc(a.item.title)}</a>`
+    : a.project
     ? `<a href="#/projects/${esc(a.project.id)}">${esc(a.project.title)}</a>`
     : ev
       ? `<a href="#/events/${esc(ev.id)}">${esc(ev.project_title)}</a>`
@@ -368,7 +372,8 @@ function phoneCard() {
 
     if (state === 'on') {
       card.append(el('<p class="muted" style="margin:0">🔔 This device will buzz when ' +
-        'people you follow RSVP or check in — even with the app closed.</p>'));
+        'someone claims your offer, invites you, or people you follow RSVP or check in, ' +
+        'even with the app closed.</p>'));
       const off = el('<button class="act block">Turn off on this device</button>');
       off.onclick = async () => {
         off.disabled = true;
@@ -381,7 +386,8 @@ function phoneCard() {
 
     // 'off' — supported, not registered here yet.
     card.append(el('<p class="muted" style="margin:0">Get a notification on this ' +
-      'device when people you follow RSVP or check in, even when the app is closed.</p>'));
+      'device when someone claims your offer, invites you, or people you follow RSVP ' +
+      'or check in, even when the app is closed.</p>'));
     const on = el('<button class="act primary block">Notify me on this phone</button>');
     on.onclick = async () => {
       on.disabled = true;
@@ -405,7 +411,7 @@ function phoneCard() {
 function prefCard() {
   const me = currentUser() || {};
   const card = el('<div class="card row"></div>');
-  card.append(el('<span class="grow">Tell me when people I follow RSVP or check in</span>'));
+  card.append(el('<span class="grow">Tell me when someone claims my offer, invites me, or people I follow RSVP or check in</span>'));
   const toggle = el('<label class="switch"></label>');
   const cb = el('<input type="checkbox">');
   cb.checked = me.notify_activity !== false;

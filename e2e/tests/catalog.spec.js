@@ -28,7 +28,7 @@ test.describe('Catalog', () => {
     await page.getByRole('button', { name: /post/i }).click();
     await page.locator('input[name=title]').fill(title);
     await page.locator('textarea[name=description]').fill('Fresh muffins, pickup downtown.');
-    await page.locator('input[name=price_tokens]').fill('0'); // free offer
+    // Free: the price box already holds 0, so nothing is typed in it.
     await shot(page, testInfo, 'new-offer');
     await page.getByRole('button', { name: /^post$/i }).click();
     await expect(page.getByRole('heading', { name: title })).toBeVisible();
@@ -45,10 +45,12 @@ test.describe('Catalog', () => {
     await shot(page, testInfo, 'catalog-list-buyer');
     await card.click();
     await shot(page, testInfo, 'offer-detail-buyer');
-    // No waiting on anybody: the claim is settled the moment it is made.
+    // No waiting on anybody: the claim is settled the moment it is made, so even
+    // a free one asks first.
+    page.once('dialog', (d) => d.accept());
     await page.getByRole('button', { name: /claim/i }).click();
-    await expect(page.getByText(/redeemed/i).first()).toBeVisible();
-    await expect(page.getByText(/show this screen as proof/i)).toBeVisible();
+    await expect(page.getByText(/yours to collect/i)).toBeVisible();
+    await expect(page.getByText(/Seller has been told/i)).toBeVisible();
     await shot(page, testInfo, 'claim-redeemed');
     await expectNoGenericError(page);
   });
@@ -70,7 +72,7 @@ test.describe('Catalog', () => {
 
     // The specific message, not a generic failure.
     await expect(page.getByText(/don't have enough tokens/i)).toBeVisible();
-    await expect(page.getByText(/show this screen as proof/i)).toHaveCount(0);
+    await expect(page.getByText(/yours to collect/i)).toHaveCount(0);
     await shot(page, testInfo, 'cannot-afford');
     await expectNoGenericError(page);
 
@@ -78,7 +80,7 @@ test.describe('Catalog', () => {
     // quantity/stock story is unchanged.
     await page.reload();
     await expect(page.getByRole('button', { name: /claim for 9/i })).toBeVisible();
-    await expect(page.getByText(/redeemed/i)).toHaveCount(0);
+    await expect(page.getByText(/yours to collect/i)).toHaveCount(0);
     await expectNoGenericError(page);
   });
 
@@ -112,7 +114,7 @@ test.describe('Catalog', () => {
       d.accept();
     });
     await page.getByRole('button', { name: /claim for 1/i }).click();
-    await expect(page.getByText(/show this screen as proof/i)).toBeVisible();
+    await expect(page.getByText(/yours to collect/i)).toBeVisible();
     await shot(page, testInfo, 'priced-claim-redeemed');
 
     // The claimant paid, and the ledger names no recipient — because there isn't one.
