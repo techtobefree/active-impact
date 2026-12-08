@@ -21,7 +21,7 @@ echo "shipping $tag ($(git log -1 --format=%s "$ref" | cut -c1-70))"
 git archive --format=tar "$ref" | gzip | box "set -e
 s=/opt/active-impact/src-$tag; rm -rf \$s; mkdir -p \$s; tar -xz -C \$s
 docker image inspect active-impact-app:$tag >/dev/null 2>&1 || docker build -q -t active-impact-app:$tag \$s >/dev/null"
-echo "  built active-impact-app:$tag on the box"
+echo "  active-impact-app:$tag on the box (built, unless it was there)"
 
 b=$(box 'bash -s' < scripts/backup.sh)
 : "${b:?the backup named no file}"
