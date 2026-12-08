@@ -6,6 +6,7 @@ set -euo pipefail
 cd /opt/active-impact
 mkdir -p backups
 f=backups/$(date -u +%Y%m%d-%H%M%S).sql.gz
-docker compose -f docker-compose.prod.yml exec -T postgres pg_dump -U postgres impact | gzip > "$f.part"
+# </dev/null: piped in by deploy.sh, the script is stdin, which exec would read
+docker compose -f docker-compose.prod.yml exec -T postgres pg_dump -U postgres impact </dev/null | gzip > "$f.part"
 mv "$f.part" "$f"
 echo "$f"

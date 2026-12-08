@@ -24,12 +24,14 @@ docker image inspect active-impact-app:$tag >/dev/null 2>&1 || docker build -q -
 echo "  built active-impact-app:$tag on the box"
 
 b=$(box 'bash -s' < scripts/backup.sh)
+: "${b:?the backup named no file}"
 mkdir -p "$here"
 box "cat /opt/active-impact/$b" > "$here/${b#backups/}.part"
 mv "$here/${b#backups/}.part" "$here/${b#backups/}"
 echo "  backed up: /opt/active-impact/$b on the box, $here/${b#backups/} here"
 
 box "bash -s $tag" <<'BOX'
+# This script is bash's stdin, so each command here that reads stdin reads </dev/null instead.
 set -euo pipefail
 tag=$1
 cd /opt/active-impact
@@ -42,10 +44,10 @@ sed "s|{\$SITE_ADDRESS}|${SITE_ADDRESS:?}|" "src-$tag/Caddyfile" > site.new
 rm -rf "src-$tag"
 
 echo "  up on $tag (was ${was:-none}), migrating as it boots"
-$dc up -d --remove-orphans --quiet-pull 2>&1 | grep -vE 'Running|Waiting|Healthy|Creat|Start' || true
+$dc up -d --remove-orphans --quiet-pull </dev/null 2>&1 | grep -vE 'Running|Waiting|Healthy|Creat|Start' || true
 for i in $(seq 90); do
-  $dc exec -T app python -c 'import urllib.request as u; u.urlopen("http://localhost:8000/api/health", timeout=3)' 2>/dev/null && break
-  [ "$i" -lt 90 ] || { echo "!! not healthy:"; $dc logs --tail 40 app; exit 1; }
+  $dc exec -T app python -c 'import urllib.request as u; u.urlopen("http://localhost:8000/api/health", timeout=3)' </dev/null 2>/dev/null && break
+  [ "$i" -lt 90 ] || { echo "!! not healthy:"; $dc logs --tail 40 app </dev/null; exit 1; }
   sleep 2
 done
 echo "  healthy"
@@ -55,7 +57,7 @@ site=/root/lit/sites/active-impact.caddy
 if cmp -s site.new "$site"; then rm site.new; else
   if [ -e "$site" ]; then cp -p "$site" site.before; else rm -f site.before; fi
   mv site.new "$site"
-  out=$(cd /root/lit && docker compose exec -T caddy caddy reload --config /etc/caddy/Caddyfile --adapter caddyfile 2>&1) || {
+  out=$(cd /root/lit && docker compose exec -T caddy caddy reload --config /etc/caddy/Caddyfile --adapter caddyfile </dev/null 2>&1) || {
     if [ -e site.before ]; then mv site.before "$site"; else rm -f "$site"; fi
     echo "!! Caddy kept its last config: $out" >&2; exit 1; }
   rm -f site.before
