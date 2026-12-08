@@ -86,6 +86,12 @@ def keys() -> tuple[str, str]:
     return rows[_PRIVATE], rows[_PUBLIC]
 
 
+def _signer() -> Vapid01:
+    """The app's key as pywebpush signs with it. Handed the stored PEM as a string, py_vapid
+    reads it as raw or DER and every send fails, so it is handed the key parsed."""
+    return Vapid01.from_pem(keys()[0].encode())
+
+
 # ---- request bodies ---------------------------------------------------------
 
 class SubscribeIn(BaseModel):
@@ -165,7 +171,7 @@ def recipients(actor_id: int) -> list[dict]:
     )
 
 
-def _deliver(sub: dict, payload: dict, private_pem: str, subject: str) -> None:
+def _deliver(sub: dict, payload: dict, signer: Vapid01, subject: str) -> None:
     """One send. A dead subscription is deleted (P3); anything else is logged and
     dropped -- "your friend arrived somewhere" does not deserve a retry queue."""
     try:
@@ -175,7 +181,7 @@ def _deliver(sub: dict, payload: dict, private_pem: str, subject: str) -> None:
                 "keys": {"p256dh": sub["p256dh"], "auth": sub["auth"]},
             },
             data=json.dumps(payload),
-            vapid_private_key=private_pem,
+            vapid_private_key=signer,
             vapid_claims={"sub": subject},
             timeout=10,
         )
@@ -223,10 +229,9 @@ def announce_activity(actor: dict, kind: str, event_id: int) -> None:
                 "body": f"{_VERB[kind]} {where}",
                 "url": f"#/events/{event_id}",
             }
-            private_pem, _ = keys()
-            subject = _subject()
+            signer, subject = _signer(), _subject()
             for sub in subs:
-                _deliver(sub, payload, private_pem, subject)
+                _deliver(sub, payload, signer, subject)
         except Exception as e:  # noqa: BLE001 - a push must never break its caller
             log.warning("push fan-out failed: %s", e)
 
@@ -257,10 +262,9 @@ def send_invite(inviter: dict, invitee_id: int, target: dict) -> None:
                 "body": f"invited you to {target['title']}",
                 "url": target["url"],
             }
-            private_pem, _ = keys()
-            subject = _subject()
+            signer, subject = _signer(), _subject()
             for sub in subs:
-                _deliver(sub, payload, private_pem, subject)
+                _deliver(sub, payload, signer, subject)
         except Exception as e:  # noqa: BLE001 - a push must never break its caller
             log.warning("invite push failed: %s", e)
 

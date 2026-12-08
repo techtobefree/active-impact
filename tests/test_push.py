@@ -240,6 +240,55 @@ def test_a_notification_says_who_did_what_and_where(monkeypatch, register):
     }]
 
 
+def test_a_push_reaches_the_device_encrypted_to_its_keys(register):
+    """The real send, end to end but for the push service: pywebpush, signed with the app's
+    own stored key, posts to the device's endpoint, and only that device's keys open it.
+    (Every send failed once, the stored PEM refused by py_vapid, with nothing but a log line.)"""
+    import base64
+    import json
+    import os
+    import threading
+    from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+    import http_ece
+    from cryptography.hazmat.primitives import serialization
+    from cryptography.hazmat.primitives.asymmetric import ec
+
+    device, secret = ec.generate_private_key(ec.SECP256R1()), os.urandom(16)
+    b64 = lambda b: base64.urlsafe_b64encode(b).rstrip(b"=").decode()  # noqa: E731
+    got = []
+
+    class PushService(BaseHTTPRequestHandler):
+        def do_POST(self):
+            body = self.rfile.read(int(self.headers["Content-Length"]))
+            got.append((self.headers["Crypto-Key"], http_ece.decrypt(
+                body, private_key=device, auth_secret=secret,
+                version=self.headers["Content-Encoding"])))
+            self.send_response(201)
+            self.end_headers()
+
+        def log_message(self, *_):
+            pass
+
+    service = ThreadingHTTPServer(("127.0.0.1", 0), PushService)
+    threading.Thread(target=service.serve_forever, daemon=True).start()
+    try:
+        register("ana")
+        public = push.keys()[1]
+        push._deliver({
+            "endpoint": f"http://127.0.0.1:{service.server_port}/push/1",
+            "p256dh": b64(device.public_key().public_bytes(
+                serialization.Encoding.X962, serialization.PublicFormat.UncompressedPoint)),
+            "auth": b64(secret),
+        }, {"title": "Ana Fields", "body": "is going to Riverside Cleanup"}, push._signer(),
+            push._subject())
+    finally:
+        service.shutdown()
+    [(signed, plain)] = got
+    assert f"p256ecdsa={public}" in signed  # VAPID: the key browsers subscribed with
+    assert json.loads(plain) == {"title": "Ana Fields", "body": "is going to Riverside Cleanup"}
+
+
 @pytest.fixture(autouse=True)
 def _fresh_pool():
     """Each test that shuts the pool down gets a working one back."""
