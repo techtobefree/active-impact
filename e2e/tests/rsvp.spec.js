@@ -22,12 +22,18 @@ const PNG_1x1 = Buffer.from(
 );
 
 test.describe('RSVP flow', () => {
-  test('days early, Check in says when check-in opens and checks nobody in', async ({ page }, testInfo) => {
+  test('days early, the RSVP says Going, and the check-in screen says when it opens and checks nobody in', async ({ page }, testInfo) => {
     await registerUI(page, uemail('early'), 'password123', 'Early Volunteer');
     await createProject(page, 'E2E Early Cleanup ' + uname(), dtLocal(4));
     await page.getByRole('button', { name: /^rsvp$/i }).click();
-    await page.getByRole('button', { name: /^check in$/i }).click();
+    // Days early there is nothing to check in to: the button says the RSVP took (F5).
+    await expect(page.getByRole('button', { name: /going/i })).toBeVisible();
+    await expect(page.getByRole('button', { name: /^check in$/i })).toHaveCount(0);
 
+    // The event's own check-in screen, opened anyway, says when check-in opens.
+    await page.getByRole('link', { name: /^open event$/i }).click();
+    await expect(page).toHaveURL(/#\/events\/\d+$/);
+    await page.goto(page.url() + '/checkin');
     await expect(page).toHaveURL(/#\/events\/\d+\/checkin$/);
     await expect(page.getByText(/check-in opens/i)).toBeVisible();
     await expect(page.getByText('Volunteer waiver')).toBeVisible();
@@ -47,9 +53,10 @@ test.describe('RSVP flow', () => {
     await shot(page, testInfo, 'rsvp-available');
     await rsvp.click();
 
-    // RSVP'd → "Check in".
+    // RSVP'd → "Check in", and the RSVP says it took: ✓ Going (tap it to take it back).
     const checkin = page.getByRole('button', { name: /^check in$/i });
     await expect(checkin).toBeVisible();
+    await expect(page.getByRole('button', { name: /going/i })).toBeVisible();
     await shot(page, testInfo, 'rsvpd');
     await expectNoGenericError(page);
 

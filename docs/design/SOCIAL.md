@@ -207,7 +207,7 @@ to.
 | **S-I2** | Follow and block are idempotent — one row per pair, a repeat is a no-op, not an error. |
 | **S-I3** | Blocking someone does **not** remove their follow: they stay in my followers list and in `follower_count`. |
 | **S-I4** | A blocked viewer sees none of my activity in *any* surface — profile, Following feed, or notification count — and unblocking restores all of it exactly. |
-| **S-I5** | An activity row exists **iff** its action did (same tx), and is deleted with its subject (record/event/project). |
+| **S-I5** | An activity row exists **iff** its action did (same tx), and is deleted with its subject (record/event/project, or an RSVP taken back: `DELETE /events/:id/rsvp` deletes its `rsvp` row with it, `activity.retract`). |
 | **S-I6** | The Following feed contains only activity from people I follow, never my own. |
 | **S-I7** | `unread` = notifiable activity from my followees, after my watermark, §3-filtered; `POST /notifications/seen` makes it exactly 0. |
 | **S-I8** | No follower/following/activity shape ever exposes an email. |

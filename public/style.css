@@ -151,6 +151,7 @@ button:active, .act:active { transform: translateY(1px); }
 button:disabled { opacity: .5; cursor: default; }
 .act.primary { background: var(--green); color: var(--green-ink); border-color: var(--green); }
 .act.ghost { background: transparent; }
+.act.going { color: var(--green); border-color: var(--green); }
 .act.del { color: var(--red); border-color: color-mix(in srgb, var(--red) 40%, var(--line)); }
 .act.block { width: 100%; }
 .act.big { padding: .8rem 1rem; font-size: 1.05rem; }

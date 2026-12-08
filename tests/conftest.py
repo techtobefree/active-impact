@@ -6,6 +6,9 @@ distinct name). The app pool binds to the same URL, so requests hit the test DB.
 from __future__ import annotations
 
 import os
+import shutil
+import threading
+import time
 from datetime import datetime, timedelta, timezone
 from urllib.parse import urlsplit, urlunsplit
 
@@ -104,3 +107,53 @@ def soon():
     """A start for an event a test checks in to: ten minutes from now, so check-in is
     open (CHECKIN_OPENS_BEFORE) and the event is not over."""
     return (datetime.now(timezone.utc) + timedelta(minutes=10)).isoformat()
+
+
+@pytest.fixture
+def live_server():
+    """The app on a real loopback port, on the test database: for what a TestClient
+    cannot do, a stream that never ends (it waits for a response to end) and a
+    browser."""
+    import uvicorn
+
+    server = uvicorn.Server(uvicorn.Config(app, host="127.0.0.1", port=0, log_level="warning"))
+    thread = threading.Thread(target=server.run, daemon=True)
+    thread.start()
+    deadline = time.monotonic() + 10
+    while not server.started:
+        assert time.monotonic() < deadline, "the test server did not start"
+        time.sleep(0.02)
+    port = server.servers[0].sockets[0].getsockname()[1]
+    yield f"http://127.0.0.1:{port}"
+    server.should_exit = True
+    thread.join(10)
+
+
+CHROME = shutil.which("google-chrome")
+
+
+@pytest.fixture
+def phone(live_server):
+    """A newcomer's phone (390 wide, touch) on live_server: a fresh browser, nothing
+    stored, its own guest once the app opens. Counts each time a page asks for the
+    location, in ``window.__located``. Skipped where there is no Chrome."""
+    if not CHROME:
+        pytest.skip("no Chrome here")
+    from playwright.sync_api import sync_playwright
+
+    with sync_playwright() as pw:
+        browser = pw.chromium.launch(executable_path=CHROME, headless=True)
+        ctx = browser.new_context(viewport={"width": 390, "height": 844},
+                                  is_mobile=True, has_touch=True, base_url=live_server)
+        ctx.add_init_script(
+            "window.__located = 0;"
+            "if (navigator.geolocation) for (const f of ['getCurrentPosition', 'watchPosition']) {"
+            "  const real = navigator.geolocation[f].bind(navigator.geolocation);"
+            "  navigator.geolocation[f] = (...a) => { window.__located++; return real(...a); };"
+            "}"
+        )
+        page = ctx.new_page()
+        page.set_default_timeout(10_000)
+        yield page
+        browser.close()
+

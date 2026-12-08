@@ -31,8 +31,9 @@ VISIBLE_TO = (
 
 
 def record(c, kind: str, user_id: int, *, event_id=None, project_id=None, record_id=None) -> None:
-    """Append one activity row inside the caller's tx. Never updated or deleted, but
-    re-pointed when a guest merges into its account (auth._merge).
+    """Append one activity row inside the caller's tx. Never updated, but re-pointed
+    when a guest merges into its account (auth._merge), and deleted with its subject
+    (S-I5: ``retract``).
 
     The project is derived from the event when the caller has not already got it
     to hand, so no call site has to look it up just to fill in a column.
@@ -42,6 +43,16 @@ def record(c, kind: str, user_id: int, *, event_id=None, project_id=None, record
         "VALUES (%s, %s, %s, "
         "        COALESCE(%s, (SELECT project_id FROM events WHERE id = %s)), %s)",
         (user_id, kind, event_id, project_id, event_id, record_id),
+    )
+
+
+def retract(c, kind: str, user_id: int, *, event_id: int) -> None:
+    """Delete what an action that was taken back said, inside the caller's tx (S-I5):
+    a cancelled RSVP's news leaves the feed, the person's page and the bell, which
+    counts from this table."""
+    c.execute(
+        "DELETE FROM activities WHERE kind = %s AND user_id = %s AND event_id = %s",
+        (kind, user_id, event_id),
     )
 
 

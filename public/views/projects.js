@@ -89,7 +89,7 @@ async function scannerFirstCheckin(evt) {
 
 // A compact action node reflecting one EVENT's is_over / participation / rsvp
 // state machine — shared by the feed card, the detail's event rows, and the
-// event detail head. Returns ONE node. `onDone()` fires after a successful
+// event detail head. Returns one node, or two together (Check in over ✓ Going). `onDone()` fires after a successful
 // action so the caller can refresh in place. `stopNav` swallows the click so a
 // button living inside a card's <a> never navigates into the detail.
 function actionEl(evt, onDone, { stopNav = false } = {}) {
@@ -119,8 +119,19 @@ function actionEl(evt, onDone, { stopNav = false } = {}) {
       : '<span class="pill muted">Ended</span>');
   }
 
-  // RSVP'd (not yet on site): offer Check in: camera first, the waiver screen second.
+  // RSVP'd (not yet on site): the button says so, ✓ Going, and tapping it offers
+  // to take the RSVP back. Once check-in opens, Check in comes first (camera
+  // first, the waiver screen second). Someone who came today has nothing to cancel.
   if (evt.my_rsvp) {
+    const going = el('<button class="act going">✓ Going</button>');
+    going.onclick = async (e) => {
+      guard(e);
+      if (!confirm("Can't make it? This takes back your RSVP, and you come off the organizer's list.")) return;
+      going.disabled = true;
+      try { await api(`/events/${evt.id}/rsvp`, { method: 'DELETE' }); toast('RSVP taken back'); onDone(); }
+      catch (err) { going.disabled = false; toastErr(err); }
+    };
+    if (Date.now() < new Date(evt.checkin_opens_at)) return going;
     const btn = el('<button class="act primary">Check in</button>');
     btn.onclick = async (e) => {
       guard(e);
@@ -129,7 +140,10 @@ function actionEl(evt, onDone, { stopNav = false } = {}) {
       catch (err) { toastErr(err); }
       finally { btn.disabled = false; }
     };
-    return btn;
+    if (evt.my_hours_here > 0) return btn;
+    const both = document.createDocumentFragment();
+    both.append(btn, going);
+    return both;
   }
 
   // Nothing yet: offer RSVP.

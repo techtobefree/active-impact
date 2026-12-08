@@ -247,6 +247,30 @@ def rsvp(event_id: int, user: dict = Depends(current_user)):
     return _event_response(event_id, user["id"])
 
 
+@router.delete("/events/{event_id}/rsvp")
+def cancel_rsvp(event_id: int, user: dict = Depends(current_user)):
+    """Take an RSVP back, while the event is not over: off Who's coming, and its
+    news out of the feed and the bell (activity.retract). Idempotent. Someone who
+    has checked in came, so there is nothing to cancel (409)."""
+    ev = _get_event(event_id)
+    if not ev:
+        raise api_error(404, "not_found")
+    if ev["is_over"]:
+        raise api_error(409, "event_over")
+    with db.tx() as c:
+        came = c.execute(
+            "SELECT 1 FROM participations WHERE event_id = %s AND user_id = %s LIMIT 1",
+            (event_id, user["id"]),
+        ).fetchone()
+        if came:
+            raise api_error(409, "already_checked_in")
+        c.execute(
+            "DELETE FROM rsvps WHERE event_id = %s AND user_id = %s", (event_id, user["id"])
+        )
+        activity.retract(c, "rsvp", user["id"], event_id=event_id)
+    return _event_response(event_id, user["id"])
+
+
 @router.post("/events/{event_id}/checkin")
 def self_checkin(
     event_id: int, body: Agreement | None = None, user: dict = Depends(current_user)
@@ -415,7 +439,7 @@ def _lead(event_id: int, user: dict = Depends(current_user)) -> dict:
 @router.get("/events/{event_id}/roster/stream", response_class=EventSourceResponse)
 async def roster_stream(event_id: int, _event: dict = Depends(_lead)):
     """Leader. Server-sent events: ``roster`` once on connect, then once each time
-    the event's participations change (app/live.py). The lead screen then fetches
+    the event's participations or RSVPs change (app/live.py). The lead screen then fetches
     the roster; between changes only a keepalive comment goes by."""
     await asyncio.to_thread(live.listen)
     async for _ in live.changes(event_id):

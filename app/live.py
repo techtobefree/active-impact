@@ -1,7 +1,8 @@
 """Live: a lead screen hears each check-in and check-out as it commits (F4).
 
-Postgres says when an event's participations change: a trigger NOTIFYs channel
-'roster' with the event id (migration 0018), whatever path made the change. One
+Postgres says when an event's participations or RSVPs change: triggers NOTIFY
+channel 'roster' with the event id (migrations 0018, 0019), whatever path made the
+change. One
 thread per process holds one connection that LISTENs, and wakes the streams open
 on that event (GET /events/{id}/roster/stream, server-sent events). Nothing polls:
 a stream sends only when something happened, and a keepalive comment otherwise.
@@ -69,7 +70,7 @@ def listen() -> None:
 
 async def changes(event_id: int):
     """Yield once at once (the screen catches up), then once per change to the
-    event's participations; changes that come together are one."""
+    event's participations or RSVPs; changes that come together are one."""
     sub = (asyncio.get_running_loop(), asyncio.Event())
     with _lock:
         _streams.setdefault(event_id, set()).add(sub)

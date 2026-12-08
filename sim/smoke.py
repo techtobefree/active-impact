@@ -104,7 +104,7 @@ def smoke(day: dt.date):
     act("ken", "goto", link[0], expect=r"/#/projects/\d+")
     act("ken", "look", expect="Govalle Park creek cleanup")
     act("ken", "click", "RSVP")
-    act("ken", "look", expect=r'button "Check in"')
+    act("ken", "look", expect=r'button "✓ Going"')  # check-in opens at 9
 
     step("10 am: both at the park; Rosa holds up the event's code")
     world("advance", "2h", expect="10:00 AM")

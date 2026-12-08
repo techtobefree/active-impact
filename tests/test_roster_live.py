@@ -8,37 +8,15 @@ hours together once it is over (never "0 checked in").
 """
 from __future__ import annotations
 
-import threading
-import time
-
 import httpx
-import pytest
-import uvicorn
 
 from app import db
-from app.main import app
 from tests.conftest import check_in
 from tests.test_rsvp import _make_event_over, first_event, make_project
 
 
-# ---- a real server, for a stream that never ends ------------------------------
-
-@pytest.fixture
-def live_server():
-    """The app on a real loopback port: a TestClient waits for a response to end,
-    and a stream does not."""
-    server = uvicorn.Server(uvicorn.Config(app, host="127.0.0.1", port=0, log_level="warning"))
-    thread = threading.Thread(target=server.run, daemon=True)
-    thread.start()
-    deadline = time.monotonic() + 10
-    while not server.started:
-        assert time.monotonic() < deadline, "the test server did not start"
-        time.sleep(0.02)
-    port = server.servers[0].sockets[0].getsockname()[1]
-    yield f"http://127.0.0.1:{port}"
-    server.should_exit = True
-    thread.join(10)
-
+# The stream never ends, so these run on a real server (conftest's live_server):
+# a TestClient waits for a response to end.
 
 def _next_event(lines) -> str:
     """The name of the next server-sent event, skipping keepalive comments."""
@@ -67,6 +45,23 @@ def test_the_roster_stream_says_when_someone_checks_in_and_out(register, live_se
 
             part = owner.get(f"/api/events/{eid}/roster").json()["participations"][0]
             assert ken.post(f"/api/participations/{part['id']}/checkout").status_code == 200
+            assert _next_event(lines) == "roster"
+
+
+def test_the_roster_stream_says_when_someone_rsvps_and_takes_it_back(register, live_server):
+    """Who's coming is on the lead screen too (F5): an RSVP made or taken back wakes it."""
+    owner, _o, token = register("rosa_stream_rsvp")
+    june, _j, _ = register("june_stream_rsvp")
+    eid = first_event(make_project(owner))["id"]
+
+    with httpx.Client(base_url=live_server, timeout=5) as h:
+        with h.stream("GET", f"/api/events/{eid}/roster/stream",
+                      headers={"Authorization": "Bearer " + token}) as s:
+            lines = s.iter_lines()
+            assert _next_event(lines) == "roster"
+            assert june.post(f"/api/events/{eid}/rsvp").status_code == 200
+            assert _next_event(lines) == "roster"
+            assert june.delete(f"/api/events/{eid}/rsvp").status_code == 200
             assert _next_event(lines) == "roster"
 
 
