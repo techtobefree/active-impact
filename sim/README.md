@@ -7,7 +7,8 @@ anticipate their needs", and not expensive. The pattern is Lit Coaching's (`/cod
 TK Homes', cut to what this app needs: there is no mail and no AI in the app, so neither is here.
 
 This folder is the ground they stand on (a throwaway world, a browser for each person, the world's
-places and photos) and the people (`cast/`). `sim/smoke` walks the check-in path end to end.
+places and photos), the people (`cast/`) and what happens in their lives (`scenarios/`). `sim/smoke`
+walks the check-in path end to end.
 
 Nothing here touches the dev app or its data: a world is its own database, an app on a loopback
 port that is not :8000, and browsers that refuse any other host.
@@ -95,9 +96,11 @@ them a guest, as it does anyone; they make an account on the Me page.
 android | desktop` (the scanner and push differ by it, so a card always says) and `timezone:`
 (their browser's; America/Chicago otherwise), then who they are (their life, device and habits,
 patience) for whoever plays them. An iPhone is an iPhone 14 (390 wide, touch), an Android phone a
-Pixel 7 (412 wide, touch), a desktop 1280 by 720. The cast: Rosa Delgado, who organizes a
-neighborhood cleanup from her iPhone; Ken Okafor, a student on an Android phone who volunteers when
-asked; June Whitaker, a food pantry's volunteer coordinator at her office desktop.
+Pixel 7 (412 wide, touch), a desktop 1280 by 720. The cast: Rosa Delgado, who organizes a monthly
+creek cleanup in East Austin from her iPhone; Ken Okafor, a nursing student on an Android phone who
+needs documented hours for a class; June Whitaker, a retiree and regular at Rosa's cleanups, at her
+desktop at home with an iPhone in her pocket; Hector Ruiz, a baker on an Android phone with day-old
+bread to give; Denise Carter, a mother on an old iPhone, short this month, with no tokens.
 
 **The scanner.** The app's in-app scanner reads a QR with the browser's own `BarcodeDetector`
 (`public/scan.js`), which Android's Chrome has and an iPhone's Safari has not (the app then says to
@@ -151,6 +154,23 @@ waiver, logs a service with a photo, and at noon, the event over, scans her code
 bar, checks out, and holds 2 tokens for the 2 hours. It drives `sim/world` and `sim/act` as a run
 does and prints each step; it answers yes whenever the browser asks. The first step that goes wrong
 stops it, loudly, and leaves the world up to look at; green, it stops the world.
+
+## Scenarios
+
+A scenario (`sim/scenarios/<name>.md`) is Lit's form: an opening that names its first date (`Day 1
+is 2026-12-07`), then days (`## Day N`) of life events, one per line: `- person: It is 7:45 pm. What
+happens.`, the time on that person's own clock, or `- person (phone): ...` / `(desktop)` for a turn
+on that device and not the card's. They are things that happen in people's lives, never
+instructions for the app. Its cast is the people its events name.
+
+`second-saturday`: two weeks around one Saturday cleanup. Rosa puts December's on the app with the
+church's waiver and brings her regulars to it, runs the check-in at the park and wants who came and
+for how long, then posts January's, reports the year's hours and thanks a volunteer; June reads
+everything at her desk, checks in on her iPhone at the park, leaves early with a photo, gives what
+she earned away, and later can't remember January's date; Ken finds the cleanup himself, arrives
+late, and needs a record of his hours for his instructor; Hector puts his day-old bread up and
+meets someone who came for it; Denise, with no tokens, signs up as needing them and comes for the
+bread.
 
 ## What goes wrong underneath
 

@@ -9,3 +9,4 @@ name, then its position as a phone gives it, latitude and longitude. All in Aust
 - Rosa's house: 30.26200, -97.71100
 - Ken's apartment: 30.28900, -97.74000
 - the food pantry: 30.24780, -97.73560
+- Ruiz Bakery: 30.25600, -97.72000
