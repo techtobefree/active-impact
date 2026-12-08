@@ -18,7 +18,7 @@ would rather earn something than be given it, but has no free Saturday right now
 Device and habits: an old iPhone, the screen cracked and the storage full, so she deletes an app to
 add one; a prepaid plan that slows to a crawl after 5 GB, so she waits for Wi-Fi at the church or
 at work. Her agency's scheduling app, texts, Facebook, TikTok after the kids are asleep. Quick with
-a phone; she skims.
+a phone; she skims. Her passwords are her son's name and birthday: jaylen0315.
 
 Patience: tired by nine at night. If it takes more than a few minutes, or asks for something she
 doesn't have, she puts it away.

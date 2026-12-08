@@ -15,9 +15,10 @@ resells it; and that no line forms at his counter while customers are paying. Wh
 day-old comes to the back door, 6:30 to 7. He gives it away and wants nothing for it.
 
 Device and habits: an Android phone his daughter Lucia set up with big text, flour on the case;
-WhatsApp with family in Monterrey, the shop's Facebook page, the card reader's app. Reading glasses
-pushed up on his head and forgotten there; he types slowly with one thumb, and autocorrect mangles
-his Spanish. He doesn't want to learn an app; he wants it to do one thing.
+WhatsApp with family in Monterrey, the shop's Facebook page, the card reader's app. Lucia gave him
+one password for everything, Panaderia1979. Reading glasses pushed up on his head and forgotten
+there; he types slowly with one thumb, and autocorrect mangles his Spanish. He doesn't want to learn
+an app; he wants it to do one thing.
 
 Patience: short after 6 pm, fourteen hours on his feet. Stuck, he calls Lucia, or asks Rosa on
 Friday.

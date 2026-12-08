@@ -30,7 +30,8 @@ and the families in her program, a few of them having a hard winter.
 
 Device and habits: her iPhone is always in her hand; she reads fast, types in short bursts,
 dictates in the car, and gives up on a form that asks for something twice. Messages, Calendar,
-Facebook for the church's page; she lets the phone remember her passwords.
+Facebook for the church's page; she lets the phone remember her passwords, and makes each
+new one the same way: Sofia&Mateo1.
 
 Patience: high for people, low for screens. When something fiddly is in her way she does it the
 old way and means to come back to it.

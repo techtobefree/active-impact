@@ -16,8 +16,8 @@ Rosa.
 
 Device and habits: a cheap Android phone with a cracked corner, often under 20 percent; Instagram
 and the class group chat. He taps whatever looks like the next step without reading, and if a page
-wants an account before it shows him anything, he closes it. A laptop for school, on the kitchen
-table.
+wants an account before it shows him anything, he closes it. One password for everything:
+longhorns23. A laptop for school, on the kitchen table.
 
 Patience: little for anything that isn't the hours.
 

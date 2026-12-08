@@ -95,8 +95,9 @@ them a guest, as it does anyone; they make an account on the Me page.
 **Cards.** Each person is `sim/cast/<person>.md`: front matter `name:`, `email:`, `device: iphone |
 android | desktop` (the scanner and push differ by it, so a card always says), `timezone:`
 (their browser's; America/Chicago otherwise) and `knows:` (whom of the cast they have a number
-for, by key: `knows: june, hector`), then who they are (their life, device and habits,
-patience) for whoever plays them. An iPhone is an iPhone 14 (390 wide, touch), an Android phone a
+for, by key: `knows: june, hector`), then who they are (their life, device and habits, the
+password they use, patience) for whoever plays them: a player remembers only its diary, so a card
+says what a person would know by heart (run 1's Ken guessed his own password). An iPhone is an iPhone 14 (390 wide, touch), an Android phone a
 Pixel 7 (412 wide, touch), a desktop 1280 by 720. The cast: Rosa Delgado, who organizes a monthly
 creek cleanup in East Austin from her iPhone; Ken Okafor, a nursing student on an Android phone who
 needs documented hours for a class; June Whitaker, a retiree and regular at Rosa's cleanups, at her
@@ -185,8 +186,12 @@ sim/run <scenario> [--days 1,6]   # a fresh world, the turns, the interviews, th
 ```
 
 `sim/run` stops any running world and starts a fresh one in its own process, at the scenario's
-first time. Then each line in order: a text is sent at its time; an event is one turn, the world's
-clock first moved to the time it names and the person put where it says. `claude -p` (`SIM_MODEL`,
+first time. Then each line in order, when the world's clock reaches its time: a text is sent; an
+event is one turn, the person put where it says. While turns are going the clock runs on in real
+seconds, and a line it reaches starts alongside them, as people live at once (Rosa holds up the
+code while Ken scans it; run 1, one at a time, had her wait for a Ken who could not come till her
+turn was over); with none going, the clock is moved on to it. A person's next turn waits for their
+last. `claude -p` (`SIM_MODEL`,
 Sonnet: Lit's demo found Haiku players repeat themselves) plays that person, given their card, their
 diary so far, what reached their phone since their last turn (texts, and notifications on any of
 their devices), today's date and time and the event. It can run only `./act ...` as that person (at
@@ -241,8 +246,8 @@ ranking. The app has no AI, so nothing else.
 
 ## What goes wrong underneath
 
-Console errors, page errors, failed requests, HTTP errors (with the reply) and responses slower than
-`SIM_SLOW_MS` (2000 ms) go to `log.jsonl` with each person's commands and texts, by person and step.
+Console errors, page errors, failed requests (not one the browser cancels itself as a page reloads),
+HTTP errors (with the reply) and responses slower than `SIM_SLOW_MS` (2000 ms) go to `log.jsonl` with each person's commands and texts, by person and step.
 The role-player never sees them.
 
 ## Check

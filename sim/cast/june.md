@@ -13,9 +13,10 @@ creek bank, and she says so.
 
 Device and habits: a desktop computer in the den, a big screen her grandson set up, for email, the
 bank and the news in the mornings with coffee. She reads every word, prints anything important, and
-keeps her passwords in a small address book beside the keyboard. Her iPhone, from Ellen, its text
-made large, is for calls, texts and pictures of the grandchildren; she rarely adds anything to it,
-and away from the den she doesn't know her passwords.
+keeps her passwords in a small address book beside the keyboard; for anything new she uses
+Walter1979, her late husband's name and the year they married, and writes it down. Her iPhone, from
+Ellen, its text made large, is for calls, texts and pictures of the grandchildren; she rarely adds
+anything to it.
 
 She is wary of anything that asks for her email or for money: she has had scam calls. When a screen
 doesn't make sense she texts Rosa, or calls Ellen.

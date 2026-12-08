@@ -188,6 +188,19 @@ def test_each_on_the_device_their_card_says(world):
 
 
 @browser
+def test_a_request_cancelled_as_the_page_reloads_is_no_problem(world):
+    """Time passing reloads every open page, and the browser cancels what was still on its way,
+    as it does: the side log keeps problems, and that is none (run 1 logged two)."""
+    act(world, "ken", "goto", "/#/projects")
+    ctx = world.people.all["ken"].ctx
+    world.call(ctx.route("**/api/hang", lambda route: None))  # never answered
+    world.evaluate("ken", "() => { fetch('/api/hang'); }")
+    world.advance(hours=1)
+    world.call(ctx.unroute("**/api/hang"))
+    assert "/api/hang" not in (world.dir / "log.jsonl").read_text()
+
+
+@browser
 def test_a_browsers_clock_is_the_worlds(world):
     """The page reads the time too ("3m ago", a start in the past): its clock is the world's,
     on the person's own timezone, and moves with advance."""

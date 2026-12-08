@@ -20,6 +20,7 @@ import subprocess
 import sys
 import time
 from collections import Counter
+from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait
 from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta
 from pathlib import Path
@@ -414,6 +415,7 @@ def report(dir: Path, run: dict):
                 f"{t['actions']} actions, {t['minutes']:.1f} min, ${t['cost']:.3f}, "
                 f"{ON.get(t.get('device'), 'on a phone')}"
                 + (f", at {t['place']}" if t.get("place") else "")
+                + (f", alongside {', '.join(t['alongside'])}" if t.get("alongside") else "")
                 + f". [Transcript](turns/{t['tag']}.md)"
                 + (f", [the screen at its end]({t['shot']})" if t.get("shot") else ""), ""]
         if t["inbox"]:
@@ -471,33 +473,73 @@ def first_time(sc: Scenario, cards: dict) -> float:
 
 def run(sc: Scenario, world, cards: dict, play=play, ask=interview.ask, days=None) -> dict:
     """Plays the scenario in the world (started at its first time), then interviews the players
-    and ranks the findings. What it did, in the world's folder."""
+    and ranks the findings. What it did, in the world's folder.
+
+    A line happens when the world's clock reaches its time. While turns are going the clock runs
+    on in real seconds, and a line it reaches starts alongside them, as people live at once (a
+    leader holding up a code while a newcomer scans it); with none going, the clock is moved on to
+    it. A person's next turn waits for their last."""
     dir = world.dir
     (dir / "turns").mkdir(exist_ok=True)
     out = {"scenario": sc.name, "about": sc.about, "turns": []}
     (dir / "run.json").write_text(json.dumps({"scenario": sc.name, "about": sc.about}))
-    diaries = {}
+    diaries, going = {}, {}  # going: person -> (their turn's future, what it needs to finish)
+    pool = ThreadPoolExecutor(max(len(sc.cast), 1))
+
+    def finish(person):
+        future, t = going.pop(person)
+        turn, c, x, tag = future.result(), t["card"], t["event"], t["tag"]
+        transcript(dir / "turns" / f"{tag}.md", f"Day {t['day']}, {c.name}", t["system"],
+                   t["user"], turn)
+        shot = f"shots/{tag}.png" if world.shoot(person, dir / "shots" / f"{tag}.png") else None
+        record = {"tag": tag, "day": t["day"], "n": t["n"], "date": when(t["now"], c.timezone),
+                  "person": person, "name": c.name, "card": c.about, "event": x.text,
+                  "device": c.device, "place": t["place"], "alongside": t["alongside"],
+                  "inbox": [heard(m) for m in t["inbox"]], "did": did(turn["steps"]),
+                  "shot": shot, **{k: turn[k] for k in ("diary", "notes", "actions", "minutes",
+                                                        "cost", "code", "stop")}}
+        (dir / "turns" / f"{tag}.json").write_text(json.dumps(record, indent=1))
+        diaries.setdefault(person, []).append((t["now"], turn["diary"]))
+        out["turns"] = sorted([*out["turns"], record], key=lambda r: (r["day"], r["n"]))
+        report(dir, out)
+        print(f"  {c.name}: {turn['actions']} actions, {turn['minutes']:.1f} min, "
+              f"${turn['cost']:.3f}; the run so far ${costs(out)['total']:.2f}", flush=True)
+
+    def one_ends(timeout=None):
+        """Waits for one of the turns going to end (at most timeout s), and finishes it."""
+        done, _ = wait([f for f, _ in going.values()], timeout, FIRST_COMPLETED)
+        for person in [k for k, (f, _) in going.items() if f in done]:
+            finish(person)
+
+    def reach(at):
+        """The world's clock at `at`: run on to it beside the turns going, else moved on to it."""
+        while going and at is not None and world.clock() < at:
+            one_ends(at - world.clock())
+        if not going and at is not None:
+            world.advance_to(at)
+
     for n, items in sc.days:
         if days and n not in days:
             continue
         i = 0
         for x in items:
             if isinstance(x, Text):
-                to = people.card(world.cast, x.to)
-                if (at := instant(sc, n, x.time, to.timezone)) is not None:
-                    world.advance_to(at)
+                reach(instant(sc, n, x.time, people.card(world.cast, x.to).timezone))
                 world.text(x.sender, x.to, x.body.replace("{link}", f"{world.base}/"))
                 continue
             i += 1
             c = cards[x.person]
             c = dataclasses.replace(c, device=device(c, x.tags))
-            spent = costs(out)["total"]
+            if x.person in going:
+                going[x.person][0].result()
+                finish(x.person)
+            spent = costs(out)["total"] + len(going) * TURN_USD  # a turn going may cost its cap
             if not fits(spent, len(sc.cast)):
-                out["ended"] = (f"before Day {n}, {c.name}: ${spent:.2f} spent, and another "
-                                f"turn's cap with the interviews would pass the budget")
+                out["ended"] = (f"before Day {n}, {c.name}: ${spent:.2f} spent or held for the "
+                                f"turns going, and another turn's cap with the interviews would "
+                                f"pass the budget")
                 break
-            if (at := instant(sc, n, x.text, c.timezone)) is not None:
-                world.advance_to(at)
+            reach(instant(sc, n, x.text, c.timezone))
             world.use(x.person, c.device)
             if "new phone" in x.tags:
                 world.new_phone(x.person)
@@ -508,26 +550,19 @@ def run(sc: Scenario, world, cards: dict, play=play, ask=interview.ask, days=Non
             tag = f"d{n:02d}-{i}-{x.person}"
             system = system_prompt(c, contacts(world.cast, x.person, world.people.texts))
             user = user_prompt(c, diaries.get(x.person, []), now, x, inbox)
-            print(f"day {n}, {c.name}: {x.text[:80]}", flush=True)
-            turn = play(dir / "players" / x.person, x.person, system, user,
-                        dir / "turns" / f"{tag}.jsonl")
-            transcript(dir / "turns" / f"{tag}.md", f"Day {n}, {c.name}", system, user, turn)
-            shot = f"shots/{tag}.png" if world.shoot(x.person, dir / "shots" / f"{tag}.png") \
-                else None
-            record = {"tag": tag, "day": n, "date": when(now, c.timezone), "person": x.person,
-                      "name": c.name, "card": c.about, "event": x.text, "device": c.device,
-                      "place": place, "inbox": [heard(m) for m in inbox],
-                      "did": did(turn["steps"]), "shot": shot,
-                      **{k: turn[k] for k in ("diary", "notes", "actions", "minutes", "cost",
-                                              "code", "stop")}}
-            (dir / "turns" / f"{tag}.json").write_text(json.dumps(record, indent=1))
-            diaries.setdefault(x.person, []).append((now, turn["diary"]))
-            out["turns"].append(record)
-            report(dir, out)
-            print(f"  {turn['actions']} actions, {turn['minutes']:.1f} min, ${turn['cost']:.3f}; "
-                  f"the run so far ${costs(out)['total']:.2f}", flush=True)
+            print(f"day {n}, {c.name}: {x.text[:80]}"
+                  + (f" (alongside {', '.join(going)})" if going else ""), flush=True)
+            going[x.person] = (pool.submit(play, dir / "players" / x.person, x.person, system,
+                                           user, dir / "turns" / f"{tag}.jsonl"),
+                               {"card": c, "event": x, "tag": tag, "day": n, "n": i,
+                                "alongside": [cards[k].name for k in going],
+                                "now": now, "place": place, "inbox": inbox, "system": system,
+                                "user": user})
         if out.get("ended"):
             break
+    while going:
+        one_ends()
+    pool.shutdown()
     out["interviews"] = interview.interviews(dir, sc.about, ask)
     try:
         out["findings"], out["rank_cost"] = rank(dir, out, ask)

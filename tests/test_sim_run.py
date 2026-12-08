@@ -5,6 +5,7 @@ interviews and the ranking; the world is real (no browser is opened). Ported fro
 import json
 import os
 import subprocess
+import threading
 import time
 from datetime import datetime
 from zoneinfo import ZoneInfo
@@ -313,8 +314,8 @@ def world(files, monkeypatch):
 
 
 def a_run(files, world, fakes, name="two-days", **kw):
-    return S.run(S.scenario(files / f"{name}.md"), world, cards_in(files), play=fakes.play,
-                 ask=fakes.ask, **kw)
+    return S.run(S.scenario(files / f"{name}.md"), world, cards_in(files),
+                 **{"play": fakes.play, "ask": fakes.ask, **kw})
 
 
 def test_a_run_plays_each_event_at_its_time_where_it_says(files, world):
@@ -414,3 +415,30 @@ def test_the_budget_ends_the_turns_before_the_interviews(files, world, monkeypat
     assert "**Ended early:** before Day 1, Ken Okafor" in (world.dir / "report.md").read_text()
     assert (world.dir / "interviews.md").exists()
     assert S.costs(out)["total"] <= 1.8
+
+
+def test_a_line_whose_time_comes_in_a_turn_starts_alongside_it(files, world):
+    """Rosa holds up the code and is still at it when Ken arrives: his turn starts beside hers,
+    as people live at once, and the report says so. Ken's next turn waits for his last."""
+    (files / "park.md").write_text("# Park\n\nRosa and Ken.\n\nDay 1 is 2026-12-07.\n\n## Day 1\n"
+                                   "- rosa: It is 12:15 pm. Rosa holds up the code.\n"
+                                   "- ken: It is 12:15 pm. Ken comes up from the bus.\n"
+                                   "- ken: It is 12:15 pm. Ken is done.\n")
+    fakes, arrived, said = Fakes(world), threading.Event(), []
+
+    def play(home, person, system, user, raw):
+        said.append(f"{person} starts")
+        if person == "rosa":
+            assert arrived.wait(10), "Ken never came while Rosa held up the code"
+        else:
+            arrived.set()
+            time.sleep(0.2)
+        said.append(f"{person} ends")
+        return fakes.play(home, person, system, user, raw)
+    out = a_run(files, world, fakes, name="park", play=play)
+    assert said.index("ken starts") < said.index("rosa ends")
+    assert [x for x in said if x.startswith("ken")] == ["ken starts", "ken ends"] * 2
+    assert [(t["tag"], t["alongside"]) for t in out["turns"]] == [
+        ("d01-1-rosa", []), ("d01-2-ken", ["Rosa Delgado"]), ("d01-3-ken", ["Rosa Delgado"])]
+    assert ", alongside Rosa Delgado. [Transcript](turns/d01-2-ken.md)" in (
+        world.dir / "report.md").read_text()

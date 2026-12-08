@@ -227,7 +227,8 @@ class People:
 
         def failed(r):
             p.inflight.discard(r)
-            note("request-failed", method=r.method, url=r.url, error=r.failure)
+            if r.failure != "net::ERR_ABORTED":  # the browser's own cancel, as a page reloads
+                note("request-failed", method=r.method, url=r.url, error=r.failure)
         ctx.on("requestfailed", failed)
 
         async def finished(r):
