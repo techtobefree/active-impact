@@ -337,6 +337,8 @@ def test_an_event_page_offers_one_way_to_post_a_photo(register, phone):
 def test_the_link_under_the_leaders_code_stays_whole_inside_its_card_on_an_iphone_14(iphone):
     rosa, _me = _phone_guest(iphone)
     ev = first_event(make_project(rosa, title=CLEANUP, expected_minutes=180))
+    # A code may hold a hyphen (secrets.token_urlsafe: about one in eight), where a line can break.
+    db.query("UPDATE events SET checkin_code = 'Xy-9_k2Q' WHERE id = %s", (ev["id"],))
     ev = rosa.get(f"/api/events/{ev['id']}").json()
     iphone.goto(f"/#/events/{ev['id']}/lead")
     find = "[...document.querySelectorAll('main .code')].find(e => e.textContent.includes('/#/c/'))"

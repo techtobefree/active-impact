@@ -203,8 +203,9 @@ dialog.ask-name label { margin-top: 0; }
 .qr { background: #fff; padding: 1rem; border-radius: var(--radius); display: grid; place-items: center; }
 .qr svg, .qr img { width: 100%; max-width: 280px; height: auto; }
 .code { font-family: ui-monospace, monospace; font-size: 1.1rem; letter-spacing: .1em; }
-/* A link set as code (host/#/c/code): one line inside a phone's card, broken only if a host is longer still. */
-.code.url { font-size: 1rem; letter-spacing: .02em; overflow-wrap: anywhere; }
+/* A link set as code (host/#/c/code): one line inside a phone's card, broken only if a host is longer still.
+   One box, so it takes a line of its own whole: a hyphen in the code is no place to break it. */
+.code.url { display: inline-block; font-size: 1rem; letter-spacing: .02em; overflow-wrap: anywhere; }
 
 /* ---- in-app QR scanner (CHECKIN_PROOF.md §7) ----
    Full-viewport takeover: the camera IS the screen while it is up. */
