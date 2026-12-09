@@ -31,6 +31,7 @@ from app import activity, audit, db, push, serializers
 from app.auth import current_user
 from app.deps import api_error
 from app.projects import Agreement, agreed_waiver_id, current_waiver
+from app.tokens import check_out_elsewhere
 
 router = APIRouter()
 
@@ -216,7 +217,8 @@ def confirm(
         # 3. The SCANNER is agreeing right now, on their own device, to the waiver
         #    the confirm screen showed them: this insert IS their signature (I6).
         #    Targeting the partial unique index makes "already checked in" a
-        #    no-op instead of a race.
+        #    no-op instead of a race. Checked in elsewhere, they leave there now.
+        check_out_elsewhere(c, me, event_id)
         row = c.execute(
             "INSERT INTO participations(event_id, user_id, waiver_id, attested) "
             "VALUES (%s, %s, %s, true) "

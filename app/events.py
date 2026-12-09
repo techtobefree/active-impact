@@ -32,7 +32,7 @@ from app.projects import (
     Agreement, PlannedMinutes, agreed_waiver_id, current_waiver, is_leader, new_code,
 )
 from app.scan import attested_user_ids, has_attestation
-from app.tokens import do_checkout
+from app.tokens import check_out_elsewhere, do_checkout
 
 router = APIRouter()
 
@@ -290,6 +290,7 @@ def self_checkin(
                 "ON CONFLICT (event_id, user_id) DO NOTHING",
                 (event_id, user["id"]),
             )
+            check_out_elsewhere(c, user["id"], event_id)
             part = c.execute(
                 "INSERT INTO participations(event_id, user_id, waiver_id, attested) "
                 "VALUES (%s, %s, %s, %s) RETURNING id",

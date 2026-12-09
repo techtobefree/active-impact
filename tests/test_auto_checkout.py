@@ -297,3 +297,37 @@ def test_an_event_of_two_billion_minutes_does_not_fail_every_request(register):
     r = june.get("/api/me")
     assert r.status_code == 200, r.text
     assert (_part(pid)["auto_checked_out"], ken.get("/api/me").json()["balance"]) == (True, 2)
+
+
+def test_checking_in_at_another_event_checks_out_of_the_one_left_without_a_tap(register):
+    """Ken left the creek cleanup (9 to 12) at 10:30 without checking out, and checks in
+    at the food drive at 11. Left open, the cleanup would be credited to its planned end,
+    12, and 11 to 12 minted twice: nobody is at two events at once. Checking in there checks
+    him out of the cleanup as of then, as his own tap would, by each way in: the event's
+    button, its code, a peer's code."""
+    from tests.test_rsvp import make_project as project
+
+    rosa, cleanup, people = _event_with(register, "ken", expected_minutes=180)
+    ken, k, pid = people["ken"]
+    _started(cleanup["id"], 120)                 # 9:00 start, Ken came 9:05; it is 11:00
+    june, _j, _ = register("june")
+    drives = [first_event(project(rosa, title=f"Food drive {i}")) for i in range(3)]
+    assert check_in(june, f"/api/events/{drives[2]['id']}/checkin").status_code == 200
+    ways_in = [
+        lambda ev: check_in(ken, f"/api/events/{ev['id']}/checkin"),
+        lambda ev: check_in(ken, f"/api/checkin/{ev['checkin_code']}/agree"),
+        lambda ev: check_in(ken, f"/api/scan/{june.get('/api/me').json()['qr_token']}/{ev['id']}/confirm"),
+    ]
+    earlier = pid
+    for ev, way_in in zip(drives, ways_in):
+        assert way_in(ev).status_code in (200, 201)
+        out = _part(earlier)
+        assert out["checked_out_at"] is not None and out["auto_checked_out"] is False, ev["id"]
+        assert len(_check_outs(earlier)) == 1
+        earlier = db.query_one("SELECT id FROM participations WHERE user_id = %s "
+                               "AND checked_out_at IS NULL", (k["id"],))["id"]
+    assert (_part(pid)["minutes"], [e["amount"] for e in _earned(pid)]) == (115, [2])
+    _started(cleanup["id"], 400)                 # long past the cleanup's cap: nothing more
+    assert ken.get("/api/me").json()["balance"] == 2
+    assert db.query_one("SELECT count(*) AS n FROM participations WHERE user_id = %s "
+                        "AND checked_out_at IS NULL", (k["id"],))["n"] == 1

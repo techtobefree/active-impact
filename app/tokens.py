@@ -173,6 +173,20 @@ def do_checkout(c, participation: dict, actor_user_id: int | None = None,
     return row
 
 
+def check_out_elsewhere(c, user_id: int, event_id: int) -> None:
+    """One check-in open at a time, as a time clock has it: checking in at this event
+    checks the person out of any other they are still checked in at, as of now, as their
+    own tap there would, in the caller's tx. Nobody is at two events at once; left open,
+    one forgotten would be credited to its planned end (auto_checkout) over the time here."""
+    for part in c.execute(
+        "SELECT p.id, p.checked_in_at, p.event_id, e.project_id, e.expected_minutes "
+        "FROM participations p JOIN events e ON e.id = p.event_id "
+        "WHERE p.user_id = %s AND p.checked_out_at IS NULL AND p.event_id <> %s ORDER BY p.id",
+        (user_id, event_id),
+    ).fetchall():
+        do_checkout(c, part, actor_user_id=user_id)
+
+
 def auto_checkout() -> None:
     """Check out every check-in still open once its event has run to MINT_CAP times its
     planned time, when it can earn no more (OVERVIEW.md D6b): what a person who forgot

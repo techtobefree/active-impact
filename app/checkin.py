@@ -25,7 +25,7 @@ from app.auth import current_user
 from app.deps import api_error
 from app.projects import Agreement, agreed_waiver_id, current_waiver, is_leader
 from app.scan import has_attestation
-from app.tokens import do_checkout
+from app.tokens import check_out_elsewhere, do_checkout
 
 router = APIRouter()
 
@@ -97,6 +97,7 @@ def agree(code: str, body: Agreement | None = None, user: dict = Depends(current
                 "ON CONFLICT (event_id, user_id) DO NOTHING",
                 (event["id"], user["id"]),
             )
+            check_out_elsewhere(c, user["id"], event["id"])
             row = c.execute(
                 "INSERT INTO participations(event_id, user_id, waiver_id, attested) "
                 "VALUES (%s, %s, %s, %s) RETURNING *",
