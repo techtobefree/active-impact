@@ -222,7 +222,7 @@ event is over (`event_over`), before check-in opens (`checkin_not_open`;
 | Endpoint | Notes | Errors |
 |---|---|---|
 | `GET /api/events/{id}/my-qr.svg` | **My personal QR for this event** — `image/svg+xml` of `{scheme}://{host}/#/s/{my qr_token}/{id}`. Any attendee (RSVP or participation), not just leaders — this is the code *I* show other people | 403 `not_attending`; 404 |
-| `GET /api/scan/{qr_token}/{event_id}` | Resolve a scanned personal QR → `{person: {id, display_name}, is_self, event: event_card, project: project_card, waiver: {id,version,text}, my_open_participation \| null, already_attested}`. `already_attested` = *this* pair is already recorded here; `is_self` = I scanned my own code — resolve still 200s so the UI can explain it kindly, only confirm refuses | 404 `invalid_qr` (unknown token, or event not `open`) |
+| `GET /api/scan/{qr_token}/{event_id}` | Resolve a scanned personal QR → `{person: {id, display_name}, is_self, event: event_card, project: project_card, waiver: {id,version,text}, my_open_participation \| null, already_attested}`. `already_attested` = *this* pair is already recorded here; `is_self` = I scanned my own code — resolve still 200s so the UI can explain it kindly, only confirm refuses | 404 `invalid_qr` (unknown token or event; one that is over resolves, and confirm refuses it: `event_over`) |
 | `POST /api/scan/{qr_token}/{event_id}/confirm` | **The peer check-in.** One tx, exactly §5.3 → **201** `{participation, person, attested: true}` | 404 `invalid_qr`; 409 `self_scan`; the gate's (§5.4) |
 
 Changed shapes:

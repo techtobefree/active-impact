@@ -182,11 +182,11 @@ def test_resolve_unknown_token_404(register):
     assert r.status_code == 404 and r.json()["detail"] == "invalid_qr"
 
 
-def test_resolve_closed_event_404(register):
+def test_resolve_closed_event_says_it_is_over(register):
     owner, _d, ev, (ana, _au), (ben, _bu) = _setup(register)
     owner.post(f"/api/events/{ev['id']}/close")
     r = ben.get(f"/api/scan/{qr_token(ana)}/{ev['id']}")
-    assert r.status_code == 404 and r.json()["detail"] == "invalid_qr"
+    assert r.status_code == 200 and r.json()["event"]["is_over"] is True
 
 
 def test_resolve_missing_event_404(register):

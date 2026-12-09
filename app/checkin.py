@@ -37,11 +37,12 @@ _IS_OVER = (
 
 # ---- helpers ----------------------------------------------------------------
 
-def _open_event_by_code(code: str) -> dict | None:
-    """The event a scanned code resolves to — only while it is still open (I11)."""
+def _event_by_code(code: str) -> dict | None:
+    """The event a scanned code resolves to, open or over: a closed event's code is still
+    its code, and its screen says the event is over. Checking in there is refused by the
+    gate (agreed_waiver_id: event_over), which keeps I11."""
     return db.query_one(
-        f"SELECT *, {_IS_OVER} AS is_over FROM events e "
-        "WHERE e.checkin_code = %s AND e.status = 'open'",
+        f"SELECT *, {_IS_OVER} AS is_over FROM events e WHERE e.checkin_code = %s",
         (code,),
     )
 
@@ -52,7 +53,7 @@ def _open_event_by_code(code: str) -> dict | None:
 def resolve(code: str, user: dict = Depends(current_user)):
     """Resolve a scanned code -> {event, project card (embedding the event),
     current waiver, my open participation}."""
-    event = _open_event_by_code(code)
+    event = _event_by_code(code)
     if not event:
         raise api_error(404, "invalid_code")
     pid = event["project_id"]
@@ -82,7 +83,7 @@ def agree(code: str, body: Agreement | None = None, user: dict = Depends(current
     on a sign anyone can photograph -- so this lands ``attested = false`` unless a
     peer already scanned this person here (CHECKIN_PROOF.md §5.4).
     """
-    event = _open_event_by_code(code)
+    event = _event_by_code(code)
     if not event:
         raise api_error(404, "invalid_code")
     waiver_id = agreed_waiver_id(event, body)

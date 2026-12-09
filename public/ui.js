@@ -30,6 +30,21 @@ export function fmtDuration(mins) {
   return h ? (m ? `${h}h ${m}m` : `${h}h`) : `${m}m`;
 }
 
+// ---- an event's address ----
+// The 📍 line of an event: its address, a link that opens the phone's own maps, searched by the
+// words typed. Apple Maps on an iPhone (an iPad and a Mac too, whose Safari says Macintosh);
+// elsewhere Google's cross-platform Maps URL, which an Android phone opens in its Maps app and a
+// desktop in the browser.
+export function mapsURL(address) {
+  const q = encodeURIComponent(address);
+  return /iPhone|iPad|iPod|Macintosh/.test(navigator.userAgent)
+    ? `https://maps.apple.com/?q=${q}`
+    : `https://www.google.com/maps/search/?api=1&query=${q}`;
+}
+export function placeTag(address) {
+  return `<div class="tag">📍 <a href="${esc(mapsURL(address))}" target="_blank" rel="noopener">${esc(address)}</a></div>`;
+}
+
 // ---- avatar (deterministic color from user id) ----
 const AV_COLORS = ['#2e7d5b', '#b8860b', '#3b6ea5', '#8e5aa8', '#b4452f', '#2a8a8a', '#a1662f'];
 export function avatarEl(user, big = false) {
@@ -75,7 +90,7 @@ const ERRORS = {
   cannot_tip_self: "You can't tip yourself.",
   user_not_found: 'No account with that email.',
   not_found: 'Not found.',
-  invalid_code: 'That check-in code is invalid or the project has ended.',
+  invalid_code: "That check-in code isn't one we know.",
   invalid_qr: "That code didn't work. Ask them to open their code again.",
   self_scan: "That's your own code. Scan somebody else's.",
   not_attending: 'RSVP or check in first, then you can show your code.',

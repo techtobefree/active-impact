@@ -77,12 +77,11 @@ def _mark_open_attested(c, event_id: int, user_id: int) -> None:
 
 # ---- helpers ----------------------------------------------------------------
 
-def _open_event(event_id: int) -> dict | None:
-    """The event a scanned code resolves to — only while it is still open (I11)."""
+def _event(event_id: int) -> dict | None:
+    """The event a scanned code names, open or over: a code shown at an event that is over
+    resolves, so its screen can say so; the gate refuses checking in there (I11)."""
     return db.query_one(
-        f"SELECT *, {_IS_OVER} AS is_over FROM events e "
-        "WHERE e.id = %s AND e.status = 'open'",
-        (event_id,),
+        f"SELECT *, {_IS_OVER} AS is_over FROM events e WHERE e.id = %s", (event_id,)
     )
 
 
@@ -93,11 +92,10 @@ def _user_by_qr(qr_token: str) -> dict | None:
 
 
 def _resolve(qr_token: str, event_id: int) -> tuple[dict, dict]:
-    """(person, event) for a scanned code, or 404. Both halves must be valid: an
-    unknown token and a closed event are the same story to the volunteer — this
-    code doesn't work — so they share one error."""
+    """(person, event) for a scanned code, or 404 when either half is unknown: to the
+    volunteer that is one story, this code doesn't work. An event that is over is known."""
     person = _user_by_qr(qr_token)
-    event = _open_event(event_id) if person else None
+    event = _event(event_id) if person else None
     if not person or not event:
         raise api_error(404, "invalid_qr")
     return person, event

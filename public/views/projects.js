@@ -6,7 +6,7 @@
 import { api, apiBlobURL, currentUser, watch } from '../api.js';
 import {
   el, esc, mount, clear, addForm, avatarEl, statusPill, emptyState, spinner,
-  toast, toastErr, errMessage, fmtDateTime, fmtDuration, imagesStrip, locationControl, TOKEN_RULE,
+  toast, toastErr, errMessage, fmtDateTime, fmtDuration, imagesStrip, locationControl, placeTag, TOKEN_RULE,
 } from '../ui.js';
 import { recordStrip, recordFeed } from './records.js';
 import { activityCard } from './social.js';
@@ -53,7 +53,7 @@ function turnout(ev) {
 // from its start until it is over.
 function eventMeta(ev) {
   const meta = el(`<div class="meta">
-    <div class="tag">📍 ${esc(ev.location_text)}</div>
+    ${placeTag(ev.location_text)}
     <div class="tag">🗓 ${esc(fmtDateTime(ev.starts_at))}</div>
     <div class="tag">⏱ ${esc(fmtDuration(ev.expected_minutes))}</div>
   </div>`);
@@ -63,6 +63,12 @@ function eventMeta(ev) {
     meta.prepend(el('<div><span class="pill green">● Happening now</span></div>'));
   }
   return meta;
+}
+
+// What an event is, in one pill beside its action: Ended once it is over, whether its leader
+// closed it or its time ran out; until then its status.
+function eventPill(ev) {
+  return ev.is_over ? '<span class="pill muted">Ended</span>' : statusPill(ev.status);
 }
 
 // Asserted vs attested presence, wherever a check-in is shown, each named by what
@@ -117,11 +123,11 @@ function actionEl(evt, onDone, { stopNav = false } = {}) {
     return btn;
   }
 
-  // Over: no action, a thank-you chip (with hours) or a plain "Ended" chip.
+  // Over: no action, beside its Ended (eventPill) a thank-you chip with my hours, or nothing.
   if (evt.is_over) {
-    return el(evt.my_hours_here > 0
-      ? `<span class="pill green">🎉 ${esc(evt.my_hours_here)}h</span>`
-      : '<span class="pill muted">Ended</span>');
+    return evt.my_hours_here > 0
+      ? el(`<span class="pill green">🎉 ${esc(evt.my_hours_here)}h</span>`)
+      : document.createDocumentFragment();
   }
 
   // RSVP'd (not yet on site): the button says so, ✓ Going, and tapping it offers
@@ -191,7 +197,7 @@ function projectCard(p) {
       details.append(eventMeta(evt));
       row.append(details);
       const cell = el('<div class="action-cell"></div>');
-      cell.append(el(statusPill(evt.status)));
+      cell.append(el(eventPill(evt)));
       cell.append(actionEl(evt, async () => {
         await refreshMe();
         const fresh = await api('/events/' + evt.id);
@@ -228,8 +234,12 @@ function eventRecords(evt) {
 // ---- list -------------------------------------------------------------------
 
 export async function listView() {
-  let scope = 'upcoming';
-  let q = '';
+  // The tab and the search are kept in this page's history entry (history.state), so Back to the
+  // feed finds them as they were left; Home, tapped, is a new entry: the feed afresh.
+  const kept = (history.state && history.state.feed) || {};
+  let scope = kept.scope || 'upcoming';
+  let q = (kept.q || '').trim();
+  const keep = () => history.replaceState({ ...history.state, feed: { scope, q: search.value } }, '');
 
   const results = el('<div class="stack"></div>');
 
@@ -239,7 +249,7 @@ export async function listView() {
   // into the project cards — same screen, same scroll, different card shape.
   for (const [key, txt] of [['upcoming', 'Upcoming'], ['following', 'Following'], ['past', 'Past'], ['mine', 'Mine']]) {
     const b = el(`<button class="act grow">${txt}</button>`);
-    b.onclick = () => { if (scope === key) return; scope = key; setActive(); load(); };
+    b.onclick = () => { if (scope === key) return; scope = key; keep(); setActive(); load(); };
     tabBtns[key] = b;
     tabs.append(b);
   }
@@ -247,8 +257,10 @@ export async function listView() {
   setActive();
 
   const search = el('<input type="search" placeholder="Search projects" autocomplete="off">');
+  search.value = kept.q || '';
   let timer;
   search.oninput = () => {
+    keep();
     clearTimeout(timer);
     timer = setTimeout(() => { q = search.value.trim(); load(); }, 250);
   };
@@ -579,7 +591,7 @@ function eventRow(event, amLeader, { nextUp = false } = {}) {
     }
     row.append(left);
     const cell = el('<div class="action-cell"></div>');
-    cell.append(el(statusPill(ev.status)));
+    cell.append(el(eventPill(ev)));
     cell.append(actionEl(ev, async () => {
       await refreshMe();
       const fresh = await api('/events/' + ev.id);
@@ -736,7 +748,7 @@ export async function eventDetailView(eventId) {
     left.append(eventMeta(e));
     top.append(left);
     const cell = el('<div class="action-cell"></div>');
-    cell.append(el(statusPill(e.status)));
+    cell.append(el(eventPill(e)));
     if (e.my_open_participation) cell.append(attestPill(e.my_open_participation.attested));
     cell.append(actionEl(e, async () => {
       await refreshMe();
@@ -874,30 +886,42 @@ export async function leadView(eventId) {
   root.append(el(`<h1>${esc(project.title)}</h1>`));
 
   // ---- QR + code ---- first under the title: the leader holds it up, and on a
-  // phone's first screen (an iPhone 14 in Safari) the whole code shows.
+  // phone's first screen (an iPhone 14 in Safari) the whole code shows. Once the event is
+  // over it checks nobody in: it stays only while someone still here can scan it to check
+  // out (till auto-checkout), and no new one is made.
   const qrCard = el('<section class="card stack center"></section>');
-  const qrBox = el('<div class="qr"></div>');
-  const qrImg = el('<img alt="Check-in QR code">');
-  apiBlobURL(`/events/${eventId}/qr.svg`)
-    .then((u) => { qrImg.src = u; })
-    .catch(() => { qrBox.append(el('<div class="muted">QR unavailable</div>')); });
-  qrBox.append(qrImg);
-  qrCard.append(qrBox);
-  qrCard.append(el(`<div class="code">${esc(ev.checkin_code)}</div>`));
-  // The link to open, for one who reads it out or copies it: whole and inside the card.
-  qrCard.append(el(`<div class="muted small">or open <span class="code url">${esc(location.host)}/#/c/${esc(ev.checkin_code)}</span></div>`));
-  qrCard.append(el(`<a class="act primary block" href="#/c/${esc(ev.checkin_code)}">Check in yourself</a>`));
-
-  const regen = el('<button class="act ghost block">Regenerate code</button>');
-  regen.onclick = async () => {
-    if (!confirm('Regenerate the check-in code? The current QR and code will stop working.')) return;
-    try {
-      await api(`/events/${eventId}/code/regenerate`, { method: 'POST' });
-      toast('New code generated');
-      refresh();
-    } catch (e) { toastErr(e); }
-  };
-  qrCard.append(regen);
+  const closed = 'This event is over, so check-in is closed.';
+  if (ev.is_over && !ev.checked_in_count) {
+    qrCard.append(el(`<p class="muted">${closed}</p>`));
+  } else {
+    if (ev.is_over) qrCard.append(el(`<p class="muted">${closed} Anyone still here can scan it to check out.</p>`));
+    const qrBox = el('<div class="qr"></div>');
+    const qrImg = el('<img alt="Check-in QR code">');
+    apiBlobURL(`/events/${eventId}/qr.svg`)
+      .then((u) => { qrImg.src = u; })
+      .catch(() => { qrBox.append(el('<div class="muted">QR unavailable</div>')); });
+    qrBox.append(qrImg);
+    qrCard.append(qrBox);
+    qrCard.append(el(`<div class="code">${esc(ev.checkin_code)}</div>`));
+    // The link to open, for one who reads it out or copies it: whole and inside the card.
+    qrCard.append(el(`<div class="muted small">or open <span class="code url">${esc(location.host)}/#/c/${esc(ev.checkin_code)}</span></div>`));
+    // My own, as I stand: checked in, I check out there; else I check in, while I still can.
+    if (ev.my_open_participation || !ev.is_over) {
+      qrCard.append(el(`<a class="act primary block" href="#/c/${esc(ev.checkin_code)}">${ev.my_open_participation ? 'Check out yourself' : 'Check in yourself'}</a>`));
+    }
+    if (!ev.is_over) {
+      const regen = el('<button class="act ghost block">Regenerate code</button>');
+      regen.onclick = async () => {
+        if (!confirm('Regenerate the check-in code? The current QR and code will stop working.')) return;
+        try {
+          await api(`/events/${eventId}/code/regenerate`, { method: 'POST' });
+          toast('New code generated');
+          refresh();
+        } catch (e) { toastErr(e); }
+      };
+      qrCard.append(regen);
+    }
+  }
   root.append(qrCard);
 
   const metaSlot = el('<div></div>');

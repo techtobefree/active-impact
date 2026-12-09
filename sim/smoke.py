@@ -131,8 +131,8 @@ def smoke(day: dt.date):
     act("ken", "click", "Post", expect="Logged to Govalle Park creek cleanup")
     act("ken", "look", expect=r"\[photo: three full black trash bags")
 
-    # Once an event is over its page says Ended and offers no Check out (a finding for the runs to
-    # rank); the check-in page a code opens still does.
+    # Once an event is over its page says Ended and, to someone still checked in, offers Check out,
+    # as the check-in page a code opens does.
     step("noon: the cleanup is over; Ken scans Rosa's code again from the app bar, checks out, "
          "and holds two tokens for two hours")
     world("advance", "2h", expect="12:00 PM")

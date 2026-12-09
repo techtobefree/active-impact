@@ -87,14 +87,14 @@ def test_resolve_invalid_code_404(register):
     assert r.status_code == 404 and r.json()["detail"] == "invalid_code"
 
 
-def test_resolve_closed_event_is_invalid_code(register):
+def test_resolve_closed_event_says_it_is_over(register):
     owner, _o, _ = register("owner")
     ev = first_event(make_project(owner))
     code = ev["checkin_code"]
     assert owner.post(f"/api/events/{ev['id']}/close").status_code == 200
-    # I11: a completed event's code no longer resolves.
+    # A completed event's code is still its code: it resolves, as over (tests/test_event_over.py).
     r = owner.get(f"/api/checkin/{code}")
-    assert r.status_code == 404 and r.json()["detail"] == "invalid_code"
+    assert r.status_code == 200 and r.json()["event"]["is_over"] is True
 
 
 def test_resolve_shows_my_open_participation(register):
@@ -157,12 +157,13 @@ def test_agree_invalid_code_404(register):
     assert r.status_code == 404 and r.json()["detail"] == "invalid_code"
 
 
-def test_agree_closed_event_404(register):
+def test_agree_closed_event_is_refused_as_over(register):
     owner, _o, _ = register("owner")
     ev = first_event(make_project(owner))
     owner.post(f"/api/events/{ev['id']}/close")
+    # I11: no check-in at a completed event.
     r = check_in(owner, f"/api/checkin/{ev['checkin_code']}/agree")
-    assert r.status_code == 404 and r.json()["detail"] == "invalid_code"
+    assert r.status_code == 409 and r.json()["detail"] == "event_over"
 
 
 def test_leader_checks_in_through_agree(register):

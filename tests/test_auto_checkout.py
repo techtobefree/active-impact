@@ -91,8 +91,8 @@ def test_a_forgotten_check_in_is_checked_out_at_the_planned_end(register):
     # His own screen says so afterwards: no Check out, the time it closed and what it earned.
     mine = ken.get(f"/api/events/{ev['id']}").json()
     assert mine["my_open_participation"] is None
-    auto = mine["my_auto_checkout"]
-    assert (auto["minutes"], auto["tokens_awarded"]) == (115, 2)
+    [auto] = mine["my_checkouts"]
+    assert (auto["minutes"], auto["tokens_awarded"], auto["auto_checked_out"]) == (115, 2, True)
 
 
 def test_until_the_cap_nothing_closes_and_a_tap_counts_to_the_tap(register):
@@ -232,10 +232,10 @@ def test_the_check_in_screen_says_so_before_and_after(register, phone):
 
     _started(ev["id"], 250)
     phone.reload()
-    phone.get_by_text("Checked out at the planned end").wait_for()
+    phone.get_by_text("This event is over").wait_for()
     after = phone.locator("#view").inner_text()
-    assert "You hadn't checked out" in after
-    assert "2 tokens" in after
+    assert "You hadn't checked out, so the app did it for you at" in after
+    assert "the event's planned end: 1h 55m, ＋2 tokens." in after
     assert phone.get_by_role("button", name="Check out").count() == 0
 
 
