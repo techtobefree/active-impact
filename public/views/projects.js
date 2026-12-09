@@ -735,7 +735,12 @@ function editEventControl(ev) {
         { name: 'expected_minutes', label: 'Expected minutes', type: 'number', required: true, min: 1, step: 1, value: ev.expected_minutes },
       ],
       onSubmit: async (body) => {
-        if (body.starts_at) body.starts_at = new Date(body.starts_at).toISOString();
+        // Only what was changed is sent. The start read back from the wall clock is to the
+        // minute, and in the hour that comes twice when the clocks fall back it is the first
+        // one; a length over 12 hours, planned before that bound, would be refused if sent.
+        if (body.starts_at === localDT(ev.starts_at)) delete body.starts_at;
+        else if (body.starts_at) body.starts_at = new Date(body.starts_at).toISOString();
+        if (body.expected_minutes === ev.expected_minutes) delete body.expected_minutes;
         if (coords) { body.lat = coords.lat; body.lon = coords.lon; }
         await api(`/events/${ev.id}`, { method: 'PATCH', body });
         toast('Event saved');
