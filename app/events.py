@@ -369,7 +369,10 @@ def close_event(event_id: int, user: dict = Depends(current_user)):
 
 @router.post("/events/{event_id}/code/regenerate")
 def regenerate_code(event_id: int, user: dict = Depends(current_user)):
-    _require_leader(event_id, user["id"])
+    """A new code while the event is not over. Once it is, the code checks nobody in, and
+    anyone still there checks out with it, so it stays (409 event_over, as an invite)."""
+    if _require_leader(event_id, user["id"])["is_over"]:
+        raise api_error(409, "event_over")
     code = new_code()
     with db.tx() as c:
         c.execute(

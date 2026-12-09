@@ -215,6 +215,23 @@ def test_the_leaders_screen_of_an_event_over_offers_no_check_in(register, phone)
     expect(yourself).to_have_text("Check out yourself")
 
 
+def test_an_event_over_keeps_its_code_whoever_asks_for_a_new_one(register):
+    """The lead screen hides Regenerate once the event is over, but one left open across
+    the end still has it: the server refuses it as it refuses an invite there, and the
+    code stays the one anyone still there checks out with. Over by its leader or by time."""
+    rosa, _r, _ = register("rosa")
+    ken, _k, _ = register("ken")
+    late = first_event(make_project(rosa, title="Shoal Creek planting", expected_minutes=120))
+    _event_code_check_in(ken, late)
+    db.query("UPDATE events SET starts_at = now() - interval '150 minutes' WHERE id = %s", (late["id"],))
+    closed = _came_and_closed(rosa, ken)
+
+    for ev in (late, closed):
+        r = rosa.post(f"/api/events/{ev['id']}/code/regenerate")
+        assert (r.status_code, r.json().get("detail")) == (409, "event_over"), r.text
+        assert rosa.get(f"/api/events/{ev['id']}").json()["checkin_code"] == ev["checkin_code"]
+
+
 def test_the_leaders_screen_reads_as_opened_fresh_once_the_last_one_here_checks_out(register, phone):
     """Live (the roster stream): the code held up is never redrawn while someone here may scan
     it to check out; once no one is, the screen reads as an event over opened fresh does."""
