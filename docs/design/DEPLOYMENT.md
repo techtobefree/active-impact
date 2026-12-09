@@ -11,7 +11,7 @@ On the box, `/opt/active-impact` holds:
 - `.env`: the box's own, never in git; `.env.example` says what each line is.
 - `docker-compose.prod.yml`: app -> Postgres, neither publishing a port, and `backup`, a backup a
   day; with `backup.sh` (`scripts/backup.sh`), copied there by each deploy.
-- `backups/`: the newest 30 backups, the daily ones and one before each deploy (Backups, below).
+- `backups/`: the newest 30 daily backups and the newest 30 made before a deploy (Backups, below).
 
 `Caddyfile` is Active Impact's site, written by each deploy to `/root/lit/sites/active-impact.caddy`
 (Lit's Caddy imports `/root/lit/sites/*`). Lit's Caddy reaches the app on Active Impact's network by
@@ -71,8 +71,9 @@ as a restore makes the database anew.
 The `backup` service (`docker-compose.prod.yml`) makes one a day: `scripts/backup.sh daily` dumps
 the database into `/opt/active-impact/backups/<UTC time>-daily.sql.gz`, the first as the service
 starts (after a reboot too, once Postgres is up), then one each 24 hours. Each deploy runs the same
-script in the service before it ships (`<UTC time>.sql.gz`). Each run keeps the newest 30 of both
-and removes no other file. A dump that fails leaves no file and removes none; the service logs it
+script in the service before it ships (`<UTC time>.sql.gz`). Each run keeps the newest 30 of each
+kind, counted apart: the daily ones are the history, a deploy's are undo points, and a day of many
+deploys crowds out no daily one. It removes no other file. A dump that fails leaves no file and removes none; the service logs it
 (`docker compose -f docker-compose.prod.yml logs backup`) and tries again a day later. One now, by
 the service's own loop (its first pass, as it starts):
 
@@ -82,7 +83,7 @@ scripts/box.sh 'cd /opt/active-impact && docker compose -f docker-compose.prod.y
 
 Off the box: no owner runs this app, so nothing here runs daily. Each deploy brings every backup
 of the box's not yet here into the dev box's `/shared/impact-live/backups/`, which keeps the newest
-30 too, and says in a ✗ line when the box's newest daily backup is over 26 hours old: the service
+30 of each kind the same way, and says in a ✗ line when the box's newest daily backup is over 26 hours old: the service
 has stopped making them. By hand: `scripts/pull-backups.sh`.
 
 ## Restore

@@ -1,8 +1,9 @@
 """The box's backups (docs/design/DEPLOYMENT.md, "Backups"): scripts/backup.sh, which the backup
-service runs each day and deploy.sh before each ship, keeps the newest 30 and never another file, and
-a failed dump leaves no half file and removes none; scripts/pull-backups.sh brings home those of the
-box's not yet here, whole or not at all, keeps the newest 30 here, and says in a loud line when the
-box's newest daily backup is over 26 hours old. A fake pg_dump and a fake ssh stand in for the
+service runs each day and deploy.sh before each ship, keeps the newest 30 of each kind, the daily
+ones and the deploy's, counted apart, and never another file, and a failed dump leaves no half file
+and removes none; scripts/pull-backups.sh brings home those of the box's not yet here, whole or not
+at all, keeps the newest 30 of each kind here the same way, and says in a loud line when the box's
+newest daily backup is over 26 hours old. A fake pg_dump and a fake ssh stand in for the
 database and the box; the scripts are the real ones."""
 import os
 import re
@@ -58,40 +59,47 @@ def _backup(tmp: Path, d: Path, *args: str, fail: bool = False):
     return subprocess.run(["sh", str(BACKUP), *args], cwd=d, env=env, capture_output=True, text=True)
 
 
-def _old_backups() -> list[str]:
-    """34 backups of the deploy's and the loop's, an hour apart, the newest an hour ago."""
-    return [_name(h, daily=h % 3 == 0) for h in range(1, 35)]
+def _dailies(n: int, after: float = 1) -> list[str]:
+    """n of the loop's, a day apart, the newest `after` hours ago."""
+    return [_name(after + 24 * k, daily=True) for k in range(n)]
 
 
-def test_a_daily_backup_keeps_the_newest_30_and_no_other_file_goes(tmp_path):
-    d, old = tmp_path / "backups", _old_backups()
-    _fill(d, old + JUNK)
+def _deploys(n: int, after: float = 0.5, apart: float = 1) -> list[str]:
+    """n of the deploy's, `apart` hours apart, the newest `after` hours ago."""
+    return [_name(after + apart * k) for k in range(n)]
+
+
+def test_a_daily_backup_keeps_the_newest_30_dailies_and_no_other_file_goes(tmp_path):
+    d, dailies, deploys = tmp_path / "backups", _dailies(34), _deploys(34)
+    _fill(d, dailies + deploys + JUNK)
     r = _backup(tmp_path, d, "daily")
     assert r.returncode == 0, r.stderr
     made = r.stdout.strip()
     assert re.fullmatch(r"\d{8}-\d{6}-daily\.sql\.gz", made)
     assert (d / made).read_text() == "half a dump, the rest"
-    assert _backups(d) == sorted([made] + sorted(old)[-29:])  # the new one and the 29 newest before it
+    # the new one and the 29 newest dailies before it, beside the 30 newest deploy's, counted apart
+    assert _backups(d) == sorted([made] + sorted(dailies)[-29:] + sorted(deploys)[-30:])
     assert all((d / j).exists() for j in JUNK)
 
 
-def test_the_deploys_backup_is_counted_with_the_dailies(tmp_path):
-    d = tmp_path / "backups"
-    _fill(d, _old_backups())
-    r = _backup(tmp_path, d)
+def test_thirty_five_deploy_backups_after_thirty_dailies_leave_all_thirty_dailies(tmp_path):
+    d, dailies, deploys = tmp_path / "backups", _dailies(30, after=40), _deploys(34)
+    _fill(d, dailies + deploys + JUNK)
+    r = _backup(tmp_path, d)  # the 35th deploy's
     assert r.returncode == 0, r.stderr
     made = r.stdout.strip()
     assert re.fullmatch(r"\d{8}-\d{6}\.sql\.gz", made)
-    assert len(_backups(d)) == 30 and made in _backups(d)
+    assert _backups(d) == sorted(dailies + [made] + sorted(deploys)[-29:])
+    assert all((d / j).exists() for j in JUNK)
 
 
 def test_a_failed_dump_leaves_no_half_file_and_removes_none(tmp_path):
-    d, old = tmp_path / "backups", _old_backups()
+    d, old = tmp_path / "backups", _dailies(34) + _deploys(34)
     _fill(d, old + JUNK)
     r = _backup(tmp_path, d, "daily", fail=True)
     assert r.returncode != 0
     assert "connection lost" in r.stderr
-    assert sorted(os.listdir(d)) == sorted(old + JUNK)  # nothing new, not a part, and all 34 kept
+    assert sorted(os.listdir(d)) == sorted(old + JUNK)  # nothing new, not a part, and all 68 kept
 
 
 # ---- scripts/pull-backups.sh, here --------------------------------------------------------------
@@ -116,23 +124,31 @@ def _box(tmp: Path, names) -> Path:
     return d
 
 
-def test_brings_home_each_of_the_boxs_not_yet_here_and_keeps_the_newest_30(tmp_path):
-    # 35: the deploy's half an hour ago, the newest daily 2 h ago, then one each 6 h
-    there = [_name(0.5), _name(2, daily=True)] + [_name(h, daily=h % 24 == 0) for h in range(6, 34 * 6, 6)]
-    box = _box(tmp_path, there)
+def test_brings_home_each_of_the_boxs_not_yet_here_and_keeps_the_newest_30_of_each_kind(tmp_path):
+    dailies, deploys = _dailies(32, after=2), _deploys(35)
+    box = _box(tmp_path, dailies + deploys)
     here = tmp_path / "here"
-    _fill(here, [_name(h) for h in (900, 901, 902)] + ["keep-me.txt"])  # older than all the box's
-    (here / there[3]).write_text("already here")
+    _fill(here, _deploys(3, after=2000) + ["keep-me.txt"])  # older than all the box's
+    (here / deploys[3]).write_text("already here")
     r = _pull(tmp_path, here)
     assert r.returncode == 0, r.stdout + r.stderr
-    newest = sorted(there)[-30:]
-    assert _backups(here) == newest
-    assert (here / there[3]).read_text() == "already here"  # not brought again
-    assert all((here / n).read_text() == (box / n).read_text() for n in newest if n != there[3])
+    newest = sorted(dailies)[-30:] + sorted(deploys)[-30:]
+    assert _backups(here) == sorted(newest)
+    assert (here / deploys[3]).read_text() == "already here"  # not brought again
+    assert all((here / n).read_text() == (box / n).read_text() for n in newest if n != deploys[3])
     assert sorted(os.listdir(here)) == sorted(newest + ["keep-me.txt"])  # no part, the box's junk not here
-    assert "29 of the box's backups" in r.stdout
-    assert f"✓ the box's newest daily backup is {there[1]}" in r.stdout
+    assert "59 of the box's backups" in r.stdout
+    assert f"✓ the box's newest daily backup is {dailies[0]}" in r.stdout
     assert "✗" not in r.stdout
+
+
+def test_thirty_dailies_come_home_beside_thirty_five_deploy_backups_after_them(tmp_path):
+    dailies, deploys = _dailies(30, after=20), _deploys(35, after=0.25, apart=0.5)
+    _box(tmp_path, dailies + deploys)
+    here = tmp_path / "here"
+    r = _pull(tmp_path, here)
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert _backups(here) == sorted(dailies + sorted(deploys)[-30:])
 
 
 def test_one_brought_home_halfway_leaves_no_file_and_the_rest_come(tmp_path):
