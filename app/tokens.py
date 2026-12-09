@@ -133,8 +133,9 @@ def do_checkout(c, participation: dict, actor_user_id: int | None = None,
     event_id, project_id (expected_minutes/event_id come from the participation's
     event; project_id is the event's project -- callers join to supply them).
     ``actor_user_id`` is who performed the checkout (self, or a leader/closer).
-    ``at`` is when the time ran to, for auto_checkout only (the event's planned end,
-    which marks the row auto_checked_out); a person's check-out runs to now.
+    ``at`` is when the time ran to, for the app's check-out only (auto_checkout's and
+    check_out_elsewhere's: the event's planned end, which marks the row auto_checked_out);
+    a person's check-out runs to now.
     Returns the updated row, or None if it was already checked out by a racing
     request (the guarded UPDATE matched no row). Used by the checkout endpoint,
     event close and auto_checkout.
@@ -173,18 +174,29 @@ def do_checkout(c, participation: dict, actor_user_id: int | None = None,
     return row
 
 
+# The open check-ins and when each would run to untapped: the planned end, or the check-in
+# if that came later (an event moved earlier), so it is never negative.
+_OPEN = (
+    "SELECT p.id, p.user_id, p.checked_in_at, p.event_id, e.project_id, e.expected_minutes, "
+    "       GREATEST(p.checked_in_at, e.starts_at + make_interval(mins => e.expected_minutes)) AS ends_at, "
+    "       now() AS now "
+    "FROM participations p JOIN events e ON e.id = p.event_id "
+    "WHERE p.checked_out_at IS NULL "
+)
+
+
 def check_out_elsewhere(c, user_id: int, event_id: int) -> None:
     """One check-in open at a time, as a time clock has it: checking in at this event
-    checks the person out of any other they are still checked in at, as of now, as their
-    own tap there would, in the caller's tx. Nobody is at two events at once; left open,
-    one forgotten would be credited to its planned end (auto_checkout) over the time here."""
-    for part in c.execute(
-        "SELECT p.id, p.checked_in_at, p.event_id, e.project_id, e.expected_minutes "
-        "FROM participations p JOIN events e ON e.id = p.event_id "
-        "WHERE p.user_id = %s AND p.checked_out_at IS NULL AND p.event_id <> %s ORDER BY p.id",
-        (user_id, event_id),
-    ).fetchall():
-        do_checkout(c, part, actor_user_id=user_id)
+    checks the person out of any other they are still checked in at, in the caller's tx.
+    Nobody is at two events at once. It proves they left, not when: before that event's
+    planned end, as of now, as their own tap there would; after it, they forgot, so the
+    planned end, the app's, as auto_checkout's."""
+    for part in c.execute(_OPEN + "AND p.user_id = %s AND p.event_id <> %s ORDER BY p.id",
+                          (user_id, event_id)).fetchall():
+        if part["now"] < part["ends_at"]:
+            do_checkout(c, part, actor_user_id=user_id)
+        else:
+            do_checkout(c, part, at=part["ends_at"])
 
 
 def auto_checkout() -> None:
@@ -200,9 +212,8 @@ def auto_checkout() -> None:
     makes the event longer moves both the planned end and the cap. One query over the
     open check-ins (idx_participations_open), the people at an event right now; each
     found is closed in its own tx by do_checkout, which mints it once against any
-    racing tap, close or other request. Its time runs to the planned end, or to the
-    check-in if that came later (an event moved earlier), so it is never negative;
-    actor: nobody, the app.
+    racing tap, close or other request. Its time runs to ends_at (_OPEN); actor: nobody,
+    the app.
 
     It never takes the request down with it: a check-in that fails to close (its tx
     rolled back, nothing half-done) is logged and left open, the others still close,
@@ -212,11 +223,7 @@ def auto_checkout() -> None:
     """
     try:
         overdue = db.query(
-            "SELECT p.id, p.user_id, p.checked_in_at, p.event_id, e.project_id, e.expected_minutes, "
-            "       GREATEST(p.checked_in_at, e.starts_at + make_interval(mins => e.expected_minutes)) AS ends_at "
-            "FROM participations p JOIN events e ON e.id = p.event_id "
-            "WHERE p.checked_out_at IS NULL "
-            "AND now() > e.starts_at + make_interval(mins => e.expected_minutes) * %s "
+            _OPEN + "AND now() > e.starts_at + make_interval(mins => e.expected_minutes) * %s "
             "ORDER BY p.id",
             (MINT_CAP,),
         )

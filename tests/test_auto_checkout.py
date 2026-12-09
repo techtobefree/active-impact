@@ -331,3 +331,22 @@ def test_checking_in_at_another_event_checks_out_of_the_one_left_without_a_tap(r
     assert ken.get("/api/me").json()["balance"] == 2
     assert db.query_one("SELECT count(*) AS n FROM participations WHERE user_id = %s "
                         "AND checked_out_at IS NULL", (k["id"],))["n"] == 1
+
+
+def test_checking_in_elsewhere_after_the_planned_end_credits_the_planned_end_as_forgetting_does(register):
+    """Ken checked in at the 9-to-12 cleanup at 9:05, forgot to check out, and checks in at
+    the food drive at 2 PM. That proves he forgot there, not that he stayed: the cleanup is
+    credited to its planned end, 2h 55m and 3 tokens, the row the app's as auto-checkout's
+    is (G2), where as of now it was 4h 55m and 5."""
+    from tests.test_rsvp import make_project as project
+
+    rosa, cleanup, people = _event_with(register, "ken", expected_minutes=180)
+    ken, k, pid = people["ken"]
+    _started(cleanup["id"], 300)                 # 9:00 start, Ken came 9:05; it is 2 PM
+    drive = first_event(project(rosa, title="Food drive"))
+    assert check_in(ken, f"/api/events/{drive['id']}/checkin").status_code == 200
+    out = _part(pid)
+    assert (out["checked_out_at"], out["auto_checked_out"]) == (_end(cleanup["id"]), True)
+    assert (out["minutes"], [e["amount"] for e in _earned(pid)]) == (175, [3])
+    assert _check_outs(pid) == [{"actor_user_id": None, "minutes": 175, "tokens": 3}]
+    assert ken.get("/api/me").json()["balance"] == 3

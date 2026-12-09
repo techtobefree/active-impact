@@ -590,10 +590,11 @@ checkout(participation, at=now):              # runs inside one tx, self/leader/
 ```
 
 **One check-in open at a time** (`tokens.check_out_elsewhere`): checking in at an event,
-by any way in (its button, its code, a peer's code), first runs this same checkout, as of
-now and by the person, for any other event they are still checked in at. Nobody is at two
-events at once, and one left open would be credited to its planned end (below) over the
-time at the next.
+by any way in (its button, its code, a peer's code), first runs this same checkout for any
+other event the person is still checked in at, since nobody is at two events at once. It
+proves they left, not when: before that event's planned end `at` is now, by the person, as
+their tap; after it they forgot, so `at` is the planned end, the app's, as auto-checkout's
+(below).
 
 **Auto-checkout** (D6b, `tokens.auto_checkout`): every API request first finds the
 participations still open once `now() > starts_at + MINT_CAP × expected_minutes` (the
