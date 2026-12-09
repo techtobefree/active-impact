@@ -22,13 +22,15 @@ DATABASE_URL = os.environ.get(
     "DATABASE_URL", "postgres://postgres:postgres@localhost:5433/impact"
 )
 
-# Lazily-opened pool. Every pooled connection uses dict rows.
+# Lazily-opened pool. Every pooled connection uses dict rows, and is checked as it
+# is handed out: after Postgres restarts or drops connections, none handed out is dead.
 pool = ConnectionPool(
     DATABASE_URL,
     min_size=1,
     max_size=10,
     open=False,
     kwargs={"row_factory": dict_row},
+    check=ConnectionPool.check_connection,
 )
 
 

@@ -63,6 +63,8 @@ function paintBell(unread) {
   if (!bell) return;
   bell.classList.toggle('has-unread', unread > 0);
   bell.dataset.count = unread > 99 ? '99+' : String(unread || '');
+  // The dot is drawn by CSS, which a screen reader (and the sim's look) never hears.
+  bell.setAttribute('aria-label', unread > 0 ? `Notifications, ${bell.dataset.count} new` : 'Notifications');
 }
 
 export function updateBalance(me) {

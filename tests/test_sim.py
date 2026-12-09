@@ -585,8 +585,14 @@ def test_a_follower_gets_the_buzz_on_android_and_on_an_iphone_once_installed(tmp
         act(w, "rosa", "goto", project)
         act(w, "rosa", "click", "RSVP")
         waiting.join(15)
-        assert waited == ["a notification came: notifications shows it"]
-        lock = act(w, "ken", "notifications")
+        # His phone buzzes, and the bell on the screen he is on says it (its stream, G7):
+        # wait wakes on whichever comes first.
+        assert waited and (waited[0] == "a notification came: notifications shows it"
+                           or 'link "Notifications, 1 new"' in waited[0]), waited
+        deadline = time.monotonic() + 10
+        while (lock := act(w, "ken", "notifications")) == "no notifications":
+            assert time.monotonic() < deadline, "the notification never came"
+            time.sleep(0.2)
         assert re.fullmatch(r"notifications, newest first:\n1\. \(new\) \w+ \d+ [\d:]+ [AP]M, "
                             r"Rosa Delgado: is going to Govalle Park creek cleanup", lock), lock
         assert "(new)" not in act(w, "ken", "notifications")

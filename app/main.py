@@ -7,10 +7,13 @@ always wins and every other path falls through to the static shell.
 from __future__ import annotations
 
 import asyncio
+import logging
 import os
 import time
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
+import psycopg
 from fastapi import APIRouter, Depends, FastAPI, Header
 from fastapi.responses import JSONResponse
 from fastapi.sse import EventSourceResponse, ServerSentEvent
@@ -35,6 +38,13 @@ from app.push import router as push_router
 from app.invites import router as invites_router
 
 PUBLIC = Path(__file__).resolve().parent.parent / "public"
+log = logging.getLogger("live")
+
+# The pages' streams count their bells here, two at a time. A wake of every open page (a
+# person many follow RSVPs, the listener back from losing Postgres) queues here, holding no
+# thread and no connection, and leaves the pool and the CPU to ordinary requests: 500 pages
+# woken at once, counting on every thread there was, held the feed for 4 s.
+_counting = ThreadPoolExecutor(max_workers=2, thread_name_prefix="bell")
 
 # The build: the commit deploy.sh shipped (VERSION, docker-compose.prod.yml), else when this process
 # started (dev). An open page hears it from its stream (/api/me/stream) and reloads on a new one.
@@ -78,18 +88,25 @@ def version():
 async def page_stream(
     user: dict = Depends(current_user), authorization: str | None = Header(default=None)
 ):
-    """An open page's stream (G7), for any session, a guest's too: ``version``, the build,
-    on connect; then ``unread``, the bell's count, on connect and each time it changes
-    for me (app/live.py's 'bell'). Between, only a keepalive comment. Once my session is
-    gone it ends, at its next count. The page holds it only while someone looks at it."""
+    """An open page's stream (G7), for any session, a guest's too: on connect, once it has
+    counted, ``version`` (the build) and ``unread`` (the bell's count); then ``unread`` each
+    time it changes for me (app/live.py's 'bell'). Between, only a keepalive comment. Once
+    my session is gone it ends at its next count; a count that fails ends it with a line in
+    the log. The page holds it only while someone looks at it."""
     token = bearer(authorization)
     await asyncio.to_thread(live.listen)
-    yield ServerSentEvent(event="version", data=VERSION)
     sent = None
     async for _ in live.changes("bell", user["id"]):
-        count = await asyncio.to_thread(social.bell, token)
+        try:
+            count = await asyncio.get_running_loop().run_in_executor(_counting, social.bell, token)
+        except psycopg.Error as e:   # the pool empty, the database down: the page comes back
+            log.warning("a page's stream could not count its bell, so it ends: %s",
+                        str(e).splitlines()[0])
+            return
         if count is None:
             return
+        if sent is None:   # it speaks once it has counted: the page's backoff resets on it
+            yield ServerSentEvent(event="version", data=VERSION)
         if count != sent:
             sent = count
             yield ServerSentEvent(event="unread", data=count)

@@ -40,7 +40,10 @@ _thread: threading.Thread | None = None
 def _wake(key: tuple[str, int] | None) -> None:
     """Wake the streams on one (channel, id), or on all of them (None)."""
     with _lock:
-        streams = [s for k, ss in _streams.items() if key in (None, k) for s in ss]
+        if key is None:
+            streams = [s for ss in _streams.values() for s in ss]
+        else:   # one look-up, however many pages are open (5,000 followers, 5,000 wakes)
+            streams = list(_streams.get(key, ()))
     for loop, changed in streams:
         try:
             loop.call_soon_threadsafe(changed.set)
@@ -49,17 +52,27 @@ def _wake(key: tuple[str, int] | None) -> None:
 
 
 def _listen() -> None:
+    lost = None   # since when this listener has been without Postgres
     while True:
         try:
             with psycopg.connect(db.DATABASE_URL, autocommit=True) as conn:
                 for channel in CHANNELS:
                     conn.execute(f"LISTEN {channel}")
+                if lost is not None:
+                    log.warning("the live listener has Postgres again, after %.0f s",
+                                time.monotonic() - lost)
+                    lost = None
                 _wake(None)   # whatever changed while nobody was listening
                 _listening.set()
                 for note in conn.notifies():
                     _wake((note.channel, int(note.payload)))
+        except psycopg.Error as e:   # an outage says so once, not each second of it
+            if lost is None:
+                lost = time.monotonic()
+                log.warning("the live listener lost Postgres (%s); trying again each second",
+                            str(e).splitlines()[0])
         except Exception:
-            log.exception("the live listener lost Postgres; listening again")
+            log.exception("the live listener failed; listening again")
         time.sleep(1)
 
 

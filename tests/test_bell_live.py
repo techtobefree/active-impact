@@ -179,6 +179,163 @@ def test_every_table_the_bell_reads_wakes_it(register, monkeypatch):
     assert read - wakes == set(), f"the bell reads {sorted(read - wakes)}, which wake no one"
 
 
+# ---- what the hunt found (G7) -------------------------------------------------
+
+def test_a_wake_costs_the_same_however_many_pages_are_open(monkeypatch):
+    """5,000 followers RSVP's wakes, none of them with a page open: the listener looks each
+    up, rather than going through every open page for each (2,000 open took 1.5 s)."""
+    import asyncio
+
+    loop = asyncio.new_event_loop()
+    monkeypatch.setattr(live, "_streams", {("bell", i): {(loop, asyncio.Event())} for i in range(2000)})
+    start = time.perf_counter()
+    for k in range(5000):
+        live._wake(("bell", 10**6 + k))
+    assert time.perf_counter() - start < 0.15
+    loop.close()
+
+
+def test_a_count_that_fails_says_nothing_and_ends_with_one_line(register, live_server, monkeypatch, caplog):
+    """The page resets its backoff when the server speaks. Had the build gone first, a count
+    that keeps failing (the pool empty, the database down) would bring every page back
+    within a second, for ever: so the stream speaks only once it has counted."""
+    import psycopg
+
+    from app import social
+
+    def down(token):
+        raise psycopg.OperationalError("connection is lost")
+
+    monkeypatch.setattr(social, "bell", down)
+    _c, _u, token = register("ken_down")
+    with httpx.Client(base_url=live_server, timeout=5) as h, _open(h, token) as s:
+        assert list(_events(s.iter_lines())) == []
+    lines = [r for r in caplog.records if r.name == "live"]
+    assert [r.levelname for r in lines] == ["WARNING"], lines
+    assert "connection is lost" in lines[0].getMessage() and not lines[0].exc_info
+
+
+def test_a_connection_postgres_dropped_is_never_handed_out():
+    """Postgres restarted, or dropped its connections: the pool checks one before handing it
+    out, so no request (and no stream's count) gets one that is dead."""
+    import psycopg
+
+    db.query("SELECT 1")
+    with psycopg.connect(db.DATABASE_URL, autocommit=True) as c:
+        c.execute("SELECT pg_terminate_backend(pid) FROM pg_stat_activity "
+                  "WHERE datname = current_database() AND pid <> pg_backend_pid()")
+    assert db.query("SELECT 1 AS one") == [{"one": 1}]
+
+
+def test_open_streams_live_through_postgres_dropping_its_connections(register, live_server):
+    """The listener comes back and wakes every stream (whatever changed meanwhile); each
+    counts on a good connection, says nothing new, and goes on."""
+    import psycopg
+
+    ken, _k, token = register("ken_restart")
+    june, ju, _ = register("june_restart")
+    eid = _event(register("rosa_restart")[0])
+    assert ken.post(f"/api/users/{ju['id']}/follow").status_code == 200
+    with httpx.Client(base_url=live_server, timeout=8) as h, _open(h, token) as s:
+        events = _events(s.iter_lines())
+        assert next(events)[0] == "version"
+        assert _unread(events) == 0
+        with psycopg.connect(db.DATABASE_URL, autocommit=True) as c:
+            c.execute("SELECT pg_terminate_backend(pid) FROM pg_stat_activity "
+                      "WHERE datname = current_database() AND pid <> pg_backend_pid()")
+        _wait(lambda: live._listening.is_set(), 5)
+        time.sleep(1.5)                                       # the listener is back
+        assert june.post(f"/api/events/{eid}/rsvp").status_code == 200
+        assert _unread(events) == 1
+
+
+def test_a_wake_of_every_open_page_counts_two_at_a_time(register, live_server, monkeypatch):
+    """The listener back from losing Postgres wakes every open page; a person many follow
+    RSVPs. Their counts queue and go two at a time, so the pool and the CPU stay free for
+    ordinary requests (500 woken at once had held the feed for 4 s)."""
+    import asyncio
+
+    from app import social
+
+    real, calls, running, most = social.bell, [], [0], [0]
+    lock = threading.Lock()
+
+    def bell(token):
+        with lock:
+            calls.append(token)
+            running[0] += 1
+            most[0] = max(most[0], running[0])
+        try:
+            time.sleep(0.02)
+            return real(token)
+        finally:
+            with lock:
+                running[0] -= 1
+
+    monkeypatch.setattr(social, "bell", bell)
+    tokens = [register(f"woken_{i}")[2] for i in range(30)]
+    ready, held = threading.Event(), {}
+
+    async def hold():
+        held["loop"], held["stop"], seen = asyncio.get_running_loop(), asyncio.Event(), [0]
+        async with httpx.AsyncClient(base_url=live_server, timeout=20) as h:
+            async def page(token):
+                async with h.stream("GET", "/api/me/stream",
+                                    headers={"Authorization": "Bearer " + token}) as s:
+                    first = True
+                    async for line in s.aiter_lines():
+                        if first and line.startswith("event: unread"):
+                            first, seen[0] = False, seen[0] + 1
+                            if seen[0] == len(tokens):
+                                ready.set()
+            pages = [asyncio.create_task(page(t)) for t in tokens]
+            await held["stop"].wait()
+            for p in pages:
+                p.cancel()
+            await asyncio.gather(*pages, return_exceptions=True)
+
+    holder = threading.Thread(target=asyncio.run, args=(hold(),))
+    holder.start()
+    try:
+        assert ready.wait(30)
+        calls.clear()
+        most[0] = 0
+        live._wake(None)
+        _wait(lambda: len(calls) == len(tokens), 10)
+        _wait(lambda: running[0] == 0)
+        assert most[0] <= 2, most[0]
+    finally:
+        if "loop" in held:
+            held["loop"].call_soon_threadsafe(held["stop"].set)
+        holder.join(10)
+
+
+def test_the_listener_says_once_that_it_lost_postgres_and_once_that_it_has_it_again(monkeypatch, caplog):
+    """An outage was a traceback a second (9 for 8 s down) and no word of the end."""
+    import psycopg
+
+    live.listen()
+    real, refused = psycopg.connect, [3]
+
+    def connect(*a, **k):
+        if refused[0]:
+            refused[0] -= 1
+            raise psycopg.OperationalError("connection refused")
+        return real(*a, **k)
+
+    def listening():
+        return db.query("SELECT 1 FROM pg_stat_activity WHERE datname = current_database() "
+                        "AND query LIKE 'LISTEN%%'")
+
+    monkeypatch.setattr(psycopg, "connect", connect)
+    db.query("SELECT pg_terminate_backend(pid) FROM pg_stat_activity "
+             "WHERE datname = current_database() AND query LIKE 'LISTEN%%'")
+    _wait(lambda: refused[0] == 0 and listening(), 10)
+    said = [r for r in caplog.records if r.name == "live"]
+    assert [(r.levelname, r.exc_info is None) for r in said] == [("WARNING", True), ("WARNING", True)], said
+    assert "lost Postgres" in said[0].getMessage() and "again" in said[1].getMessage()
+
+
 # ---- in a browser ------------------------------------------------------------
 
 def _uid(page):
@@ -230,10 +387,13 @@ def test_the_bell_lights_while_the_page_is_open_when_someone_i_follow_rsvps(regi
     _guest_open(phone)
     _follow(phone, ju["id"])
 
-    assert june.post(f"/api/events/{eid}/rsvp").status_code == 200
     bell = phone.locator("#bell")
+    expect(bell).to_have_accessible_name("Notifications")
+    assert june.post(f"/api/events/{eid}/rsvp").status_code == 200
     expect(bell).to_have_class("icon-btn bell has-unread", timeout=2000)
     expect(bell).to_have_attribute("data-count", "1")
+    # In words too: a screen reader, and the sim's look, hear what the dot shows.
+    expect(bell).to_have_accessible_name("Notifications, 1 new")
 
 
 VISIBILITY = """
@@ -252,12 +412,17 @@ def test_a_hidden_page_holds_no_stream_and_catches_up_when_seen_again(register, 
     rosa, _r, _ = register("rosa_hidden")
     eid = _event(rosa)
     phone.context.add_init_script(VISIBILITY)
+    phone.clock.install()
     uid = _guest_open(phone)
     _follow(phone, ju["id"])
 
     phone.evaluate("__setHidden(true)")
     _wait(lambda: not _listening(uid))
     assert june.post(f"/api/events/{eid}/rsvp").status_code == 200
+    asked = []
+    phone.on("request", lambda r: asked.append(r.url) if "/api/" in r.url else None)
+    phone.clock.run_for(60 * 60_000)                         # hidden an hour: it asks nothing
+    assert asked == [] and not _listening(uid)
 
     phone.evaluate("__setHidden(false)")
     _wait(lambda: _listening(uid))
@@ -280,6 +445,48 @@ def test_signing_out_closes_the_pages_stream_and_opens_the_new_guests(register, 
     guest = _uid(phone)
     assert guest != user["id"]
     _wait(lambda: _listening(guest))
+
+
+def test_two_tabs_one_hidden_hold_one_stream(phone):
+    phone.context.add_init_script(VISIBILITY)
+    uid = _guest_open(phone)
+    other = phone.context.new_page()
+    other.goto("/#/catalog")
+    other.locator("#bell[data-count]").wait_for(state="attached")
+    _wait(lambda: len(live._streams.get(("bell", uid), ())) == 2)
+    other.evaluate("__setHidden(true)")
+    _wait(lambda: len(live._streams.get(("bell", uid), ())) == 1)
+    other.evaluate("__setHidden(false)")
+    _wait(lambda: len(live._streams.get(("bell", uid), ())) == 2)
+
+
+def _account_form(page, mode, email, password="password123"):
+    page.goto("/#/register" if mode == "create" else "/#/login")
+    page.locator("input[name=email]").fill(email)
+    page.locator("input[name=password]").fill(password)
+    page.get_by_role("button", name="Create account" if mode == "create" else "Sign in").click()
+    page.wait_for_url("**/#/")
+
+
+def test_a_guest_who_makes_an_account_or_signs_in_holds_that_accounts_one_stream(register, phone):
+    """Making an account keeps the person (a new session): one stream, theirs. Signing in to
+    an old account merges the guest away: its stream ends, and the account's is the one open."""
+    guest = _guest_open(phone)
+    _account_form(phone, "create", "made@test.local")
+    _wait(lambda: len(live._streams.get(("bell", guest), ())) == 1)
+    _wait(lambda: sorted(k for k in live._streams if k[0] == "bell") == [("bell", guest)])
+
+    _c, old, _t = register("old_account")
+    phone.goto("/#/me")
+    phone.get_by_role("button", name="Sign out").click()     # a fresh guest, on Sign in
+    phone.wait_for_url("**/#/login")
+    _wait(lambda: phone.evaluate("JSON.parse(localStorage.getItem('ai_user')).id") != guest)
+    second = _uid(phone)
+    _wait(lambda: _listening(second))
+    _account_form(phone, "signin", "old_account@test.local")
+    _wait(lambda: not _listening(second))
+    _wait(lambda: len(live._streams.get(("bell", old["id"]), ())) == 1)
+    assert db.query_one("SELECT 1 FROM users WHERE id = %s", (second,)) is None   # merged away
 
 
 # ---- a deploy reaches an open page ------------------------------------------

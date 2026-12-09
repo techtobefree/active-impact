@@ -147,7 +147,8 @@ execute. Add one regression test-page check to manual verification: register as
   brand · **scan** · **🔔** · balance — scanning is the one drawn (inline-SVG) icon
   in the app, because it is the most-tapped control and no emoji reads as "QR
   code". The bell's unread dot is painted from the page's stream (`GET /me/stream`,
-  app.js), which says the count on connect and each time it changes: no timer.
+  app.js), which says the count on connect and each time it changes: no timer. Its
+  name says the count too ("Notifications, 3 new"), for a screen reader.
 - Bottom **tab nav** (fixed, **4 tabs**): 🏠 Home (the one feed — projects and
   their photos) · 🎁 Catalog · 🪙 Wallet · 👤 Me. The separate **Projects** tab is
   gone: home *is* projects now (FEED.md F2), and a tab that reopens the current
