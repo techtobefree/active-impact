@@ -370,7 +370,8 @@ def record_photo_maps(record_ids: list[int]) -> dict[int, int | None]:
 
 
 def record_event_maps(event_ids: list[int]) -> dict[int, dict]:
-    """Batch the event summary a record_card carries: which event, whose project."""
+    """Batch the event summary a record_card carries, and my participations
+    (users.my_participations): which event, whose project."""
     ids = [e for e in dict.fromkeys(event_ids) if e is not None]
     if not ids:
         return {}

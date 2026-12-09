@@ -357,3 +357,27 @@ dialog.ask-name label { margin-top: 0; }
   background: var(--ink); color: var(--bg); padding: .6rem 1rem; border-radius: 999px;
   font-size: .9rem; box-shadow: 0 4px 12px rgba(0,0,0,.2); max-width: 90%;
 }
+
+/* ---- the sign: the lead screen (#/events/:id/lead, .sign) printed is one page to pin up,
+   holding only what is marked .on-sign (the project's name, the place and date, the code)
+   and the words a stranger needs, which the screen leaves out (.sign-words). Its own size,
+   so it fits letter and A4 alike. ---- */
+.sign-words { display: none; }
+@media print {
+  @page { margin: .6in; }
+  body:has(.sign) *:not(.on-sign, .on-sign *, :has(.on-sign)) { display: none !important; }
+  body:has(.sign) { background: #fff; color: #000; padding: 0; }
+  body:has(.sign) main { max-width: none; padding: 0; }
+  .sign { display: flex; flex-direction: column; align-items: center; text-align: center; }
+  .sign > *, .sign .card > * { margin: 0 !important; }
+  .sign > h1 { order: -2; font-size: 30pt; }
+  .sign > .meta-slot { order: -1; margin-top: 12pt !important; }
+  .sign .meta { align-items: center; gap: 4pt; }
+  .sign .meta .tag { display: block; }
+  .sign .meta .tag, .sign .meta a { color: #000; font-size: 15pt; }
+  .sign .card { border: none; box-shadow: none; background: none; padding: 0; }
+  .sign .qr { padding: 0; margin-top: 22pt !important; }
+  .sign .qr img { width: 5in; height: 5in; max-width: none; }
+  .sign .sign-words { display: block; margin-top: 18pt !important; font-size: 17pt; }
+  .sign .sign-words p { margin: 0 0 6pt; }
+}

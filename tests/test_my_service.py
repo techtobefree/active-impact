@@ -1,0 +1,134 @@
+"""My service (G3): a volunteer's own record of where they served, on their Me page.
+
+Ken needs his hours on record for his instructor: his name, and under it each event he
+served at, with the project, the date, when he checked in and out, the hours, the tokens
+and who led it, on one screen he can hold up or screenshot. The hours and tokens are the
+roster's and the wallet's own, read from the same participation row, never worked out a
+second way. Who led it is the project's organizers, as its page names them.
+"""
+from __future__ import annotations
+
+import re
+
+from app import db
+from tests.conftest import choose_name
+from tests.test_plain_words import CLEANUP, _event_code_check_in, _phone_guest
+from tests.test_rsvp import first_event, make_project
+
+PAVILION = "Govalle Park pavilion"
+
+
+def _served(rosa, ken, minutes=182, title=CLEANUP):
+    """Rosa's event, Ken checked in there by its code ``minutes`` ago, then out himself."""
+    ev = first_event(make_project(rosa, title=title, location_text=PAVILION))
+    _event_code_check_in(ken, ev)
+    part = db.query_one(
+        "UPDATE participations SET checked_in_at = now() - make_interval(mins => %s) "
+        "WHERE event_id = %s RETURNING id", (minutes, ev["id"]))
+    r = ken.post(f"/api/participations/{part['id']}/checkout")
+    assert r.status_code == 200, r.text
+    return ev
+
+
+def test_my_participations_are_the_rosters_rows_and_the_wallets(register):
+    rosa, rosa_me, _ = register("rosa", display_name="Rosa Delgado")
+    ken, _k, _ = register("ken", display_name="Ken Okafor")
+    june, june_me, _ = register("june", display_name="June Whitaker")
+    ev = _served(rosa, ken)
+    pid = db.query_one("SELECT project_id FROM events WHERE id = %s", (ev["id"],))["project_id"]
+    assert rosa.post(f"/api/projects/{pid}/leaders", json={"email": "june@test.local"}).status_code == 201
+
+    r = ken.get("/api/me/participations")
+    assert r.status_code == 200, r.text
+    [mine] = r.json()
+    [row] = rosa.get(f"/api/events/{ev['id']}/roster").json()["participations"]
+    [earned] = [e for e in ken.get("/api/tokens/ledger").json() if e["kind"] == "earn"]
+    for k in ("id", "checked_in_at", "checked_out_at", "minutes", "tokens_awarded", "auto_checked_out"):
+        assert mine[k] == row[k], k
+    assert (mine["minutes"], mine["tokens_awarded"]) == (earned["minutes"], earned["amount"]) == (182, 3)
+    assert mine["event"] == {"id": ev["id"], "project_id": pid, "project_title": CLEANUP,
+                             "starts_at": ev["starts_at"]}
+    assert mine["leaders"] == [{"id": rosa_me["id"], "display_name": "Rosa Delgado"},
+                               {"id": june_me["id"], "display_name": "June Whitaker"}]
+
+    # Still checked in somewhere else: listed first, nothing earned yet.
+    planting = first_event(make_project(june, title="Shoal Creek planting"))
+    _event_code_check_in(ken, planting)
+    now, then = ken.get("/api/me/participations").json()
+    assert (now["event"]["id"], now["checked_out_at"], now["minutes"], now["tokens_awarded"]) == (
+        planting["id"], None, None, None)
+    assert now["leaders"] == [{"id": june_me["id"], "display_name": "June Whitaker"}]
+    assert then["id"] == mine["id"]
+
+    # Only my own: Rosa served nowhere, and Ken's are not hers.
+    assert rosa.get("/api/me/participations").json() == []
+
+
+def _session(phone, token, user):
+    """The phone signed in as this person, as the app keeps a session."""
+    phone.evaluate("([t, u]) => { localStorage.setItem('ai_token', t);"
+                   " localStorage.setItem('ai_user', JSON.stringify(u)); }", [token, user])
+
+
+def _service_card(phone):
+    """The first card under My service, whole once its rows have come."""
+    card = phone.locator("#view .service .card").first
+    card.wait_for()
+    return card
+
+
+def test_kens_me_has_his_name_and_under_it_each_event_he_served_at(register, phone):
+    """As the roster and the wallet have it, to the minute; a guest's Me and an account's."""
+    from playwright.sync_api import expect
+
+    rosa, rosa_me, rosa_token = register("rosa", display_name="Rosa Delgado")
+    ken, _ken_me = _phone_guest(phone)
+    choose_name(phone, "Ken Okafor")
+    # Before he has served anywhere, nothing of it.
+    phone.goto("/#/me")
+    expect(phone.locator("#view")).to_contain_text("My log")
+    expect(phone.locator("#view")).not_to_contain_text("My service")
+    ev = _served(rosa, ken)
+
+    phone.goto("/#/")
+    phone.goto("/#/me")
+    root = phone.locator("#view > .stack")
+    card = _service_card(phone)
+    # Under his name: the card with his name, then his service, before anything else.
+    expect(root.locator(":scope > :nth-child(1)")).to_contain_text("Ken Okafor")
+    expect(root.locator(":scope > :nth-child(2)")).to_contain_text("My service")
+    me_text = card.inner_text()
+    assert CLEANUP in me_text, me_text
+    assert "3h 2m of service · ＋3 🪙" in me_text, me_text
+    assert "Led by Rosa Delgado" in me_text, me_text
+    got = re.search(r"Checked in (.+?), checked out (.+)", me_text)
+    assert got, me_text
+    t_in, t_out = got[1].strip(), got[2].strip()
+    assert card.get_by_role("link", name=CLEANUP).get_attribute("href") == f"#/events/{ev['id']}"
+
+    # The wallet's row for that check-in: the same time served, earned at the time he checked out.
+    phone.goto("/#/wallet")
+    wallet = phone.locator("#view .card", has_text="Earned")
+    expect(wallet).to_contain_text("3h 2m of service")
+    expect(wallet).to_contain_text("+3 🪙")
+    assert t_out in wallet.inner_text(), (t_out, wallet.inner_text())
+
+    # Rosa's roster row for him: the same check-in and check-out, to the minute.
+    _session(phone, rosa_token, rosa_me)
+    phone.goto(f"/#/events/{ev['id']}/lead")
+    roster = phone.locator("#view .card", has_text="Agreed to waiver")
+    expect(roster).to_contain_text("Ken Okafor")
+    roster_text = roster.inner_text()
+    assert re.search(rf"checked in [^\n]*{re.escape(t_in)}", roster_text), (t_in, roster_text)
+    assert re.search(rf"Checked out [^\n]*{re.escape(t_out)} · 3h 2m · ＋3 🪙", roster_text), (t_out, roster_text)
+
+    # His account, made from that guest: the same, under his name.
+    r = ken.post("/api/auth/convert", json={"email": "ken@test.local", "password": "longhorns23"})
+    assert r.status_code == 200, r.text
+    _session(phone, r.json()["token"], r.json()["user"])
+    phone.goto("/#/")
+    phone.goto("/#/me")
+    expect(root.locator(":scope > :nth-child(1)")).to_contain_text("ken@test.local")
+    expect(root.locator(":scope > :nth-child(2)")).to_contain_text("My service")
+    assert _service_card(phone).inner_text() == me_text
+

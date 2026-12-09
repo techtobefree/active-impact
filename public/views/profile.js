@@ -2,7 +2,7 @@
 import { api, currentUser, getToken, setSession, clearSession, clearReturn } from '../api.js';
 import {
   el, esc, mount, addForm, avatarEl, spinner, toast, toastErr,
-  fmtDate, emptyState, errMessage, isStandalone, doInstall, TOKEN_RULE, boxId,
+  fmtDate, fmtDateTime, fmtTime, fmtDuration, emptyState, errMessage, isStandalone, doInstall, TOKEN_RULE, boxId,
 } from '../ui.js';
 import { refresh, refreshMe } from '../app.js';
 import { accountCard } from './auth.js';
@@ -17,6 +17,44 @@ function myLogSection() {
   wrap.append(el('<a class="act ghost block" href="#/log">＋ Log a service</a>'));
   wrap.append(myRecords());
   return wrap;
+}
+
+// "My service": under my name, each event I served at (GET /me/participations), so one
+// screen has my name and what I did, to hold up or screenshot for whoever needs the
+// hours. Its times, hours and tokens are the roster's and the wallet's own (the same
+// participation row). Nothing until I have checked in somewhere.
+function myServiceSection() {
+  const wrap = el('<div class="stack service"></div>');
+  api('/me/participations').then((rows) => {
+    if (!rows.length) { wrap.remove(); return; }
+    wrap.append(el('<div class="section-label">My service</div>'), ...rows.map(serviceRow));
+  }).catch((e) => {
+    wrap.append(el('<div class="section-label">My service</div>'), emptyState(errMessage(e)));
+  });
+  return wrap;
+}
+
+// One event I served at: the project, the date, when I checked in and out (a time on
+// another day than the check-in carries its date), the time served and the tokens, as
+// the wallet words them, and who led it, the project's organizers.
+function serviceRow(p) {
+  const day = fmtDate(p.checked_in_at);
+  const at = (iso) => (fmtDate(iso) === day ? fmtTime(iso) : fmtDateTime(iso));
+  const how = p.auto_checked_out ? ', at the planned end, by the app' : '';
+  const times = p.checked_out_at
+    ? `Checked in ${at(p.checked_in_at)}, checked out ${at(p.checked_out_at)}${how}`
+    : `Checked in ${at(p.checked_in_at)}, still here`;
+  const served = p.checked_out_at
+    ? `<div class="small"><strong>${esc(fmtDuration(p.minutes))} of service</strong> · ＋${esc(p.tokens_awarded)} 🪙</div>`
+    : '';
+  const led = new Intl.ListFormat('en').format(p.leaders.map((l) => l.display_name));
+  return el(`<div class="card">
+    <h3 style="margin:0 0 .2rem"><a href="#/events/${esc(p.event.id)}">${esc(p.event.project_title)}</a></h3>
+    <div class="small muted">🗓 ${esc(day)}</div>
+    <div class="small">${esc(times)}</div>
+    ${served}
+    <div class="small muted">Led by ${esc(led)}</div>
+  </div>`);
 }
 
 // ---- public profile: #/u/:id ----
@@ -198,7 +236,7 @@ function guestMe(me) {
   });
 
   const root = el('<div class="stack"></div>');
-  root.append(summary, save, followTabs(me), appearanceCard(), myLogSection());
+  root.append(summary, myServiceSection(), save, followTabs(me), appearanceCard(), myLogSection());
   mount(root);
 }
 
@@ -250,6 +288,6 @@ function realMe(me) {
   actions.append(out);
 
   const root = el('<div class="stack"></div>');
-  root.append(summary, followTabs(me), editCard, actions, myLogSection());
+  root.append(summary, myServiceSection(), followTabs(me), editCard, actions, myLogSection());
   mount(root);
 }

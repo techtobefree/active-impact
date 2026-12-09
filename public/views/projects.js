@@ -51,11 +51,13 @@ function turnout(ev) {
 
 // The 📍/🗓/⏱/👥 meta block for one EVENT (occurrence), headed "Happening now"
 // from its start until it is over. Its address links to the phone's maps, but in a
-// card that is itself a link (`maps: false`, the feed's).
-function eventMeta(ev, { maps = true } = {}) {
+// card that is itself a link (`maps: false`, the feed's). `sign`: the lead screen's,
+// whose place and date are on the printed sign.
+function eventMeta(ev, { maps = true, sign = false } = {}) {
+  const on = sign ? ' on-sign' : '';
   const meta = el(`<div class="meta">
-    ${placeTag(ev.location_text, { link: maps })}
-    <div class="tag">🗓 ${esc(fmtDateTime(ev.starts_at))}</div>
+    ${placeTag(ev.location_text, { link: maps, cls: on })}
+    <div class="tag${on}">🗓 ${esc(fmtDateTime(ev.starts_at))}</div>
     <div class="tag">⏱ ${esc(fmtDuration(ev.expected_minutes))}</div>
   </div>`);
   const t = turnout(ev);
@@ -881,10 +883,13 @@ export async function leadView(eventId) {
     toastErr(e);
   }
 
-  const root = el('<div class="stack"></div>');
+  // Printed, this screen is the event's sign to pin up (style.css, the sign): one page of
+  // only what is marked on-sign, the project's name, the place and date, the code large
+  // and the words a stranger needs, which the screen leaves out.
+  const root = el('<div class="stack sign"></div>');
 
   root.append(el(`<div class="row"><a class="muted small grow" href="#/projects/${esc(pid)}">← Back to project</a></div>`));
-  root.append(el(`<h1>${esc(project.title)}</h1>`));
+  root.append(el(`<h1 class="on-sign">${esc(project.title)}</h1>`));
 
   // ---- QR + code ---- first under the title: the leader holds it up, and on a
   // phone's first screen (an iPhone 14 in Safari) the whole code shows. Once the event is
@@ -896,13 +901,17 @@ export async function leadView(eventId) {
     qrCard.append(el(`<p class="muted">${closed}</p>`));
   } else {
     if (ev.is_over) qrCard.append(el(`<p class="muted">${closed} Anyone still here can scan it to check out.</p>`));
-    const qrBox = el('<div class="qr"></div>');
+    const qrBox = el('<div class="qr on-sign"></div>');
     const qrImg = el('<img alt="Check-in QR code">');
     apiBlobURL(`/events/${eventId}/qr.svg`)
       .then((u) => { qrImg.src = u; })
       .catch(() => { qrBox.append(el('<div class="muted">QR unavailable</div>')); });
     qrBox.append(qrImg);
     qrCard.append(qrBox);
+    qrCard.append(el(`<div class="sign-words on-sign">
+      <p>Here to help? Scan this code with your phone's camera to check in.</p>
+      <p>Leaving? Scan it again to check out.</p>
+    </div>`));
     qrCard.append(el(`<div class="code">${esc(ev.checkin_code)}</div>`));
     // The link to open, for one who reads it out or copies it: whole and inside the card.
     qrCard.append(el(`<div class="muted small">or open <span class="code url">${esc(location.host)}/#/c/${esc(ev.checkin_code)}</span></div>`));
@@ -911,6 +920,9 @@ export async function leadView(eventId) {
       qrCard.append(el(`<a class="act primary block" href="#/c/${esc(ev.checkin_code)}">${ev.my_open_participation ? 'Check out yourself' : 'Check in yourself'}</a>`));
     }
     if (!ev.is_over) {
+      const print = el('<button class="act ghost block">🖨 Print sign</button>');
+      print.onclick = () => window.print();
+      qrCard.append(print);
       const regen = el('<button class="act ghost block">Regenerate code</button>');
       regen.onclick = async () => {
         if (!confirm('Regenerate the check-in code? The current QR and code will stop working.')) return;
@@ -925,8 +937,8 @@ export async function leadView(eventId) {
   }
   root.append(qrCard);
 
-  const metaSlot = el('<div></div>');
-  metaSlot.append(eventMeta(ev));
+  const metaSlot = el('<div class="meta-slot"></div>');
+  metaSlot.append(eventMeta(ev, { sign: true }));
   root.append(metaSlot);
   root.append(editEventControl(ev));
 
@@ -981,7 +993,7 @@ export async function leadView(eventId) {
   function update() {
     updating = updating.then(async () => {
       const [fresh, r] = await Promise.all([api('/events/' + eventId), api(`/events/${eventId}/roster`)]);
-      clear(metaSlot).append(eventMeta(fresh));
+      clear(metaSlot).append(eventMeta(fresh, { sign: true }));
       drawRoster(fresh, r);
       await fillWhosComing(eventId, whoWrap, whoLabel);
     }).catch(() => { /* the next change, or a reload, catches up */ });

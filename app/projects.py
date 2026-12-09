@@ -164,7 +164,7 @@ def is_leader(project_id: int, user_id: int) -> bool:
     ) is not None
 
 
-def _leaders(project_id: int) -> list[dict]:
+def leaders(project_id: int) -> list[dict]:
     rows = db.query(
         "SELECT user_id FROM project_leaders WHERE project_id = %s "
         "ORDER BY added_at, user_id",
@@ -280,7 +280,7 @@ def _detail(project_row: dict, user_id: int) -> dict:
         "title": project_row["title"],
         "description": project_row["description"],
         "owner": serializers.user_brief(project_row["owner_id"]),
-        "leaders": _leaders(pid),
+        "leaders": leaders(pid),
         "image_ids": image_ids,
         "cover_image_id": serializers.cover_image_id("project", pid),
         "primary_image_id": serializers.cover_image_id("project", pid),
@@ -537,7 +537,7 @@ def add_leader(
             )
     except psycopg.errors.UniqueViolation:
         raise api_error(409, "already_leader")
-    return _leaders(project_id)
+    return leaders(project_id)
 
 
 @router.delete("/projects/{project_id}/leaders/{user_id}", status_code=204)

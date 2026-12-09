@@ -20,6 +20,10 @@ export function fmtDateTime(iso) {
   const d = new Date(iso);
   return isNaN(d) ? '' : d.toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' });
 }
+export function fmtTime(iso) {
+  const d = new Date(iso);
+  return isNaN(d) ? '' : d.toLocaleTimeString([], { timeStyle: 'short' });
+}
 export function fmtDate(iso) {
   const d = new Date(iso);
   return isNaN(d) ? '' : d.toLocaleDateString([], { dateStyle: 'medium' });
@@ -35,17 +39,18 @@ export function fmtDuration(mins) {
 // words typed. Apple Maps on an iPhone (an iPad and a Mac too, whose Safari says Macintosh);
 // elsewhere Google's cross-platform Maps URL, which an Android phone opens in its Maps app and a
 // desktop in the browser. `link: false` gives the words alone, for inside a card that is itself
-// a link (the feed's), where the address would take the card's tap.
+// a link (the feed's), where the address would take the card's tap. `cls` adds classes to the
+// line, a leading space before each (' on-sign': on the lead screen's printed sign).
 export function mapsURL(address) {
   const q = encodeURIComponent(address);
   return /iPhone|iPad|iPod|Macintosh/.test(navigator.userAgent)
     ? `https://maps.apple.com/?q=${q}`
     : `https://www.google.com/maps/search/?api=1&query=${q}`;
 }
-export function placeTag(address, { link = true } = {}) {
+export function placeTag(address, { link = true, cls = '' } = {}) {
   return link
-    ? `<div class="tag">📍 <a href="${esc(mapsURL(address))}" target="_blank" rel="noopener">${esc(address)}</a></div>`
-    : `<div class="tag">📍 ${esc(address)}</div>`;
+    ? `<div class="tag${cls}">📍 <a href="${esc(mapsURL(address))}" target="_blank" rel="noopener">${esc(address)}</a></div>`
+    : `<div class="tag${cls}">📍 ${esc(address)}</div>`;
 }
 
 // ---- avatar (deterministic color from user id) ----

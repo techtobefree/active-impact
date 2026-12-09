@@ -1,8 +1,9 @@
 """Users: /me and public profiles + stats.
 
 GET /api/me returns the private self view (includes email + balance); PATCH
-/api/me edits display_name/bio and bumps updated_at; GET /api/users/{user_id}
-returns the public profile with volunteer stats (no email, no balance).
+/api/me edits display_name/bio and bumps updated_at; GET /api/me/participations
+is where I served; GET /api/users/{user_id} returns the public profile with
+volunteer stats (no email, no balance).
 See API.md § Users.
 """
 from __future__ import annotations
@@ -10,7 +11,7 @@ from __future__ import annotations
 from fastapi import APIRouter, Depends
 from pydantic import BaseModel, field_validator
 
-from app import db, social
+from app import db, projects, serializers, social
 from app.auth import current_user
 from app.deps import api_error
 from app.serializers import me_shape, user_public
@@ -69,6 +70,38 @@ def update_me(body: MeUpdate, user: dict = Depends(current_user)):
             params,
         ).fetchone()
     return me_shape(row)
+
+
+@router.get("/me/participations")
+def my_participations(user: dict = Depends(current_user)):
+    """Where I served (G3): each of my check-ins, newest first, as the roster has it.
+
+    The participation row itself, its times, minutes and tokens, as the roster and
+    the wallet read them (never worked out a second way); its event as a record
+    carries it; and who led it, the project's organizers as its page names them.
+    """
+    rows = db.query(
+        "SELECT p.id, p.event_id, p.checked_in_at, p.checked_out_at, p.minutes, "
+        "       p.tokens_awarded, p.auto_checked_out, e.project_id "
+        "FROM participations p JOIN events e ON e.id = p.event_id "
+        "WHERE p.user_id = %s ORDER BY p.checked_in_at DESC, p.id DESC",
+        (user["id"],),
+    )
+    events = serializers.record_event_maps([r["event_id"] for r in rows])
+    led = {pid: projects.leaders(pid) for pid in {r["project_id"] for r in rows}}
+    return [
+        {
+            "id": r["id"],
+            "checked_in_at": r["checked_in_at"],
+            "checked_out_at": r["checked_out_at"],
+            "minutes": r["minutes"],
+            "tokens_awarded": r["tokens_awarded"],
+            "auto_checked_out": r["auto_checked_out"],
+            "event": events[r["event_id"]],
+            "leaders": led[r["project_id"]],
+        }
+        for r in rows
+    ]
 
 
 @router.get("/users/{user_id}")

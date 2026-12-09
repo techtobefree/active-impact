@@ -48,6 +48,7 @@ and injects it into every protected handler.
 |---|---|---|
 | `GET /api/me` | `{id, email, display_name, bio, balance, created_at, is_guest, name_chosen, qr_token}` (email appears **only** here; `is_guest` = `email IS NULL`; `name_chosen` false only for a guest still under the name made up for it, which the app asks for its own before it acts where others see (SERVICE_LOG.md §4, F8); a guest's email is JSON `null`; `qr_token` is my permanent opaque handle — private view only, so a code is only ever handed out by its owner — CHECKIN_PROOF.md §3) | — |
 | `PATCH /api/me` | body `{display_name?, bio?}` → updated me (bumps `updated_at`); a `display_name` put, even the same one, makes `name_chosen` true | 422 |
+| `GET /api/me/participations` | Where I served, newest first (the Me page's **My service**): `[{id, checked_in_at, checked_out_at, minutes, tokens_awarded, auto_checked_out, event: {id, project_id, project_title, starts_at}, leaders: [{id, display_name}]}]`. Each is my participation row as the roster serves it (its times, minutes and tokens, the ones the wallet's earning reads too); `event` the summary a record_card carries; `leaders` the project's organizers, as `GET /projects/:id` names them. Still checked in: `checked_out_at`, `minutes`, `tokens_awarded` null | - |
 | `GET /api/users/{user_id}` | **user_public** (includes stats; NO balance, NO email) | 404 |
 
 ## Projects — `app/projects.py`
