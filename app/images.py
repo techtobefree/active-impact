@@ -44,7 +44,7 @@ def decode_image_payload(content_type: str, data_base64: str) -> bytes:
 
     The single source of truth for image-payload gating, shared by POST /images
     and the one-shot service-record create (records.py) so both apply the same
-    checks. Raises api_error(422 bad_content_type / 413 image_too_large); returns
+    checks. Raises api_error(422 bad_content_type, empty included / 413 image_too_large); returns
     the decoded bytes.
     """
     if content_type not in ALLOWED_CONTENT_TYPES:
@@ -52,6 +52,8 @@ def decode_image_payload(content_type: str, data_base64: str) -> bytes:
     try:
         data = base64.b64decode(data_base64)
     except (binascii.Error, ValueError):
+        raise api_error(422, "bad_content_type")
+    if not data:   # no image at all (the table's CHECK: size > 0)
         raise api_error(422, "bad_content_type")
     if len(data) > MAX_IMAGE_BYTES:
         raise api_error(413, "image_too_large")

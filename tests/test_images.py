@@ -139,6 +139,25 @@ def test_oversized_image_413(register):
     assert r.json()["detail"] == "image_too_large"
 
 
+def test_an_empty_photo_is_refused_not_a_500(register):
+    """Nothing in the photo, on either way in (a photo of a project, one logged): refused
+    as no image, where the empty bytes reached the table's size CHECK and answered 500."""
+    from fastapi.testclient import TestClient
+
+    from app.main import app
+
+    ca, _a, token = register("leader_e")
+    proj = _project(ca)
+    c = TestClient(app, raise_server_exceptions=False)
+    c.headers["Authorization"] = "Bearer " + token
+    for path, body in (
+        ("/api/images", {"entity": "project", "entity_id": proj["id"]}),
+        ("/api/service_records", {"caption": "Planted"}),
+    ):
+        r = c.post(path, json={**body, "content_type": "image/jpeg", "data_base64": ""})
+        assert (r.status_code, r.json().get("detail")) == (422, "bad_content_type"), (path, r.text)
+
+
 def test_exactly_max_size_allowed(register):
     ca, a, _ = register("leader_i")
     proj = _project(ca)
