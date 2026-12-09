@@ -398,7 +398,7 @@ export function addForm({ title, fields, submit = 'Save', onSubmit }) {
       if (v !== '') body[f.name] = f.type === 'number' ? Number(v) : v;
       // Deliberately cleared a previously-filled field? That's an edit too —
       // send the empty value (opt-in per field, e.g. bio/description).
-      else if (f.allowClear && f.value != null && f.value !== '') body[f.name] = '';
+      else if (f.allowClear && f.value != null && f.value !== '') body[f.name] = f.type === 'number' ? null : '';
     }
     btn.disabled = true;
     const label = btn.textContent;

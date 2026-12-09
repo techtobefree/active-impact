@@ -243,6 +243,14 @@ def update_catalog(
     sets = ", ".join(f"{k} = %s" for k in data)
     params = list(data.values()) + [item_id]
     with db.tx() as c:
+        # An offer with none left is closed (I10): open, a claim on it could take none.
+        # Read under the claims' row lock, so a last unit claimed meanwhile counts.
+        now = c.execute(
+            "SELECT quantity, status FROM catalog_items WHERE id = %s FOR UPDATE", (item_id,)
+        ).fetchone()
+        if (data.get("status", now["status"]) == "active"
+                and data.get("quantity", now["quantity"]) == 0):
+            raise api_error(409, "quantity_exhausted")
         c.execute(
             f"UPDATE catalog_items SET {sets}, updated_at = now() WHERE id = %s",
             params,

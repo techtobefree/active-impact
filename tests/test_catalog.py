@@ -454,3 +454,53 @@ def test_list_claims_by_role(register):
     # Status filter. Only one state is written now; the others read back empty.
     assert len(cc.get("/api/claims?status=redeemed").json()) == 1
     assert cc.get("/api/claims?status=canceled").json() == []
+
+
+def test_a_sold_out_offer_reopens_only_with_more_to_claim(register):
+    """Rosa's last bike went; she reopens the listing. Left at none (her form's blank
+    quantity was not sent), every claim on it failed with a 500: an offer with none left
+    stays closed (I10), so that is refused and nothing changes. With more, or no limit,
+    it reopens and claims redeem."""
+    cp, _p, _ = register("rosa")
+    cb, b, _ = register("ken")
+    _fund(b["id"], 10)
+    item = _offer(cp, price=2, quantity=1)
+    assert cb.post(f"/api/catalog/{item['id']}/claim").status_code == 201
+
+    r = cp.patch(f"/api/catalog/{item['id']}", json={"status": "active"})
+    assert (r.status_code, r.json().get("detail")) == (409, "quantity_exhausted"), r.text
+    row = db.query_one("SELECT quantity, status FROM catalog_items WHERE id = %s", (item["id"],))
+    assert (row["quantity"], row["status"]) == (0, "closed")
+
+    for quantity, left in ((2, 1), (None, None)):
+        r = cp.patch(f"/api/catalog/{item['id']}", json={"status": "active", "quantity": quantity})
+        assert r.status_code == 200, r.text
+        r = cb.post(f"/api/catalog/{item['id']}/claim")
+        assert r.status_code == 201, r.text
+        assert r.json()["item"]["quantity"] == left
+    assert _balance(b["id"]) == 4 == _ledger_balance(b["id"])
+
+
+def test_her_form_reopens_a_sold_out_offer_with_no_limit_as_its_blank_says(register, phone):
+    """The quantity's hint says "Blank: no limit". Editing her sold-out listing, Rosa
+    clears it and sets Active: it reopens with no limit, where the blank was not sent and
+    the listing stayed at none."""
+    from playwright.sync_api import expect
+
+    from tests.test_plain_words import _phone_guest
+
+    rosa, _me = _phone_guest(phone)
+    cb, b, _ = register("ken")
+    _fund(b["id"], 10)
+    item = _offer(rosa, price=2, quantity=1, title="Bike")
+    assert cb.post(f"/api/catalog/{item['id']}/claim").status_code == 201
+
+    phone.goto(f"/#/catalog/{item['id']}")
+    phone.get_by_role("button", name="Edit listing").click()
+    phone.get_by_label("Quantity (optional)").fill("")
+    phone.get_by_label("Status").select_option("active")
+    phone.get_by_role("button", name="Save changes").click()
+    expect(phone.get_by_role("button", name="Close listing")).to_be_visible()
+    row = db.query_one("SELECT quantity, status FROM catalog_items WHERE id = %s", (item["id"],))
+    assert (row["quantity"], row["status"]) == (None, "active")
+    assert cb.post(f"/api/catalog/{item['id']}/claim").status_code == 201

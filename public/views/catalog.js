@@ -328,7 +328,7 @@ function buildEditForm(id, detail) {
     fields.push({ name: 'price_tokens', label: 'Price 🪙 (0 = free)', type: 'number', required: true, min: 0, value: detail.price_tokens });
   }
   if (detail.quantity != null || detail.kind === 'offer') {
-    fields.push(quantityField({ value: detail.quantity }));
+    fields.push(quantityField({ value: detail.quantity, allowClear: true }));   // blank: no limit
   }
   fields.push({
     name: 'status', label: 'Status', type: 'select', value: detail.status,
