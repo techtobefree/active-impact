@@ -359,5 +359,6 @@ def test_the_edit_form_says_what_quantity_counts_too(register, phone):
                                            "quantity": 4})
     assert r.status_code == 201, r.text
     phone.goto(f"/#/catalog/{r.json()['id']}")
+    phone.get_by_role("button", name="Edit listing").click()
     expect(phone.get_by_label("Quantity (optional)")).to_have_value("4")
     expect(phone.locator("#view")).to_contain_text("How many times it can be claimed.")
