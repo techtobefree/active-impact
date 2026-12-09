@@ -6,7 +6,7 @@
 import { api, currentUser } from '../api.js';
 import {
   el, esc, mount, clear, spinner, emptyState, avatarEl,
-  toast, toastErr, errMessage, fmtDateTime,
+  toast, toastErr, errMessage, fmtDateTime, boxId, HOME_SCREEN_SIGNED_OUT,
 } from '../ui.js';
 import { recordCard, timeAgo } from './records.js';
 import { pushState, enablePush, disablePush } from '../push.js';
@@ -350,16 +350,21 @@ export function phoneCard({ askOnly = false, offText } = {}) {
 
     if (state === 'ios-needs-install') {
       // The one case with a fix. Web Push does not exist in an iOS Safari tab at
-      // all, so "Add to Home Screen" IS the on-switch — say so, with the steps.
+      // all, so "Add to Home Screen" IS the on-switch: say so, with the steps. That
+      // app opens signed out (HOME_SCREEN_SIGNED_OUT), so a guest makes an account first.
       card.append(el(
         '<p class="muted" style="margin:0">To get notifications on an iPhone or iPad, ' +
         'add Active Impact to your Home Screen first. Apple only allows them for ' +
         'installed apps.</p>',
       ));
       const steps = el('<ol class="steps muted"></ol>');
+      const me = currentUser();
+      if (me && me.is_guest) {
+        steps.append(el(`<li><a href="#/me">Create an account</a> first: ${esc(HOME_SCREEN_SIGNED_OUT)}</li>`));
+      }
       steps.append(el('<li>Tap the <strong>Share</strong> button in Safari</li>'));
       steps.append(el('<li>Choose <strong>Add to Home Screen</strong></li>'));
-      steps.append(el('<li>Open Active Impact from your Home Screen, then come back here</li>'));
+      steps.append(el('<li>Open Active Impact from your Home Screen, sign in, then come back here</li>'));
       card.append(steps);
       return;
     }
@@ -419,9 +424,10 @@ export function phoneCard({ askOnly = false, offText } = {}) {
 function prefCard() {
   const me = currentUser() || {};
   const card = el('<div class="card row"></div>');
-  card.append(el('<span class="grow">Tell me when someone claims my offer, invites me, or people I follow RSVP or check in</span>'));
+  const id = boxId('notify');
+  card.append(el(`<label class="plain grow" for="${id}">Tell me when someone claims my offer, invites me, or people I follow RSVP or check in</label>`));
   const toggle = el('<label class="switch"></label>');
-  const cb = el('<input type="checkbox">');
+  const cb = el(`<input type="checkbox" id="${id}">`);
   cb.checked = me.notify_activity !== false;
   toggle.append(cb, el('<span class="slider"></span>'));
   cb.onchange = async () => {

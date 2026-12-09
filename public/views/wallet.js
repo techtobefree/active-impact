@@ -105,7 +105,7 @@ export async function walletView() {
   const hero = el(`<section class="card center stack">
     <div class="section-label" style="margin-top:0">Your balance</div>
     <div style="font-size:2.6rem;font-weight:800;color:var(--green);line-height:1">🪙 ${esc(balance)}</div>
-    <p class="muted small" style="margin:0">An impact token is a token of appreciation: you earn 1 for each hour of service. It is not money. Spend tokens in the catalog, or tip them to someone.</p>
+    <p class="muted small">An impact token is a token of appreciation: you earn 1 for each hour of service. It is not money. Spend tokens in the catalog, or tip them to someone.</p>
   </section>`);
 
   // ---- tip tokens ----

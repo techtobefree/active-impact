@@ -5,6 +5,7 @@ distinct name). The app pool binds to the same URL, so requests hit the test DB.
 """
 from __future__ import annotations
 
+import contextlib
 import os
 import shutil
 import threading
@@ -147,28 +148,47 @@ def live_server():
 CHROME = shutil.which("google-chrome")
 
 
-@pytest.fixture
-def phone(live_server):
-    """A newcomer's phone (390 wide, touch) on live_server: a fresh browser, nothing
-    stored, its own guest once the app opens. Counts each time a page asks for the
-    location, in ``window.__located``. Skipped where there is no Chrome."""
+@contextlib.contextmanager
+def _chrome_page(base_url, init_script, device=None, **context):
+    """A fresh headless Chrome with one page on ``base_url``, as ``device`` (one of
+    Playwright's) or ``context``: nothing stored, its own guest once the app opens.
+    Skipped where there is no Chrome."""
     if not CHROME:
         pytest.skip("no Chrome here")
     from playwright.sync_api import sync_playwright
 
     with sync_playwright() as pw:
         browser = pw.chromium.launch(executable_path=CHROME, headless=True)
-        ctx = browser.new_context(viewport={"width": 390, "height": 844},
-                                  is_mobile=True, has_touch=True, base_url=live_server)
-        ctx.add_init_script(
-            "window.__located = 0;"
-            "if (navigator.geolocation) for (const f of ['getCurrentPosition', 'watchPosition']) {"
-            "  const real = navigator.geolocation[f].bind(navigator.geolocation);"
-            "  navigator.geolocation[f] = (...a) => { window.__located++; return real(...a); };"
-            "}"
-        )
+        if device:
+            context = {k: v for k, v in pw.devices[device].items() if k != "default_browser_type"}
+        ctx = browser.new_context(**context, base_url=base_url)
+        ctx.add_init_script(init_script)
         page = ctx.new_page()
         page.set_default_timeout(10_000)
         yield page
         browser.close()
 
+
+@pytest.fixture
+def phone(live_server):
+    """A newcomer's phone (390 wide, touch) on live_server. Counts each time a page asks
+    for the location, in ``window.__located``."""
+    with _chrome_page(
+        live_server,
+        "window.__located = 0;"
+        "if (navigator.geolocation) for (const f of ['getCurrentPosition', 'watchPosition']) {"
+        "  const real = navigator.geolocation[f].bind(navigator.geolocation);"
+        "  navigator.geolocation[f] = (...a) => { window.__located++; return real(...a); };"
+        "}",
+        viewport={"width": 390, "height": 844}, is_mobile=True, has_touch=True,
+    ) as page:
+        yield page
+
+
+@pytest.fixture
+def iphone(live_server):
+    """An iPhone 14 in Safari, the sim's iPhone (Playwright's descriptor: the 390 by 664
+    of page Safari's bars leave, touch, its user agent) on live_server. Safari in a tab
+    has no Web Push at all, so there is no PushManager."""
+    with _chrome_page(live_server, "delete window.PushManager;", device="iPhone 14") as page:
+        yield page

@@ -49,7 +49,8 @@ function turnout(ev) {
   return `${ev.checked_in_count} here now`;
 }
 
-// The 📍/🗓/⏱/👥 meta block for one EVENT (occurrence).
+// The 📍/🗓/⏱/👥 meta block for one EVENT (occurrence), headed "Happening now"
+// from its start until it is over.
 function eventMeta(ev) {
   const meta = el(`<div class="meta">
     <div class="tag">📍 ${esc(ev.location_text)}</div>
@@ -58,6 +59,9 @@ function eventMeta(ev) {
   </div>`);
   const t = turnout(ev);
   if (t) meta.append(el(`<div class="tag">👥 ${esc(t)}</div>`));
+  if (!ev.is_over && Date.now() >= new Date(ev.starts_at)) {
+    meta.prepend(el('<div><span class="pill green">● Happening now</span></div>'));
+  }
   return meta;
 }
 
@@ -507,7 +511,7 @@ export async function detailView(id) {
   }
   if (p.am_leader) {
     const alForm = el('<form class="row" style="gap:.4rem"></form>');
-    const alInput = el('<input class="grow" name="email" placeholder="Add organizer by email" autocomplete="off" inputmode="email" autocapitalize="none" autocorrect="off" spellcheck="false">');
+    const alInput = el('<input class="grow" name="email" placeholder="Add organizer by email" aria-label="Add organizer by email" autocomplete="off" inputmode="email" autocapitalize="none" autocorrect="off" spellcheck="false">');
     alForm.append(alInput, el('<button class="act" type="submit">Add</button>'));
     const alBtn = alForm.querySelector('button');
     alForm.onsubmit = async (e) => {
@@ -744,8 +748,9 @@ export async function eventDetailView(eventId) {
     head.append(top);
   };
 
-  // Invite to THIS occurrence — "come on Saturday", as opposed to the project
-  // page's "come to this project". Separate invitations, separate pickers.
+  // Invite to THIS occurrence: "come on Saturday", as opposed to the project page's
+  // "come to this project". Separate invitations, separate pickers. Not once it is
+  // over: there is nothing left to come to (the server refuses it too, event_over).
   const inviteBtn = el('<button class="act block">Invite people</button>');
   const inviteSlot = el('<div></div>');
   inviteBtn.onclick = () => {
@@ -765,7 +770,9 @@ export async function eventDetailView(eventId) {
 
   renderHead(ev);
   syncCodeCard(ev);
-  root.append(head, inviteBtn, inviteSlot, codeSlot);
+  root.append(head);
+  if (!ev.is_over) root.append(inviteBtn, inviteSlot);
+  root.append(codeSlot);
 
   // Event photos: leaders can add/remove/set the event cover right here.
   if (ev.am_leader) {
@@ -865,12 +872,9 @@ export async function leadView(eventId) {
 
   root.append(el(`<div class="row"><a class="muted small grow" href="#/projects/${esc(pid)}">← Back to project</a></div>`));
   root.append(el(`<h1>${esc(project.title)}</h1>`));
-  const metaSlot = el('<div></div>');
-  metaSlot.append(eventMeta(ev));
-  root.append(metaSlot);
-  root.append(editEventControl(ev));
 
-  // ---- QR + code ----
+  // ---- QR + code ---- first under the title: the leader holds it up, and on a
+  // phone's first screen (an iPhone 14 in Safari) the whole code shows.
   const qrCard = el('<section class="card stack center"></section>');
   const qrBox = el('<div class="qr"></div>');
   const qrImg = el('<img alt="Check-in QR code">');
@@ -880,7 +884,8 @@ export async function leadView(eventId) {
   qrBox.append(qrImg);
   qrCard.append(qrBox);
   qrCard.append(el(`<div class="code">${esc(ev.checkin_code)}</div>`));
-  qrCard.append(el(`<div class="muted small">or open <span class="code">${esc(location.host)}/#/c/${esc(ev.checkin_code)}</span></div>`));
+  // The link to open, for one who reads it out or copies it: whole and inside the card.
+  qrCard.append(el(`<div class="muted small">or open <span class="code url">${esc(location.host)}/#/c/${esc(ev.checkin_code)}</span></div>`));
   qrCard.append(el(`<a class="act primary block" href="#/c/${esc(ev.checkin_code)}">Check in yourself</a>`));
 
   const regen = el('<button class="act ghost block">Regenerate code</button>');
@@ -894,6 +899,11 @@ export async function leadView(eventId) {
   };
   qrCard.append(regen);
   root.append(qrCard);
+
+  const metaSlot = el('<div></div>');
+  metaSlot.append(eventMeta(ev));
+  root.append(metaSlot);
+  root.append(editEventControl(ev));
 
   // ---- photos ---- (leaders add/set-cover/delete this event's photos)
   root.append(el('<div class="section-label">Photos</div>'));
@@ -976,15 +986,22 @@ async function fillWhosComing(eventId, wrap, label) {
   for (const r of rsvps) wrap.append(rsvpRow(eventId, r));
 }
 
-// One RSVP row: who, a "checked in" pill, and an event-leader toggle switch.
+// One RSVP row: who, a pill for what happened (checked in, came and left, or seen),
+// and an event-leader toggle switch. Name and pill share a line while they fit, the
+// pill takes its own otherwise, so a name keeps one, as a roster row's does.
 function rsvpRow(eventId, r) {
   const row = el('<div class="row"></div>');
   row.append(avatarEl(r.user));
-  row.append(el(`<a class="grow" href="#/u/${esc(r.user.id)}">${esc(r.user.display_name)}</a>`));
-  if (r.is_checked_in) row.append(el('<span class="pill green">checked in</span>'));
-  // Somebody scanned them — true even before they check in themselves, which is
-  // exactly when an organizer wants to know it.
-  else if (r.is_attested) row.append(el('<span class="pill attested" title="Someone here scanned their code">✅ seen</span>'));
+  const mid = el('<div class="grow"></div>');
+  const name = el('<div class="row wrap" style="gap:.2rem .4rem; align-items:center"></div>');
+  name.append(el(`<a href="#/u/${esc(r.user.id)}">${esc(r.user.display_name)}</a>`));
+  if (r.is_checked_in) name.append(el('<span class="pill green">checked in</span>'));
+  else if (r.has_participated) name.append(el('<span class="pill muted">came</span>'));
+  // Somebody scanned their code and they have not checked in themselves: they are
+  // here, which is exactly when an organizer wants to know it.
+  else if (r.is_attested) name.append(el('<span class="pill attested" title="Someone here scanned their code">✅ seen</span>'));
+  mid.append(name);
+  row.append(mid);
 
   const toggle = el('<label class="switch" title="Event leader"></label>');
   toggle.append(el('<span class="small muted">Leader</span>'));

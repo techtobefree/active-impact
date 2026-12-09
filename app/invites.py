@@ -18,7 +18,7 @@ from __future__ import annotations
 from fastapi import APIRouter, Depends
 from pydantic import BaseModel
 
-from app import db, push, social
+from app import db, push, serializers, social
 from app.auth import current_user
 from app.deps import Page, api_error, pagination
 
@@ -51,9 +51,10 @@ def _project(project_id: int) -> dict:
 
 
 def _event(event_id: int) -> dict:
-    """The event plus its project's title -- everything a notification needs."""
+    """The event plus its project's title -- everything a notification needs -- and
+    what says whether it is over."""
     row = db.query_one(
-        "SELECT e.id, e.project_id, e.starts_at, p.title "
+        "SELECT e.id, e.project_id, e.starts_at, e.status, e.expected_minutes, p.title "
         "FROM events e JOIN projects p ON p.id = e.project_id WHERE e.id = %s",
         (event_id,),
     )
@@ -150,7 +151,10 @@ def event_invitable(
 
 @router.post("/events/{event_id}/invite")
 def event_invite(event_id: int, body: InviteIn, user: dict = Depends(current_user)):
+    """An event that is over has nothing left to come to: no invitation to it."""
     event = _event(event_id)
+    if serializers.event_is_over(event):
+        raise api_error(409, "event_over")
     invited = _create(user, body.user_ids, event["project_id"], event_id)
     for invitee_id in invited:
         push.send_to(invitee_id, {

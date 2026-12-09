@@ -138,11 +138,11 @@ function updateChrome(hash) {
        || hash.startsWith('#/c/') || hash.startsWith('#/s/')) ? ''
     : 'home'; // #/, #/projects…, #/events…, #/log, #/r/… — all one feed now
   nav.querySelectorAll('a').forEach((a) => a.classList.toggle('active', a.dataset.tab === active));
-  // ＋ Log rides along wherever a photo makes sense: the feed, a project, an
-  // event, a record. Not on forms, auth, check-in or the lead hub.
+  // ＋ Log rides along wherever a photo makes sense: the feed, a project, a record.
+  // Not on an event's page, whose own "＋ Post a photo here" is the one way there;
+  // nor on forms, auth, check-in or the lead hub.
   const canLog = hash === '#/' || hash === '#/projects'
-    || /^#\/projects\/\d+$/.test(hash) || /^#\/events\/\d+$/.test(hash)
-    || hash.startsWith('#/r/');
+    || /^#\/projects\/\d+$/.test(hash) || hash.startsWith('#/r/');
   if (fab) fab.classList.toggle('hidden', !canLog);
   updateBalance(currentUser());
 }

@@ -51,14 +51,6 @@ def act(person, *args, expect=None):
     return sh("act", person, *args, expect=expect)
 
 
-def under(look, heading):
-    """The ref of the box on the line under a heading (a box whose label is not tied to it)."""
-    m = re.search(rf"^{re.escape(heading)}\n\[(e\d+)\]", look, re.M)
-    if not m:
-        raise Failed(f"no box under {heading!r}")
-    return m[1]
-
-
 def step(what):
     print(f"\n# {what}", flush=True)
 
@@ -70,22 +62,21 @@ def smoke(day: dt.date):
     act("rosa", "place", "Rosa's house", expect="Rosa is at Rosa's house")
     act("rosa", "goto", "/")
     act("rosa", "click", "Me", expect="/#/me")
-    act("rosa", "type", "you@example.com", "rosa.delgado@example.com")
-    act("rosa", "type", "e.g. Jordan Kay", "Rosa Delgado")
-    act("rosa", "type", "your password", "creek-cleanup-26")
+    act("rosa", "type", "Email", "rosa.delgado@example.com")
+    act("rosa", "type", "Your name (optional)", "Rosa Delgado")
+    act("rosa", "type", "Password", "creek-cleanup-26")
     act("rosa", "click", "Create account", expect="Account saved")
 
     step("she posts a cleanup at Govalle Park this morning at 10, with a waiver")
     act("rosa", "click", "Home")
     act("rosa", "click", "New service project", expect="/#/projects/new")
-    form = act("rosa", "look")
-    act("rosa", "type", under(form, "Title"), "Govalle Park creek cleanup")
-    act("rosa", "type", "What are you doing, and what should volunteers bring?",
+    act("rosa", "type", "Title", "Govalle Park creek cleanup")
+    act("rosa", "type", "Description",
         "Picking up litter along the creek and the fence line. Gloves, grabbers and bags "
         "provided. Wear closed shoes.")
-    act("rosa", "type", "Where to meet", "Govalle Park, 5200 Bolm Rd, by the pavilion")
-    act("rosa", "type", under(form, "Starts at"), f"{day} 10:00")
-    act("rosa", "type", "Leave blank to use the standard template.",
+    act("rosa", "type", "Location", "Govalle Park, 5200 Bolm Rd, by the pavilion")
+    act("rosa", "type", "Starts at", f"{day} 10:00")
+    act("rosa", "type", "Waiver",
         "I take part at my own risk, will follow the leader's safety directions, and will not "
         "pick up needles or glass by hand.")
     act("rosa", "click", "Create project", expect=r"now at /#/projects/\d+")
@@ -106,7 +97,7 @@ def smoke(day: dt.date):
     act("ken", "click", "RSVP")
     step("the app says the name it made up for him and he puts his own")
     act("ken", "look", expect=r"# People will see you as \w+ \w+")
-    act("ken", "type", "e.g. June Whitaker", "Ken Okafor")
+    act("ken", "type", "Your name", "Ken Okafor")
     act("ken", "click", "Use this name")
     act("ken", "look", expect=r'button "✓ Going"')  # check-in opens at 9
 
@@ -136,7 +127,7 @@ def smoke(day: dt.date):
     act("ken", "click", "Add a photo", expect="photo picker is open")
     act("ken", "photo", "trash bags by a fence")
     act("ken", "look", expect=r"\[photo: three full black trash bags")
-    act("ken", "type", "What did you do?", "Three bags of litter from the fence line by the creek.")
+    act("ken", "type", "Caption", "Three bags of litter from the fence line by the creek.")
     act("ken", "click", "Post", expect="Logged to Govalle Park creek cleanup")
     act("ken", "look", expect=r"\[photo: three full black trash bags")
 

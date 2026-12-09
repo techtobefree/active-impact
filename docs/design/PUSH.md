@@ -96,7 +96,7 @@ person always learns *why* they will or will not be buzzed:
 | Supported, no permission yet | **Notify me on this phone** button (asks permission on the tap — P8) |
 | Subscribed | "This device will buzz" + **Turn off on this device** |
 | Permission denied | An honest explanation that the browser is blocking it, and that it must be re-enabled in site settings — we cannot re-ask |
-| **iOS, not installed** | **The nudge.** "Add Active Impact to your Home Screen to get notifications on your iPhone", with the literal steps: tap **Share**, then **Add to Home Screen**, then open it from there. No dead toggle |
+| **iOS, not installed** | **The nudge.** "Add Active Impact to your Home Screen to get notifications on your iPhone", with the literal steps: tap **Share**, then **Add to Home Screen**, then open it from there and sign in. That app's storage is apart from Safari's, so it opens signed out: a guest's steps begin with **Create an account** first, to have something to sign in with. No dead toggle |
 | Anything else unsupported | One honest line; the in-app bell still works |
 
 The nudge is deliberately not a nag banner on every screen: it lives where somebody

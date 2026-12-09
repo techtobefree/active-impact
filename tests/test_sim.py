@@ -167,9 +167,9 @@ def register(world, person, password="password123"):
     c = people.card(world.cast, person)
     act(world, person, "goto", "/")
     act(world, person, "click", "Me")
-    act(world, person, "type", "you@example.com", c.email)
-    act(world, person, "type", "e.g. Jordan Kay", c.name)
-    act(world, person, "type", "your password", password)
+    act(world, person, "type", "Email", c.email)
+    act(world, person, "type", "Your name (optional)", c.name)
+    act(world, person, "type", "Password", password)
     assert act(world, person, "click", "Create account") == 'shows: "Account saved 🎉"'
 
 
@@ -225,12 +225,9 @@ def test_an_event_tomorrow_is_live_a_day_later(tmp_path):
         register(w, "rosa")
         act(w, "rosa", "click", "Home")
         assert act(w, "rosa", "click", "New service project") == "now at /#/projects/new"
-        screen = act(w, "rosa", "look")
-        title = re.search(r"Title\n\[(e\d+)\]", screen)[1]
-        starts = re.search(r"\[(e\d+)\] datetime-local", screen)[1]
-        act(w, "rosa", "type", title, "Spring cleanup")
-        act(w, "rosa", "type", "Where to meet", "Govalle Park")
-        act(w, "rosa", "type", starts, "2026-12-09 09:00")
+        act(w, "rosa", "type", "Title", "Spring cleanup")
+        act(w, "rosa", "type", "Location", "Govalle Park")
+        act(w, "rosa", "type", "Starts at", "2026-12-09 09:00")
         assert act(w, "rosa", "click", "Create project") == "now at /#/projects/1"
         # The log screen asks where she is as it opens (Home never does); she is at no place.
         assert "wants to know your location" in act(w, "rosa", "click", "Log a service")
@@ -242,8 +239,7 @@ def test_an_event_tomorrow_is_live_a_day_later(tmp_path):
         assert re.search(r'button "Spring cleanup Dec 9, 2026, 9:00 AM', act(w, "rosa", "look"))
         act(w, "rosa", "click", "Home")
         act(w, "rosa", "click", "New service project")
-        starts = re.search(r"\[(e\d+)\] datetime-local", act(w, "rosa", "look"))[1]
-        act(w, "rosa", "type", starts, "2026-12-08 20:00")  # still ahead on the real clock
+        act(w, "rosa", "type", "Starts at", "2026-12-08 20:00")  # still ahead on the real clock
         act(w, "rosa", "click", "Create project")
         assert "This start time is in the past" in act(w, "rosa", "look")
     finally:
@@ -497,12 +493,10 @@ def post_project(world, person, title, where, hours_ahead=1) -> str:
     """A project with its first event some hours ahead of the world's time; says where it is."""
     act(world, person, "click", "Home")
     act(world, person, "click", "New service project")
-    screen = act(world, person, "look")
     at = datetime.fromtimestamp(world.clock() + hours_ahead * 3600, ZoneInfo("America/Chicago"))
-    act(world, person, "type", re.search(r"Title\n\[(e\d+)\]", screen)[1], title)
-    act(world, person, "type", "Where to meet", where)
-    act(world, person, "type", re.search(r"\[(e\d+)\] datetime-local", screen)[1],
-        at.strftime("%Y-%m-%d %H:%M"))
+    act(world, person, "type", "Title", title)
+    act(world, person, "type", "Location", where)
+    act(world, person, "type", "Starts at", at.strftime("%Y-%m-%d %H:%M"))
     said = act(world, person, "click", "Create project")
     assert re.match(r"now at /#/projects/\d+", said)
     return said.removeprefix("now at ")
@@ -619,8 +613,8 @@ def test_a_follower_gets_the_buzz_on_android_and_on_an_iphone_once_installed(tmp
             act(w, "june", "install")
         act(w, "june", "click", "Me")
         assert "browsing as a guest" in act(w, "june", "look")  # its storage is not Safari's
-        act(w, "june", "type", "you@example.com", "june@example.com")
-        act(w, "june", "type", "your password", "password123")
+        act(w, "june", "type", "Email", "june@example.com")
+        act(w, "june", "type", "Password", "password123")
         act(w, "june", "click", "Create account")  # signs her in
         assert notify_me("june") == 'shows: "Notifications on 🔔"'
         act(w, "june", "click", "Home")

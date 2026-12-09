@@ -2,7 +2,7 @@
 import { api, currentUser, getToken, setSession, clearSession, clearReturn } from '../api.js';
 import {
   el, esc, mount, addForm, avatarEl, spinner, toast, toastErr,
-  fmtDate, emptyState, errMessage, isStandalone, doInstall, TOKEN_RULE,
+  fmtDate, emptyState, errMessage, isStandalone, doInstall, TOKEN_RULE, boxId,
 } from '../ui.js';
 import { refresh, refreshMe } from '../app.js';
 import { accountCard } from './auth.js';
@@ -142,9 +142,10 @@ function appearanceCard() {
     actions.append(install);
   }
   // Light/white is the default; dark is an opt-in toggle.
-  const themeRow = el('<div class="row"><span class="grow">Dark mode</span></div>');
+  const id = boxId('theme');
+  const themeRow = el(`<div class="row"><label class="plain grow" for="${id}">Dark mode</label></div>`);
   const themeSwitch = el('<label class="switch" title="Toggle dark mode"></label>');
-  const themeCb = el('<input type="checkbox">');
+  const themeCb = el(`<input type="checkbox" id="${id}">`);
   themeCb.checked = localStorage.getItem('ai_theme') === 'dark';
   themeSwitch.append(themeCb, el('<span class="slider"></span>'));
   themeCb.onchange = () => {

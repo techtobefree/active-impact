@@ -106,13 +106,16 @@ function renderOwnCode(container, project) {
 
 // ---- pieces ----------------------------------------------------------------
 
-// Project title + THIS event's schedule (location/date/duration live on the event now).
+// Project title + THIS event's schedule (location/date/duration live on the event
+// now), a line each: in a .meta, as on an event card, so they never run together.
 function summaryCard(project, event) {
   const c = el('<div class="card stack"></div>');
   c.append(el(`<h2>${esc(project.title)}</h2>`));
-  if (event && event.location_text) c.append(el(`<div class="tag">📍 ${esc(event.location_text)}</div>`));
-  if (event && event.starts_at) c.append(el(`<div class="tag">🗓 ${esc(fmtDateTime(event.starts_at))}</div>`));
-  if (event && event.expected_minutes != null) c.append(el(`<div class="tag">⏱ ${esc(fmtDuration(event.expected_minutes))} expected</div>`));
+  const meta = el('<div class="meta"></div>');
+  if (event && event.location_text) meta.append(el(`<div class="tag">📍 ${esc(event.location_text)}</div>`));
+  if (event && event.starts_at) meta.append(el(`<div class="tag">🗓 ${esc(fmtDateTime(event.starts_at))}</div>`));
+  if (event && event.expected_minutes != null) meta.append(el(`<div class="tag">⏱ ${esc(fmtDuration(event.expected_minutes))} expected</div>`));
+  if (meta.childElementCount) c.append(meta);
   return c;
 }
 

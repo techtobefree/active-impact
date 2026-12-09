@@ -7,7 +7,7 @@
 import { api, apiBlobURL, currentUser } from '../api.js';
 import {
   el, esc, mount, clear, spinner, emptyState, avatarEl,
-  toast, toastErr, errMessage, fmtDate, fmtDateTime, resizeImage, getPosition,
+  toast, toastErr, errMessage, fmtDate, fmtDateTime, resizeImage, getPosition, boxId,
 } from '../ui.js';
 import { nameFirst } from '../name.js';
 
@@ -204,10 +204,8 @@ export function recordFeed(eventId) {
       const rows = await api(`/service_records?event_id=${encodeURIComponent(eventId)}&limit=${PAGE}&offset=${offset}`);
       if (initial) clear(list);
       if (initial && (!rows || !rows.length)) {
-        const empty = el('<div class="empty stack center"></div>');
-        empty.append(el('<p>No photos posted here yet. Be the first.</p>'));
-        empty.append(el(`<a class="act primary" href="#/log/${esc(eventId)}">＋ Post a photo</a>`));
-        list.append(empty);
+        // Only words: the page's own "＋ Post a photo here" is the way to post one.
+        list.append(emptyState('No photos posted here yet. Be the first.'));
         done = true;
         return;
       }
@@ -312,8 +310,9 @@ export async function logView(eventId) {
   picker.append(preview, pick);
 
   const capWrap = el('<div class="card stack"></div>');
-  capWrap.append(el('<label>Caption</label>'));
-  const cap = el('<textarea maxlength="280" rows="3" placeholder="What did you do?"></textarea>');
+  const capId = boxId('caption');
+  capWrap.append(el(`<label for="${capId}">Caption</label>`));
+  const cap = el(`<textarea id="${capId}" maxlength="280" rows="3" placeholder="What did you do?"></textarea>`);
   const counter = el('<div class="small muted">280 left</div>');
   capWrap.append(cap, counter);
 
@@ -321,10 +320,20 @@ export async function logView(eventId) {
   const targetCard = el('<div class="card stack target"></div>');
   const pickerSlot = el('<div></div>');
 
+  // Post waits on a photo and a caption (the server needs both), and says which.
+  const needs = el('<p class="muted small center"></p>');
   const post = el('<button class="act primary block" disabled>Post</button>');
   const cancel = el('<a class="act ghost block" href="#/">Cancel</a>');
 
-  const refreshPost = () => { post.disabled = !(dataB64 && cap.value.trim().length); };
+  const refreshPost = () => {
+    const photo = !!dataB64, caption = cap.value.trim().length > 0;
+    const need = !photo && !caption ? 'Add a photo and a caption to post.'
+      : !photo ? 'Add a photo to post.' : !caption ? 'Add a caption to post.' : '';
+    needs.textContent = need;
+    needs.classList.toggle('hidden', !need);
+    post.disabled = !!need;
+  };
+  refreshPost();
 
   function paintTarget(state) {
     clear(targetCard);
@@ -409,7 +418,7 @@ export async function logView(eventId) {
   };
 
   const root = el('<div class="stack"></div>');
-  root.append(intro, picker, capWrap, targetCard, pickerSlot, post, cancel);
+  root.append(intro, picker, capWrap, targetCard, pickerSlot, needs, post, cancel);
   mount(root);
   paintTarget('locating');
 

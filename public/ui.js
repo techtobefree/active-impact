@@ -1,5 +1,5 @@
 // UI helpers: DOM building, escaping, formatting, widgets, images, toast, install.
-import { api, apiBlobURL } from './api.js';
+import { api, apiBlobURL, currentUser } from './api.js';
 
 // ---- DOM ----
 export function el(html) {
@@ -179,13 +179,19 @@ function cleanServerMsg(msg) {
   return m ? m.charAt(0).toUpperCase() + m.slice(1) : '';
 }
 
+// An id for a box its label names (<label for>), so the label is the box's name and
+// tapping the words puts the cursor in it. Unique in the page, whatever forms it holds.
+let boxSeq = 0;
+export const boxId = (name) => `box-${++boxSeq}-${name}`;
+
 export function addForm({ title, fields, submit = 'Save', onSubmit }) {
   const form = el(`<form class="add stack">${title ? `<h2>${esc(title)}</h2>` : ''}</form>`);
   const reg = {}; // name -> {input, msg, f}
 
   for (const f of fields) {
     const wrap = el('<div></div>');
-    wrap.append(el(`<label>${esc(f.label)}</label>`));
+    const id = boxId(f.name);
+    wrap.append(el(`<label for="${id}">${esc(f.label)}</label>`));
     let input;
     if (f.type === 'textarea') {
       input = el(`<textarea name="${esc(f.name)}" rows="${f.rows || 4}"${f.required ? ' required' : ''} placeholder="${esc(f.placeholder || '')}"></textarea>`);
@@ -200,6 +206,7 @@ export function addForm({ title, fields, submit = 'Save', onSubmit }) {
       if (f.min != null) input.min = f.min;
       if (f.step != null) input.step = f.step;
     }
+    input.id = id;
     for (const [k, v] of Object.entries(f.attrs || {})) input.setAttribute(k, v);
     const msg = el('<div class="field-msg hidden"></div>');
     wrap.append(input);
@@ -443,13 +450,21 @@ window.addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); defe
 const isIOS = () => /iphone|ipad|ipod/i.test(navigator.userAgent);
 export const isStandalone = () =>
   window.matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+// An iPhone keeps a Home Screen app's storage apart from Safari's, so the app opens
+// signed out there: a guest makes an account first, to have something to sign in
+// with. Said wherever an iPhone is told to add the app (here, and the bell page's
+// phone card).
+export const HOME_SCREEN_SIGNED_OUT = 'the app on your Home Screen opens signed out, and you sign in there with it.';
 export async function doInstall() {
   if (deferredPrompt) {
     deferredPrompt.prompt();
     await deferredPrompt.userChoice;
     deferredPrompt = null;
   } else if (isIOS()) {
-    alert('To install Active Impact:\n\n1. Tap the Share button\n2. Choose "Add to Home Screen".');
+    const first = currentUser() && currentUser().is_guest
+      ? [`Create an account first, on Me: ${HOME_SCREEN_SIGNED_OUT}`] : [];
+    const steps = [...first, 'Tap the Share button', 'Choose "Add to Home Screen".'];
+    alert('To install Active Impact:\n\n' + steps.map((s, i) => `${i + 1}. ${s}`).join('\n'));
   } else {
     alert('To install: open your browser menu and choose "Install app" / "Add to Home Screen".');
   }

@@ -162,6 +162,8 @@ button:disabled { opacity: .5; cursor: default; }
 
 /* ---- forms ---- */
 label { display: block; font-size: .85rem; font-weight: 600; color: var(--muted); margin: .5rem 0 .2rem; }
+/* The words beside a switch, as its label: tapping them flips it, and they read as before. */
+label.plain { font-size: inherit; font-weight: inherit; color: inherit; margin: 0; }
 input, textarea, select {
   font: inherit; width: 100%; padding: .6rem .7rem;
   border: 1px solid var(--line); border-radius: 10px;
@@ -201,6 +203,8 @@ dialog.ask-name label { margin-top: 0; }
 .qr { background: #fff; padding: 1rem; border-radius: var(--radius); display: grid; place-items: center; }
 .qr svg, .qr img { width: 100%; max-width: 280px; height: auto; }
 .code { font-family: ui-monospace, monospace; font-size: 1.1rem; letter-spacing: .1em; }
+/* A link set as code (host/#/c/code): one line inside a phone's card, broken only if a host is longer still. */
+.code.url { font-size: 1rem; letter-spacing: .02em; overflow-wrap: anywhere; }
 
 /* ---- in-app QR scanner (CHECKIN_PROOF.md §7) ----
    Full-viewport takeover: the camera IS the screen while it is up. */
