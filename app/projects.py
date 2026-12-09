@@ -165,12 +165,21 @@ def is_leader(project_id: int, user_id: int) -> bool:
 
 
 def leaders(project_id: int) -> list[dict]:
-    rows = db.query(
-        "SELECT user_id FROM project_leaders WHERE project_id = %s "
-        "ORDER BY added_at, user_id",
-        (project_id,),
-    )
-    return [serializers.user_brief(r["user_id"]) for r in rows]
+    return leaders_maps([project_id])[project_id]
+
+
+def leaders_maps(project_ids: list[int]) -> dict[int, list[dict]]:
+    """Each project's organizers ({id, display_name}, user_brief's shape), in the order
+    they were added: one query for any number of projects."""
+    by_project: dict[int, list[dict]] = {pid: [] for pid in project_ids}
+    for r in db.query(
+        "SELECT pl.project_id, u.id, u.display_name FROM project_leaders pl "
+        "JOIN users u ON u.id = pl.user_id WHERE pl.project_id = ANY(%s) "
+        "ORDER BY pl.added_at, pl.user_id",
+        (list(by_project),),
+    ):
+        by_project[r.pop("project_id")].append(r)
+    return by_project
 
 
 def current_waiver(project_id: int) -> dict | None:

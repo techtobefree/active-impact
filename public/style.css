@@ -360,12 +360,15 @@ dialog.ask-name label { margin-top: 0; }
 
 /* ---- the sign: the lead screen (#/events/:id/lead, .sign) printed is one page to pin up,
    holding only what is marked .on-sign (the project's name, the place and date, the code)
-   and the words a stranger needs, which the screen leaves out (.sign-words). Its own size,
-   so it fits letter and A4 alike. ---- */
+   and the words a stranger needs, which the screen leaves out (.sign-words). The sign is the
+   page's height, letter or A4, and the code gives up size (5 inches at most) to whatever
+   a long name or address takes, never the page or its whole. ---- */
 .sign-words { display: none; }
 @media print {
   @page { margin: .6in; }
   body:has(.sign) *:not(.on-sign, .on-sign *, :has(.on-sign)) { display: none !important; }
+  html:has(.sign), body:has(.sign), body:has(.sign) main, .sign { height: 100%; }
+  :root:has(.sign) { color-scheme: light; }   /* Dark mode's page would print around it */
   body:has(.sign) { background: #fff; color: #000; padding: 0; }
   body:has(.sign) main { max-width: none; padding: 0; }
   .sign { display: flex; flex-direction: column; align-items: center; text-align: center; }
@@ -375,9 +378,10 @@ dialog.ask-name label { margin-top: 0; }
   .sign .meta { align-items: center; gap: 4pt; }
   .sign .meta .tag { display: block; }
   .sign .meta .tag, .sign .meta a { color: #000; font-size: 15pt; }
-  .sign .card { border: none; box-shadow: none; background: none; padding: 0; }
-  .sign .qr { padding: 0; margin-top: 22pt !important; }
-  .sign .qr img { width: 5in; height: 5in; max-width: none; }
+  .sign .card { border: none; box-shadow: none; background: none; padding: 0;
+    flex: 0 1 auto; min-height: 0; width: 100%; display: flex; flex-direction: column; align-items: center; }
+  .sign .qr { padding: 0; margin-top: 22pt !important; flex: 0 1 5in; min-height: 0; }
+  .sign .qr img { height: 100%; width: auto; max-width: 100%; aspect-ratio: 1; }
   .sign .sign-words { display: block; margin-top: 18pt !important; font-size: 17pt; text-wrap: balance; }
   .sign .sign-words p { margin: 0 0 6pt; }
 }

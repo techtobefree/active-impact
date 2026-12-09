@@ -215,6 +215,48 @@ def test_the_leaders_screen_of_an_event_over_offers_no_check_in(register, phone)
     expect(yourself).to_have_text("Check out yourself")
 
 
+def test_the_leaders_screen_reads_as_opened_fresh_once_the_last_one_here_checks_out(register, phone):
+    """Live (the roster stream): the code held up is never redrawn while someone here may scan
+    it to check out; once no one is, the screen reads as an event over opened fresh does."""
+    from playwright.sync_api import expect
+
+    rosa, _me = _phone_guest(phone)
+    ken, _k, _ = register("ken")
+    june, _j, _ = register("june")
+    late = first_event(make_project(rosa, title=CLEANUP, expected_minutes=120))
+    for person in (ken, june):
+        _event_code_check_in(person, late)
+    # Over by its planned time (2 hours), both still there, short of the cap (4 hours).
+    db.query("UPDATE events SET starts_at = now() - interval '150 minutes' WHERE id = %s", (late["id"],))
+    ken_part, june_part = (db.query_one(
+        "SELECT p.id FROM participations p JOIN users u ON u.id = p.user_id "
+        "WHERE p.event_id = %s AND u.display_name = %s", (late["id"], who))["id"] for who in ("ken", "june"))
+    main = phone.locator("main")
+    code = phone.get_by_role("img", name="Check-in QR code")
+    close = phone.get_by_role("button", name="Close event")
+
+    phone.goto(f"/#/events/{late['id']}/lead")
+    expect(code).to_be_visible()
+    expect(close).to_be_visible()
+    phone.evaluate("() => { window.__code = document.querySelector('.qr img'); }")
+
+    # Ken checks out, June is still here: the roster follows, the code stays as it is.
+    assert ken.post(f"/api/participations/{ken_part}/checkout").status_code == 200
+    expect(main.locator(".card", has_text="ken").filter(has_text="Checked out")).to_be_visible()
+    assert phone.evaluate("() => document.querySelector('.qr img') === window.__code")
+    expect(main).to_contain_text("Anyone still here can scan it to check out.")
+    expect(close).to_be_visible()
+
+    # June checks out, the last one here: as opened fresh.
+    assert june.post(f"/api/participations/{june_part}/checkout").status_code == 200
+    expect(main).to_contain_text("This event is over, so check-in is closed.")
+    expect(main).not_to_contain_text("Anyone still here")
+    expect(code).to_have_count(0)
+    expect(main).not_to_contain_text(late["checkin_code"])
+    expect(close).to_have_count(0)
+    expect(main).to_contain_text("Roster · 2 came")
+
+
 # ---- 4. back on the feed, its search and its tab ----------------------------------------
 
 def test_back_to_the_feed_keeps_its_search_and_its_tab(register, phone):

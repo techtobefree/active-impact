@@ -88,7 +88,7 @@ def my_participations(user: dict = Depends(current_user)):
         (user["id"],),
     )
     events = serializers.record_event_maps([r["event_id"] for r in rows])
-    led = {pid: projects.leaders(pid) for pid in {r["project_id"] for r in rows}}
+    led = projects.leaders_maps(list({r["project_id"] for r in rows}))
     return [
         {
             "id": r["id"],

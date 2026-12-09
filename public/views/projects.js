@@ -894,34 +894,40 @@ export async function leadView(eventId) {
   // ---- QR + code ---- first under the title: the leader holds it up, and on a
   // phone's first screen (an iPhone 14 in Safari) the whole code shows. Once the event is
   // over it checks nobody in: it stays only while someone still here can scan it to check
-  // out (till auto-checkout), and no new one is made.
+  // out (till auto-checkout), and no new one is made. Drawn when the screen opens, and again
+  // only once an update finds the event over with no one here (update, below), so the code
+  // is never redrawn while someone may be scanning it.
   const qrCard = el('<section class="card stack center"></section>');
   const closed = 'This event is over, so check-in is closed.';
-  if (ev.is_over && !ev.checked_in_count) {
-    qrCard.append(el(`<p class="muted">${closed}</p>`));
-  } else {
-    if (ev.is_over) qrCard.append(el(`<p class="muted">${closed} Anyone still here can scan it to check out.</p>`));
+  const drawCode = (e) => {
+    clear(qrCard);
+    if (e.is_over && !e.checked_in_count) {
+      qrCard.append(el(`<p class="muted">${closed}</p>`));
+      return;
+    }
+    if (e.is_over) qrCard.append(el(`<p class="muted">${closed} Anyone still here can scan it to check out.</p>`));
     const qrBox = el('<div class="qr on-sign"></div>');
     const qrImg = el('<img alt="Check-in QR code">');
-    apiBlobURL(`/events/${eventId}/qr.svg`)
-      .then((u) => { qrImg.src = u; })
-      .catch(() => { qrBox.append(el('<div class="muted">QR unavailable</div>')); });
+    // Printing waits for the code, so a sign printed at once is never printed without it.
+    const qrReady = apiBlobURL(`/events/${eventId}/qr.svg`)
+      .then((u) => { qrImg.src = u; return qrImg.decode(); })
+      .catch(() => { if (!qrImg.complete || !qrImg.naturalWidth) qrBox.append(el('<div class="muted">QR unavailable</div>')); });
     qrBox.append(qrImg);
     qrCard.append(qrBox);
     qrCard.append(el(`<div class="sign-words on-sign">
       <p>Here to help? Scan this code with your phone's camera to check in.</p>
       <p>Leaving? Scan it again to check out.</p>
     </div>`));
-    qrCard.append(el(`<div class="code">${esc(ev.checkin_code)}</div>`));
+    qrCard.append(el(`<div class="code">${esc(e.checkin_code)}</div>`));
     // The link to open, for one who reads it out or copies it: whole and inside the card.
-    qrCard.append(el(`<div class="muted small">or open <span class="code url">${esc(location.host)}/#/c/${esc(ev.checkin_code)}</span></div>`));
+    qrCard.append(el(`<div class="muted small">or open <span class="code url">${esc(location.host)}/#/c/${esc(e.checkin_code)}</span></div>`));
     // My own, as I stand: checked in, I check out there; else I check in, while I still can.
-    if (ev.my_open_participation || !ev.is_over) {
-      qrCard.append(el(`<a class="act primary block" href="#/c/${esc(ev.checkin_code)}">${ev.my_open_participation ? 'Check out yourself' : 'Check in yourself'}</a>`));
+    if (e.my_open_participation || !e.is_over) {
+      qrCard.append(el(`<a class="act primary block" href="#/c/${esc(e.checkin_code)}">${e.my_open_participation ? 'Check out yourself' : 'Check in yourself'}</a>`));
     }
-    if (!ev.is_over) {
+    if (!e.is_over) {
       const print = el('<button class="act ghost block">🖨 Print sign</button>');
-      print.onclick = () => window.print();
+      print.onclick = () => qrReady.then(() => window.print());
       qrCard.append(print);
       const regen = el('<button class="act ghost block">Regenerate code</button>');
       regen.onclick = async () => {
@@ -930,11 +936,12 @@ export async function leadView(eventId) {
           await api(`/events/${eventId}/code/regenerate`, { method: 'POST' });
           toast('New code generated');
           refresh();
-        } catch (e) { toastErr(e); }
+        } catch (err) { toastErr(err); }
       };
       qrCard.append(regen);
     }
-  }
+  };
+  drawCode(ev);
   root.append(qrCard);
 
   const metaSlot = el('<div class="meta-slot"></div>');
@@ -972,8 +979,9 @@ export async function leadView(eventId) {
 
   // ---- close event ---- only while it does something: the event not over, or someone still
   // checked in to check out (the QR's own condition). Over with no one here, it reads Ended already.
+  let closeBtn = null;
   if (ev.status === 'open' && (!ev.is_over || ev.checked_in_count)) {
-    const closeBtn = el('<button class="act del block" style="margin-top:1rem">Close event</button>');
+    closeBtn = el('<button class="act del block" style="margin-top:1rem">Close event</button>');
     closeBtn.onclick = async () => {
       if (!confirm('Close this event? This checks out everyone still on site and marks it completed.')) return;
       closeBtn.disabled = true;
@@ -995,6 +1003,11 @@ export async function leadView(eventId) {
       const [fresh, r] = await Promise.all([api('/events/' + eventId), api(`/events/${eventId}/roster`)]);
       clear(metaSlot).append(eventMeta(fresh, { sign: true }));
       drawRoster(fresh, r);
+      // Over, and the last one here has checked out: as the screen opened now reads.
+      if (fresh.is_over && !fresh.checked_in_count) {
+        drawCode(fresh);
+        if (closeBtn) { closeBtn.remove(); closeBtn = null; }
+      }
       await fillWhosComing(eventId, whoWrap, whoLabel);
     }).catch(() => { /* the next change, or a reload, catches up */ });
     return updating;

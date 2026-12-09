@@ -132,3 +132,81 @@ def test_kens_me_has_his_name_and_under_it_each_event_he_served_at(register, pho
     expect(root.locator(":scope > :nth-child(2)")).to_contain_text("My service")
     assert _service_card(phone).inner_text() == me_text
 
+
+
+def test_twice_at_one_event_is_one_event_with_each_check_in(register, phone):
+    """In, out, back in, out again: one card for the event, each check-in on it, oldest first."""
+    from playwright.sync_api import expect
+
+    rosa, _r, _ = register("rosa", display_name="Rosa Delgado")
+    ken, _me = _phone_guest(phone)
+    ev = _served(rosa, ken, minutes=200)
+    db.query("UPDATE participations SET checked_in_at = checked_in_at - interval '2 hours', "
+             "checked_out_at = checked_out_at - interval '2 hours' WHERE event_id = %s", (ev["id"],))
+    _event_code_check_in(ken, ev)
+    second = db.query_one(
+        "UPDATE participations SET checked_in_at = now() - interval '60 minutes' "
+        "WHERE event_id = %s AND checked_out_at IS NULL RETURNING id", (ev["id"],))
+    assert ken.post(f"/api/participations/{second['id']}/checkout").status_code == 200
+
+    phone.goto("/#/me")
+    cards = phone.locator("#view .service .card")
+    expect(cards).to_have_count(1)
+    text = cards.first.inner_text()
+    assert text.count(CLEANUP) == 1 and text.count("Led by Rosa Delgado") == 1, text
+    assert text.count("Checked in") == 2, text
+    first, then = text.index("3h 20m of service · ＋3 🪙"), text.index("1h of service · ＋1 🪙")
+    assert first < then, text
+
+
+def _many(user_id, leader_id, n):
+    """``n`` check-ins of the user's, each at an event of its own project, all checked out."""
+    db.query(
+        "WITH p AS (INSERT INTO projects(owner_id, title) "
+        "  SELECT %(l)s, 'Project ' || g FROM generate_series(1, %(n)s) g RETURNING id), "
+        "pl AS (INSERT INTO project_leaders(project_id, user_id) SELECT id, %(l)s FROM p), "
+        "w AS (INSERT INTO waivers(project_id, version, text) SELECT id, 1, 'w' FROM p RETURNING id, project_id), "
+        "e AS (INSERT INTO events(project_id, starts_at, expected_minutes, location_text, checkin_code) "
+        "  SELECT id, now() - make_interval(days => id::int), 120, 'Somewhere', 'code' || id FROM p "
+        "  RETURNING id, project_id, starts_at) "
+        "INSERT INTO participations(event_id, user_id, waiver_id, checked_in_at, checked_out_at, "
+        "  minutes, tokens_awarded) "
+        "SELECT e.id, %(u)s, w.id, e.starts_at, e.starts_at + interval '2 hours', 120, 2 "
+        "FROM e JOIN w ON w.project_id = e.project_id",
+        {"u": user_id, "l": leader_id, "n": n},
+    )
+
+
+def test_two_hundred_check_ins(register, phone, monkeypatch):
+    """The queries do not grow with them, and Me shows the newest few above the rest of Me."""
+    from playwright.sync_api import expect
+
+    _rosa, rosa_me, _ = register("rosa", display_name="Rosa Delgado")
+    june, june_me, _ = register("june", display_name="June Whitaker")
+    ken, ken_me = _phone_guest(phone)
+    _many(june_me["id"], rosa_me["id"], 1)
+    _many(ken_me["id"], rosa_me["id"], 200)
+
+    calls = []
+    real = db.query
+    monkeypatch.setattr(db, "query", lambda *a, **k: calls.append(a[0]) or real(*a, **k))
+
+    def count(client):
+        calls.clear()
+        r = client.get("/api/me/participations")
+        assert r.status_code == 200, r.text
+        return len(r.json()), len(calls)
+
+    (one, one_calls), (many, many_calls) = count(june), count(ken)
+    assert (one, many) == (1, 200)
+    assert many_calls == one_calls, (one_calls, many_calls)
+    monkeypatch.undo()
+
+    phone.goto("/#/me")
+    cards = phone.locator("#view .service .card")
+    expect(cards).to_have_count(3)
+    more = phone.get_by_role("button", name="Show all 200 events")
+    expect(more).to_be_visible()
+    more.click()
+    expect(cards).to_have_count(200)
+    expect(more).to_have_count(0)
