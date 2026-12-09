@@ -190,6 +190,33 @@ def test_checked_out_with_the_event_still_on_says_how_it_went_beside_check_in_ag
         expect(phone.get_by_role("button", name="Check in", exact=True)).to_have_count(0)
 
 
+def test_check_in_again_leaves_the_details_the_width_check_in_left_them(register, phone):
+    """On a phone (390 wide), the event's page, the project's and the feed card: the details
+    beside Check in again are as wide as beside Check in, so the title, the place and the date
+    break where they did."""
+    rosa, _r, _ = register("rosa", display_name="Rosa Delgado")
+    creek = make_project(rosa, title=CLEANUP, location_text=PAVILION)
+    ev = first_event(creek)
+    _phone_guest(phone)
+    choose_name(phone, "June Whitaker")
+    _check_in_by_code(phone, ev, 115)
+    phone.get_by_role("button", name="Check out").click()
+    phone.get_by_text("Checked out. Thanks for showing up!").wait_for()
+
+    for path in (f"/#/events/{ev['id']}", f"/#/projects/{creek['id']}", "/#/"):
+        phone.goto(path)
+        again = phone.get_by_role("button", name="Check in again", exact=True)
+        again.wait_for()
+        # The details' width beside it, then beside the same button saying Check in.
+        widths = again.evaluate("""(b) => {
+          const details = () => b.closest('.action-cell').parentElement.querySelector(':scope > .grow');
+          const was = details().getBoundingClientRect().width;
+          b.textContent = 'Check in';
+          return [was, details().getBoundingClientRect().width];
+        }""")
+        assert widths[0] == widths[1], (path, widths)
+
+
 # ---- 5. whose the code is, and whose Check in yourself --------------------------------
 
 def test_the_leaders_screen_says_the_code_is_for_people_arriving_and_check_in_yourself_is_hers(register, phone):
@@ -266,15 +293,16 @@ def test_the_roster_prints_who_came_their_time_and_waiver_and_the_total_and_noth
     assert "Total: 2 came · 2h 25m in all" in phone.locator("body").inner_text()
 
 
-def _forty(event_id, project_id):
-    """Forty people checked in at the event and out, an hour and a half each."""
+def _forty(event_id, project_id, n=40):
+    """Forty people (or ``n``) checked in at the event and out, an hour and a half each,
+    Volunteer 1 first."""
     db.query(
         "WITH u AS (INSERT INTO users(display_name, qr_token) "
-        "  SELECT 'Volunteer ' || g, 'qr-forty-' || g FROM generate_series(1, 40) g RETURNING id) "
+        "  SELECT 'Volunteer ' || g, 'qr-forty-' || g FROM generate_series(1, %(n)s) g RETURNING id) "
         "INSERT INTO participations(event_id, user_id, waiver_id, checked_in_at, checked_out_at, minutes, tokens_awarded) "
         "SELECT %(e)s, u.id, (SELECT id FROM waivers WHERE project_id = %(p)s), "
         "  now() - interval '3 hours' + make_interval(secs => u.id), now(), 90, 2 FROM u",
-        {"e": event_id, "p": project_id},
+        {"e": event_id, "p": project_id, "n": n},
     )
 
 
@@ -297,6 +325,34 @@ def test_forty_people_all_print_black_on_white_in_dark_mode(register, phone):
     for backgrounds in (False, True):
         pdf = phone.pdf(format="Letter", print_background=backgrounds)
         assert _fills(pdf) <= {(0.0, 0.0, 0.0), (1.0, 1.0, 1.0)}, (backgrounds, _fills(pdf))
+
+
+def test_a_hundred_and_twenty_people_are_all_on_the_screen_and_the_paper_whose_total_is_the_label(register, phone):
+    """Past the fifty a list page holds: everyone who checked in is on the lead screen and on the
+    printed roster, and the paper's Total is the label's turnout, the event's own counts."""
+    from playwright.sync_api import expect
+
+    rosa, _me = _phone_guest(phone)
+    choose_name(phone, "Rosa Delgado")
+    creek = make_project(rosa, title=CLEANUP, location_text=PAVILION)
+    ev = first_event(creek)
+    _forty(ev["id"], creek["id"], 120)
+    db.query("UPDATE events SET status = 'completed' WHERE id = %s", (ev["id"],))
+    names = [f"Volunteer {n}" for n in range(1, 121)]
+
+    phone.goto(f"/#/events/{ev['id']}/lead")
+    label = phone.locator("#view .section-label", has_text="Roster")
+    expect(label).to_have_text("Roster · 120 came · 180h in all")
+    rows = phone.locator("#view .card.row", has=phone.locator("a[href^='#/u/']"))
+    expect(rows).to_have_count(120)
+    on_screen = rows.locator("a[href^='#/u/']").all_inner_texts()
+    assert sorted(on_screen) == sorted(names), on_screen
+
+    _print_roster(phone)
+    cells = phone.locator(".roster-sheet tbody tr td:first-child").all_inner_texts()
+    assert cells == names, cells   # in the order they came
+    total = phone.locator(".roster-total").inner_text()
+    assert total.removeprefix("Total: ") == label.inner_text().removeprefix("Roster · "), (total, label.inner_text())
 
 
 # ---- 8. Show my code says what it is for -----------------------------------------------

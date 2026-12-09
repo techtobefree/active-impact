@@ -44,15 +44,18 @@ function errScreen(e) {
 function turnout(ev) {
   if (ev.is_over) {
     if (!ev.came_count) return 'No one checked in';
-    return cameLine(ev.came_count, ev.minutes_volunteered, ev.checked_in_count);
+    return cameLine(ev);
   }
   if (Date.now() < new Date(ev.checkin_opens_at)) return null;
   return `${ev.checked_in_count} here now`;
 }
 
-function cameLine(came, minutes, here) {
-  const time = fmtDuration(minutes);
-  return here ? `${came} came · ${time} so far · ${here} still here, not counted yet` : `${came} came · ${time} in all`;
+// How many came and their time, from the event's own counts: the turnout once it is over, and
+// the printed roster's Total (rosterSheet), so the paper and the screen never disagree.
+function cameLine(ev) {
+  const time = fmtDuration(ev.minutes_volunteered);
+  const here = ev.checked_in_count;
+  return here ? `${ev.came_count} came · ${time} so far · ${here} still here, not counted yet` : `${ev.came_count} came · ${time} in all`;
 }
 
 // The 📍/🗓/⏱/👥 meta block for one EVENT (occurrence), headed "Happening now"
@@ -180,7 +183,10 @@ function actionEl(evt, onDone, { stopNav = false } = {}) {
     };
     if (Date.now() < new Date(evt.checkin_opens_at)) return going;
     const back = (evt.my_checkouts || []).length > 0;
-    const btn = el(`<button class="act primary">${back ? 'Check in again' : 'Check in'}</button>`);
+    // Again on its own line, so the button is as wide as Check in and the details beside it
+    // keep their width (style.css, .act.again).
+    const btn = el(back ? '<button class="act primary again">Check in <span>again</span></button>'
+      : '<button class="act primary">Check in</button>');
     btn.onclick = async (e) => {
       guard(e);
       btn.disabled = true;
@@ -1135,8 +1141,8 @@ function rsvpRow(eventId, r) {
 // The roster on paper, for the church office and the insurance (Print roster): under the
 // project's name and the event's place and date (the screen's own, on-print), each check-in in
 // the order they came, with in, out, the time and the waiver's version and when it was agreed
-// (as they checked in), then the total, then where it comes from (printedFrom). Drawn with the
-// roster, so it is the screen's own at the moment it prints.
+// (as they checked in), then the total (the event's own, cameLine), then where it comes from
+// (printedFrom). Drawn with the roster, so it is the screen's own at the moment it prints.
 function rosterSheet(sheet, e, r) {
   const day = fmtDate(e.starts_at);
   const at = (iso) => (fmtDate(iso) === day ? fmtTime(iso) : fmtDateTime(iso));
@@ -1147,16 +1153,13 @@ function rosterSheet(sheet, e, r) {
       <td>${p.checked_out_at ? esc(fmtDuration(p.minutes)) : ''}</td>
       <td>v${esc(p.waiver_version)} at ${esc(at(p.checked_in_at))}</td>
     </tr>`).join('');
-  const came = new Set(r.participations.map((p) => p.user.id)).size;
-  const minutes = r.participations.reduce((sum, p) => sum + (p.minutes || 0), 0);
-  const here = r.participations.filter((p) => !p.checked_out_at).length;
   clear(sheet).append(r.participations.length
     ? el(`<table>
         <thead><tr><th>Name</th><th>Checked in</th><th>Checked out</th><th>Time</th><th>Waiver agreed</th></tr></thead>
         <tbody>${rows}</tbody>
       </table>`)
     : el('<p>No one has checked in.</p>'));
-  if (r.participations.length) sheet.append(el(`<p class="roster-total"><strong>Total:</strong> ${esc(cameLine(came, minutes, here))}</p>`));
+  if (r.participations.length) sheet.append(el(`<p class="roster-total"><strong>Total:</strong> ${esc(cameLine(e))}</p>`));
   sheet.append(printedFrom());
 }
 

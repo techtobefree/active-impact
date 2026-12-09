@@ -27,7 +27,7 @@ from datetime import datetime
 
 from app import activity, audit, db, live, locations, matching, push, serializers
 from app.auth import current_user
-from app.deps import Page, api_error, pagination
+from app.deps import api_error
 from app.projects import Agreement, agreed_waiver_id, current_waiver, is_leader, new_code
 from app.scan import has_attestation
 from app.tokens import do_checkout
@@ -394,22 +394,21 @@ def event_qr(event_id: int, request: Request, user: dict = Depends(current_user)
 # ---- roster -----------------------------------------------------------------
 
 @router.get("/events/{event_id}/roster")
-def roster(
-    event_id: int,
-    page: Page = Depends(pagination),
-    user: dict = Depends(current_user),
-):
+def roster(event_id: int, user: dict = Depends(current_user)):
+    """Every check-in at the event, not a page of them: the lead screen and the printed
+    roster are the whole of who came (one event's people, as Who's coming is)."""
     _require_leader(event_id, user["id"])
     rows = db.query(
-        "SELECT p.*, w.version AS waiver_version FROM participations p "
+        "SELECT p.*, u.display_name, w.version AS waiver_version FROM participations p "
+        "JOIN users u ON u.id = p.user_id "
         "JOIN waivers w ON w.id = p.waiver_id WHERE p.event_id = %s "
-        "ORDER BY p.checked_in_at DESC, p.id DESC LIMIT %s OFFSET %s",
-        (event_id, page.limit, page.offset),
+        "ORDER BY p.checked_in_at DESC, p.id DESC",
+        (event_id,),
     )
     participations = [
         {
             "id": r["id"],
-            "user": serializers.user_brief(r["user_id"]),
+            "user": {"id": r["user_id"], "display_name": r["display_name"]},  # user_brief's shape
             "checked_in_at": r["checked_in_at"],
             "checked_out_at": r["checked_out_at"],
             "minutes": r["minutes"],
