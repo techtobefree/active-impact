@@ -282,13 +282,15 @@ def test_a_row_that_fails_to_close_does_not_fail_every_request(register, phone, 
 
 
 def test_an_event_of_two_billion_minutes_does_not_fail_every_request(register):
-    """Any signed-in person can make an event as long as an int holds (expected_minutes
-    has no upper bound) and check in to it. Twice that is past what an int holds; the
-    sweep must not overflow on it: June's app goes on, and Ken's forgotten check-in at
-    another event is still checked out."""
+    """An event as long as an int holds, someone checked in: the API plans none past 12
+    hours now (projects.MAX_EVENT_MINUTES), but the column holds any int, so one made
+    before that rule still can be. Twice that is past what an int holds; the sweep must
+    not overflow on it: June's app goes on, and Ken's forgotten check-in at another
+    event is still checked out."""
     rosa, ev, people = _event_with(register, "ken")
     ken, _k, pid = people["ken"]
-    long = first_event(make_project(rosa, expected_minutes=2_000_000_000))
+    long = first_event(make_project(rosa))
+    db.query("UPDATE events SET expected_minutes = 2000000000 WHERE id = %s", (long["id"],))
     assert check_in(rosa, f"/api/events/{long['id']}/checkin").status_code == 200
     _started(ev["id"], 250)
     june, _j, _ = register("june")

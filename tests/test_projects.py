@@ -118,6 +118,33 @@ def test_create_validation_422(register):
         "expected_minutes": 60}).status_code == 422
 
 
+def test_an_event_is_planned_for_at_most_twelve_hours_wherever_its_length_is_set(register):
+    """Its planned time is what the mint cap doubles, so an event a year long would mint
+    whoever checks in to it for a year. Twelve hours, a long day's shift, keeps one
+    check-in within the 24 hours of a day; longer service is more than one event. Making
+    a project, adding an event and editing one all refuse more, saying why, on the field."""
+    client, _u, _ = register("owner")
+    body = {"title": "Night shelter", "location_text": "Hall", "starts_at": _future()}
+    project = make_project(client, expected_minutes=720, **body)
+    ev = first_event(project)
+    assert ev["expected_minutes"] == 720
+    tries = {
+        "create": lambda m: client.post("/api/projects", json={**body, "expected_minutes": m}),
+        "add": lambda m: client.post(f"/api/projects/{project['id']}/events",
+                                     json={**body, "expected_minutes": m}),
+        "edit": lambda m: client.patch(f"/api/events/{ev['id']}", json={"expected_minutes": m}),
+    }
+    for where, attempt in tries.items():
+        for minutes in (721, 2_000_000_000, 3_000_000_000):
+            r = attempt(minutes)
+            assert r.status_code == 422, (where, minutes, r.status_code, r.text)
+            (err,) = r.json()["detail"]
+            assert err["loc"][-1] == "expected_minutes"
+            assert "at most 12 hours" in err["msg"], (where, err)
+    assert client.get(f"/api/events/{ev['id']}").json()["expected_minutes"] == 720
+    assert client.patch(f"/api/events/{ev['id']}", json={"expected_minutes": 600}).status_code == 200
+
+
 def test_detail_404(register):
     client, _u, _ = register("owner")
     r = client.get("/api/projects/999")

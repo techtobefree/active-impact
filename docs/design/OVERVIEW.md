@@ -121,6 +121,7 @@ re-litigate them during implementation.**
 |----------|-------|----------------|
 | `TOKENS_PER_HOUR` | `1` | `app/tokens.py` — half-up capped math per DOMAIN.md § Checkout math |
 | Mint cap | credited minutes ≤ `MINT_CAP` (2) `× expected_minutes`; a check-in still open once its event has run that long is auto-checked-out | `app/tokens.py` (D6b/D7) |
+| Event length | `expected_minutes` 1 to `MAX_EVENT_MINUTES` (720, 12 hours, a long day's shift), so with the mint cap one check-in is credited at most the 24 hours of a day; longer service is more than one event | Pydantic (`PlannedMinutes`, `app/projects.py`): creating a project, adding or editing an event; the form shows the reason on the field |
 | Session TTL | 30 days | `app/auth.py` |
 | Email | `^[^@\s]+@[^@\s]+\.[^@\s]+$`, ≤254, stored lowercase, unique | Pydantic + DB unique index on `lower(email)` |
 | Password | 8–72 chars (bcrypt 72-byte truncation) | Pydantic |

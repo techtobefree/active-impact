@@ -13,10 +13,11 @@ from __future__ import annotations
 
 import secrets
 from datetime import datetime
+from typing import Annotated
 
 import psycopg
 from fastapi import APIRouter, Depends, Query, Response
-from pydantic import BaseModel, Field, field_validator
+from pydantic import AfterValidator, BaseModel, field_validator
 
 from app import activity, db, locations, serializers
 from app.auth import current_user
@@ -57,6 +58,25 @@ _IS_OVER_EXPR = (
 
 # ---- request bodies ---------------------------------------------------------
 
+# The longest an event is planned for: a long day's shift. The mint cap credits up to
+# twice the planned time (tokens.MINT_CAP), so one check-in is never credited more than
+# the 24 hours of a day; longer service is more than one event.
+MAX_EVENT_MINUTES = 12 * 60
+
+
+def planned_minutes(v: int) -> int:
+    if v <= 0:
+        raise ValueError("expected minutes must be greater than 0")
+    if v > MAX_EVENT_MINUTES:
+        raise ValueError(f"an event is planned for at most {MAX_EVENT_MINUTES // 60} hours "
+                         f"({MAX_EVENT_MINUTES} minutes); longer service is more than one event")
+    return v
+
+
+# The type of every body's expected_minutes.
+PlannedMinutes = Annotated[int, AfterValidator(planned_minutes)]
+
+
 class ProjectCreate(BaseModel):
     """Create a project AND its first event in one call."""
     title: str
@@ -65,7 +85,7 @@ class ProjectCreate(BaseModel):
     # first event
     location_text: str
     starts_at: datetime
-    expected_minutes: int = Field(gt=0)
+    expected_minutes: PlannedMinutes
     lat: float | None = None  # optional: where the event actually is (FEED.md F5)
     lon: float | None = None
 
@@ -125,7 +145,7 @@ class EventCreate(BaseModel):
     """Add another occurrence of an existing project."""
     location_text: str
     starts_at: datetime
-    expected_minutes: int = Field(gt=0)
+    expected_minutes: PlannedMinutes
     lat: float | None = None  # optional: where it actually is (FEED.md F5)
     lon: float | None = None
 

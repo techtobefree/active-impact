@@ -28,7 +28,9 @@ from datetime import datetime
 from app import activity, audit, db, live, locations, matching, push, serializers
 from app.auth import current_user
 from app.deps import api_error
-from app.projects import Agreement, agreed_waiver_id, current_waiver, is_leader, new_code
+from app.projects import (
+    Agreement, PlannedMinutes, agreed_waiver_id, current_waiver, is_leader, new_code,
+)
 from app.scan import attested_user_ids, has_attestation
 from app.tokens import do_checkout
 
@@ -52,7 +54,7 @@ class EventUpdate(BaseModel):
     """
     starts_at: datetime | None = None
     location_text: str | None = None
-    expected_minutes: int | None = None
+    expected_minutes: PlannedMinutes | None = None
     lat: float | None = None
     lon: float | None = None
 
@@ -64,13 +66,6 @@ class EventUpdate(BaseModel):
         v = v.strip()
         if not (1 <= len(v) <= 200):
             raise ValueError("location must be 1-200 characters")
-        return v
-
-    @field_validator("expected_minutes")
-    @classmethod
-    def _v_minutes(cls, v: int | None) -> int | None:
-        if v is not None and v <= 0:
-            raise ValueError("expected_minutes must be greater than 0")
         return v
 
 
