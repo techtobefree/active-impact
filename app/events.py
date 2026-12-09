@@ -290,7 +290,7 @@ def self_checkin(
                 "ON CONFLICT (event_id, user_id) DO NOTHING",
                 (event_id, user["id"]),
             )
-            check_out_elsewhere(c, user["id"], event_id)
+            closed = check_out_elsewhere(c, user["id"], event_id)
             part = c.execute(
                 "INSERT INTO participations(event_id, user_id, waiver_id, attested) "
                 "VALUES (%s, %s, %s, %s) RETURNING id",
@@ -304,7 +304,9 @@ def self_checkin(
     except psycopg.errors.UniqueViolation:
         raise api_error(409, "already_checked_in")
     push.announce_activity(user, "checked_in", event_id)
-    return _event_response(event_id, user["id"])
+    out = _event_response(event_id, user["id"])
+    out["my_open_participation"]["checked_out_elsewhere"] = closed
+    return out
 
 
 # ---- RSVP roster + event-leader designation ---------------------------------

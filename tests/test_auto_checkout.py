@@ -9,8 +9,11 @@ the event (and the check-in with it) into the past instead of waiting.
 """
 from __future__ import annotations
 
+import json
+import re
 import threading
 
+import pytest
 from fastapi.testclient import TestClient
 
 from app import db
@@ -352,30 +355,88 @@ def test_checking_in_elsewhere_after_the_planned_end_credits_the_planned_end_as_
     assert ken.get("/api/me").json()["balance"] == 3
 
 
+def _on_his_phone(phone, client, token):
+    """The phone signed in as this account, its first screen drawn. The app's own guest comes
+    first, or its sign-up, still on the way, would write over this account's token."""
+    phone.goto("/#/")
+    phone.wait_for_function("localStorage.getItem('ai_token')")
+    phone.evaluate("([t, u]) => { localStorage.setItem('ai_token', t); localStorage.setItem('ai_user', u); }",
+                   [token, json.dumps(client.get("/api/me").json())])
+    phone.reload()
+    phone.wait_for_function("document.querySelector('#view').children.length"
+                            " && !document.querySelector('#view .spinner')")
+
+
+def _checks_in(phone, route, button="I agree, check me in"):
+    """Check in on the phone at ``route``; the lines under "You're checked in"."""
+    phone.goto("/" + route)
+    phone.get_by_role("button", name=button).click()
+    phone.get_by_text("You're checked in").wait_for()
+    return phone.locator("#view .banner ~ p.elsewhere").all_inner_texts()
+
+
+AT = r"at (\w{3} \d{1,2}, \d{4}, )?\d{1,2}:\d{2} [AP]M"       # a time today, or a date and time
+
+
 def test_his_balance_on_the_phone_counts_what_checking_in_elsewhere_paid(register, phone):
     """Ken forgot the 9-to-12 cleanup and checks in at the food drive at 2 PM on his phone:
     the cleanup pays its 3 tokens then, so the app bar and Me say 3 when he is checked in,
     as after a check-out, not the 0 the page kept from before."""
-    import json
-
-    from tests.test_rsvp import make_project as project
-
     rosa, _r, _ = register("rosa")
     ken, k, token = register("ken")
-    cleanup = first_event(project(rosa, title="Creek cleanup", expected_minutes=180))
+    cleanup = first_event(make_project(rosa, title="Creek cleanup", expected_minutes=180))
     assert check_in(ken, f"/api/events/{cleanup['id']}/checkin").status_code == 200
     _started(cleanup["id"], 300)
-    drive = first_event(project(rosa, title="Food drive"))
-    phone.goto("/#/")
-    phone.evaluate("([t, u]) => { localStorage.setItem('ai_token', t); localStorage.setItem('ai_user', u); }",
-                   [token, json.dumps(ken.get("/api/me").json())])
-    phone.reload()
-    phone.wait_for_function("document.querySelector('#view').children.length"   # started, as Ken
-                            " && !document.querySelector('#view .spinner')")
-    phone.goto(f"/#/events/{drive['id']}/checkin")
-    phone.get_by_role("button", name="I agree, check me in").click()
-    phone.get_by_text("You're checked in").wait_for()
+    drive = first_event(make_project(rosa, title="Food drive"))
+    _on_his_phone(phone, ken, token)
+    _checks_in(phone, f"#/events/{drive['id']}/checkin")
     assert phone.inner_text("#balance") == "🪙 3"
     phone.goto("/#/me")
     phone.get_by_text("Creek cleanup").wait_for()
     assert "Balance\n🪙 3" in phone.inner_text("#view")
+
+
+@pytest.mark.parametrize("minutes_ago, says", [
+    (120, rf"Creek cleanup: You checked out {AT}: 1h 55m, ＋2 tokens\."),
+    (300, rf"Creek cleanup: You hadn't checked out, so the app did it for you {AT}, "
+          r"the event's planned end: 2h 55m, ＋3 tokens\."),
+], ids=["at 11 AM", "at 2 PM"])
+def test_checking_in_says_under_youre_checked_in_what_it_checked_him_out_of(register, phone, minutes_ago, says):
+    """Ken checked in at the 9-to-12 cleanup at 9:05 and checks in at the food drive. The app
+    checks him out of the cleanup as he does (G2: when the app acts on someone's hours it says
+    so there): under "You're checked in", the cleanup, when and its tokens, at 11 AM in the
+    words of a check-out, at 2 PM in the over screen's words for the app's."""
+    rosa, _r, _ = register("rosa")
+    ken, k, token = register("ken")
+    cleanup = first_event(make_project(rosa, title="Creek cleanup", expected_minutes=180))
+    assert check_in(ken, f"/api/events/{cleanup['id']}/checkin").status_code == 200
+    _started(cleanup["id"], minutes_ago)
+    drive = first_event(make_project(rosa, title="Food drive"))
+    _on_his_phone(phone, ken, token)
+    [line] = _checks_in(phone, f"#/events/{drive['id']}/checkin")
+    assert re.fullmatch(says, line), line
+
+
+def test_each_way_in_says_what_it_checked_him_out_of_and_a_first_check_in_says_nothing(register, phone):
+    """June, checked in nowhere else, reads no such line. Ken goes from the forgotten cleanup to
+    drive A by its code, to drive B by June's code, to drive C by its button: each check-in
+    names the one it closed."""
+    rosa, _r, _ = register("rosa")
+    june, _j, june_token = register("june")
+    ken, k, ken_token = register("ken")
+    cleanup = first_event(make_project(rosa, title="Creek cleanup", expected_minutes=180))
+    assert check_in(ken, f"/api/events/{cleanup['id']}/checkin").status_code == 200
+    _started(cleanup["id"], 300)
+    a, b, c = (first_event(make_project(rosa, title=f"Drive {x}")) for x in "ABC")
+
+    _on_his_phone(phone, june, june_token)
+    assert _checks_in(phone, f"#/events/{b['id']}/checkin") == []
+    june_qr = june.get("/api/me").json()["qr_token"]
+
+    _on_his_phone(phone, ken, ken_token)
+    [line] = _checks_in(phone, f"#/c/{a['checkin_code']}")
+    assert line.startswith("Creek cleanup: You hadn't checked out, so the app did it for you"), line
+    [line] = _checks_in(phone, f"#/s/{june_qr}/{b['id']}", "Confirm, we're both here")
+    assert re.fullmatch(rf"Drive A: You checked out {AT}: 0m, ＋0 tokens\.", line), line
+    [line] = _checks_in(phone, f"#/events/{c['id']}/checkin")
+    assert re.fullmatch(rf"Drive B: You checked out {AT}: 0m, ＋0 tokens\.", line), line

@@ -177,26 +177,34 @@ def do_checkout(c, participation: dict, actor_user_id: int | None = None,
 # The open check-ins and when each would run to untapped: the planned end, or the check-in
 # if that came later (an event moved earlier), so it is never negative.
 _OPEN = (
-    "SELECT p.id, p.user_id, p.checked_in_at, p.event_id, e.project_id, e.expected_minutes, "
+    "SELECT p.id, p.user_id, p.checked_in_at, p.event_id, e.project_id, e.expected_minutes, pr.title, "
     "       GREATEST(p.checked_in_at, e.starts_at + make_interval(mins => e.expected_minutes)) AS ends_at, "
     "       now() AS now "
-    "FROM participations p JOIN events e ON e.id = p.event_id "
+    "FROM participations p JOIN events e ON e.id = p.event_id JOIN projects pr ON pr.id = e.project_id "
     "WHERE p.checked_out_at IS NULL "
 )
 
 
-def check_out_elsewhere(c, user_id: int, event_id: int) -> None:
+def check_out_elsewhere(c, user_id: int, event_id: int) -> list[dict]:
     """One check-in open at a time, as a time clock has it: checking in at this event
     checks the person out of any other they are still checked in at, in the caller's tx.
     Nobody is at two events at once. It proves they left, not when: before that event's
     planned end, as of now, as their own tap there would; after it, they forgot, so the
-    planned end, the app's, as auto_checkout's."""
+    planned end, the app's, as auto_checkout's. Returns each it closed as an event's
+    my_checkouts gives it, with its title, for the check-in to say (G2: the app says so
+    where it acts on someone's hours)."""
+    closed = []
     for part in c.execute(_OPEN + "AND p.user_id = %s AND p.event_id <> %s ORDER BY p.id",
                           (user_id, event_id)).fetchall():
         if part["now"] < part["ends_at"]:
-            do_checkout(c, part, actor_user_id=user_id)
+            row = do_checkout(c, part, actor_user_id=user_id)
         else:
-            do_checkout(c, part, at=part["ends_at"])
+            row = do_checkout(c, part, at=part["ends_at"])
+        if row:
+            closed.append({k: row[k] for k in ("id", "event_id", "checked_out_at", "minutes",
+                                               "tokens_awarded", "auto_checked_out")}
+                          | {"title": part["title"]})
+    return closed
 
 
 def auto_checkout() -> None:

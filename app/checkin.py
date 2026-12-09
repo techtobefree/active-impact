@@ -97,7 +97,7 @@ def agree(code: str, body: Agreement | None = None, user: dict = Depends(current
                 "ON CONFLICT (event_id, user_id) DO NOTHING",
                 (event["id"], user["id"]),
             )
-            check_out_elsewhere(c, user["id"], event["id"])
+            closed = check_out_elsewhere(c, user["id"], event["id"])
             row = c.execute(
                 "INSERT INTO participations(event_id, user_id, waiver_id, attested) "
                 "VALUES (%s, %s, %s, %s) RETURNING *",
@@ -111,7 +111,7 @@ def agree(code: str, body: Agreement | None = None, user: dict = Depends(current
     except psycopg.errors.UniqueViolation:
         raise api_error(409, "already_checked_in")
     push.announce_activity(user, "checked_in", event["id"])
-    return row
+    return row | {"checked_out_elsewhere": closed}
 
 
 # ---- check-out --------------------------------------------------------------

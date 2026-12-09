@@ -218,7 +218,7 @@ def confirm(
         #    the confirm screen showed them: this insert IS their signature (I6).
         #    Targeting the partial unique index makes "already checked in" a
         #    no-op instead of a race. Checked in elsewhere, they leave there now.
-        check_out_elsewhere(c, me, event_id)
+        closed = check_out_elsewhere(c, me, event_id)
         row = c.execute(
             "INSERT INTO participations(event_id, user_id, waiver_id, attested) "
             "VALUES (%s, %s, %s, true) "
@@ -257,4 +257,4 @@ def confirm(
 
     if announced:
         push.announce_activity(user, "checked_in", event_id)   # after the commit (P5)
-    return {"participation": row, "person": person, "attested": True}
+    return {"participation": row | {"checked_out_elsewhere": closed}, "person": person, "attested": True}

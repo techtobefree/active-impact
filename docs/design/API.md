@@ -112,6 +112,12 @@ they tapped I agree to. The participation records it (I6). One gate,
 | 422 `waiver_not_agreed` | no `waiver_id` |
 | 409 `waiver_changed` | the `waiver_id` is not the project's current waiver (it was edited while they read it): read the new one and agree again |
 
+Each of the three, in its tx, first checks the person out of any other event they are still
+checked in at (DOMAIN.md, one check-in open at a time), and the participation it answers with
+carries those as `checked_out_elsewhere`: a list, each as `my_checkouts` gives a check-out
+(`id, checked_out_at, minutes, tokens_awarded, auto_checked_out`) with its `event_id` and the
+project's `title`, so the check-in screen says it (empty when there were none).
+
 | Endpoint | Notes | Errors |
 |---|---|---|
 | `GET /api/checkin/{code}` | Resolve a scanned code → `{event: event_card, project: project_card (embedding that event), waiver: {id, version, text}, my_open_participation \| null}`. The event may be over, its leader's close included: a closed event's code is still its code, and the screen says it is over | 404 `invalid_code` (a code no event has) |

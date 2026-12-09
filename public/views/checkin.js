@@ -213,13 +213,17 @@ export async function eventCheckinView(eventId) {
 
 // Checked in: Check out, and what happens if I forget to (tokens.auto_checkout): my
 // time counts to the event's planned end. `part` is my participation: its id,
-// checked_in_at and attested.
+// checked_in_at and attested, and, as the check-in itself answers, what it checked me out
+// of elsewhere (tokens.check_out_elsewhere), each said as a check-out's own screen says it.
 function renderCheckedIn(container, project, event, part) {
   const { id: participationId, checked_in_at: checkedInAt, attested } = part;
   container.replaceChildren();
   container.append(el(
     `<div class="banner info center"><strong>✅ You're checked in</strong>${checkedInAt ? ', ' + esc(fmtDateTime(checkedInAt)) : ''}</div>`,
   ));
+  for (const o of part.checked_out_elsewhere || []) {
+    container.append(el(`<p class="center elsewhere"><strong>${esc(o.title)}</strong>: ${esc(fmtCheckout(o, { you: true, day: fmtDate(event.starts_at) }))}</p>`));
+  }
   container.append(el(attested
     ? '<p class="muted center">Somebody here confirmed it. You\'re all set.</p>'
     : '<p class="muted center">You\'re all set. Find the leader if you need anything.</p>'));
