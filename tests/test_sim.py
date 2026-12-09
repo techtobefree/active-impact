@@ -828,6 +828,9 @@ def test_a_follower_gets_the_buzz_on_android_and_on_an_iphone_once_installed(tmp
             act(w, person, "goto", f"/#/u/{rosa}")
             if 'button "Follow"' in act(w, person, "look"):
                 act(w, person, "click", "Follow")
+                if 'button "Use this name"' in act(w, person, "look"):   # a guest is asked its name first
+                    act(w, person, "type", "Your name", people.card(w.cast, person).name)
+                    act(w, person, "click", "Use this name")
             act(w, person, "click", "Notifications")
             assert "wants to send you notifications" in act(
                 w, person, "click", "Notify me on this phone")

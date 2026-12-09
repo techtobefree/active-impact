@@ -179,7 +179,7 @@ def test_the_leaders_screen_of_an_event_over_offers_no_check_in(register, phone)
     _event_code_check_in(ken, late)
     # Over by its planned time (2 hours), and Ken still there, short of the cap (4 hours).
     db.query("UPDATE events SET starts_at = now() - interval '150 minutes' WHERE id = %s", (late["id"],))
-    closed = _came_and_closed(rosa, ken)
+    closed = _came_and_closed(rosa, register("june")[0])   # June: checking in Ken there checks him out here
 
     code = phone.get_by_role("img", name="Check-in QR code")
     yourself = phone.get_by_role("link", name=re.compile("yourself"))
