@@ -1,0 +1,239 @@
+"""Auto-checkout (G2): someone who forgets to check out.
+
+A check-in still open once its event has run to the mint cap (tokens.MINT_CAP times
+its planned time, when it can earn no more) is checked out by the app as of the
+planned end: its tokens by the same rule as any check-out (tokens_for), a row in the
+ledger and the audit log like any other, once. Until then a person's own Check out
+counts to their tap, as ever. The clock is the database's now(), so each test moves
+the event (and the check-in with it) into the past instead of waiting.
+"""
+from __future__ import annotations
+
+import threading
+
+from fastapi.testclient import TestClient
+
+from app import db
+from app.main import app
+from tests.conftest import check_in
+from tests.test_rsvp import first_event, make_project
+
+
+def _event_with(register, *names, expected_minutes=120):
+    """Rosa's project and its event; each of ``names`` checked in there by its button.
+    Returns (rosa's client, the event, {name: (client, user, participation id)})."""
+    rosa, _r, _ = register("rosa")
+    ev = first_event(make_project(rosa, expected_minutes=expected_minutes))
+    people = {}
+    for name in names:
+        client, user, _t = register(name)
+        r = check_in(client, f"/api/events/{ev['id']}/checkin")
+        assert r.status_code == 200, r.text
+        people[name] = (client, user, r.json()["my_open_participation"]["id"])
+    return rosa, ev, people
+
+
+def _started(event_id, minutes_ago, came=None):
+    """The event started ``minutes_ago``. Each open check-in there moves with it, to
+    ``came[name]`` minutes after the start (5 when unnamed), so its credited minutes
+    are exact."""
+    db.query("UPDATE events SET starts_at = now() - make_interval(mins => %s) WHERE id = %s",
+             (minutes_ago, event_id))
+    for name, after in {None: 5, **(came or {})}.items():
+        db.query("UPDATE participations p SET checked_in_at = e.starts_at + make_interval(mins => %s) "
+                 "FROM events e, users u WHERE e.id = p.event_id AND u.id = p.user_id "
+                 "AND p.event_id = %s AND p.checked_out_at IS NULL "
+                 "AND (%s::text IS NULL OR u.display_name = %s)", (after, event_id, name, name))
+
+
+def _end(event_id):
+    return db.query_one("SELECT starts_at + make_interval(mins => expected_minutes) AS t "
+                        "FROM events WHERE id = %s", (event_id,))["t"]
+
+
+def _part(pid):
+    return db.query_one("SELECT * FROM participations WHERE id = %s", (pid,))
+
+
+def _earned(pid):
+    return db.query("SELECT amount FROM token_entries WHERE participation_id = %s AND kind = 'earn'",
+                    (pid,))
+
+
+def _check_outs(pid):
+    return db.query("SELECT actor_user_id, minutes, tokens FROM audit_log "
+                    "WHERE participation_id = %s AND type = 'check_out'", (pid,))
+
+
+def test_a_forgotten_check_in_is_checked_out_at_the_planned_end(register):
+    """Ken checks in 5 minutes after the start of a 2-hour event and never checks out;
+    nobody closes it. Once the event has run past twice its planned time his wallet
+    has his 1h 55m to the planned end (2 tokens) and the roster has him out then, by
+    the app, not here now."""
+    rosa, ev, people = _event_with(register, "ken")
+    ken, k, pid = people["ken"]
+    _started(ev["id"], 250)                      # past 2 x 120
+
+    me = ken.get("/api/me").json()
+    assert me["balance"] == 2
+    [entry] = ken.get("/api/tokens/ledger").json()
+    assert (entry["kind"], entry["amount"], entry["minutes"]) == ("earn", 2, 115)
+
+    roster = rosa.get(f"/api/events/{ev['id']}/roster").json()
+    assert roster["checked_in_count"] == 0
+    [row] = roster["participations"]
+    assert row["auto_checked_out"] is True
+    assert (row["minutes"], row["tokens_awarded"]) == (115, 2)
+    assert _part(pid)["checked_out_at"] == _end(ev["id"])
+    # In the audit log like any other check-out, done by nobody: the app.
+    assert _check_outs(pid) == [{"actor_user_id": None, "minutes": 115, "tokens": 2}]
+
+    # His own screen says so afterwards: no Check out, the time it closed and what it earned.
+    mine = ken.get(f"/api/events/{ev['id']}").json()
+    assert mine["my_open_participation"] is None
+    auto = mine["my_auto_checkout"]
+    assert (auto["minutes"], auto["tokens_awarded"]) == (115, 2)
+
+
+def test_until_the_cap_nothing_closes_and_a_tap_counts_to_the_tap(register):
+    """The event runs long: an hour past its planned end Ken is still checked in, and
+    Ana's own tap counts to her tap, as it always has. Once the event has run to twice
+    its planned time Ken is out, as of the planned end."""
+    rosa, ev, people = _event_with(register, "ken", "ana")
+    ken, _k, ken_pid = people["ken"]
+    ana, _a, ana_pid = people["ana"]
+    _started(ev["id"], 180)                      # planned end + 60
+
+    assert rosa.get(f"/api/events/{ev['id']}/roster").json()["checked_in_count"] == 2
+    assert ken.get(f"/api/events/{ev['id']}").json()["my_open_participation"]["id"] == ken_pid
+    assert _part(ken_pid)["checked_out_at"] is None
+
+    r = ana.post(f"/api/participations/{ana_pid}/checkout")
+    assert r.status_code == 200, r.text
+    assert (r.json()["minutes"], r.json()["tokens_awarded"]) == (175, 3)   # to her tap
+    assert r.json()["auto_checked_out"] is False
+
+    _started(ev["id"], 239)                      # a minute short of 2 x 120
+    assert ken.get(f"/api/events/{ev['id']}").json()["my_open_participation"]["id"] == ken_pid
+
+    _started(ev["id"], 241)                      # the event has run to twice its planned time
+    roster = rosa.get(f"/api/events/{ev['id']}/roster").json()
+    assert roster["checked_in_count"] == 0
+    by_id = {p["id"]: p for p in roster["participations"]}
+    assert (by_id[ken_pid]["auto_checked_out"], by_id[ken_pid]["minutes"]) == (True, 115)
+    assert (by_id[ana_pid]["auto_checked_out"], by_id[ana_pid]["minutes"]) == (False, 175)
+    assert _part(ken_pid)["checked_out_at"] == _end(ev["id"])
+
+
+def test_a_leader_who_makes_a_running_event_longer_moves_both(register):
+    """At 200 minutes into a 2-hour event still going, Rosa makes it 3 hours. Ken, who
+    forgot, is not closed at 240 minutes but at 360, and as of the new planned end."""
+    rosa, ev, people = _event_with(register, "ken")
+    ken, _k, pid = people["ken"]
+    _started(ev["id"], 200)
+    r = rosa.patch(f"/api/events/{ev['id']}", json={"expected_minutes": 180})
+    assert r.status_code == 200, r.text
+
+    _started(ev["id"], 300)                      # past 2 x 120, short of 2 x 180
+    assert ken.get(f"/api/events/{ev['id']}").json()["my_open_participation"]["id"] == pid
+
+    _started(ev["id"], 370)                      # past 2 x 180
+    assert ken.get("/api/me").json()["balance"] == 3
+    p = _part(pid)
+    assert (p["checked_out_at"], p["minutes"], p["auto_checked_out"]) == (_end(ev["id"]), 175, True)
+
+
+def test_a_late_tap_or_a_close_racing_it_mints_once(register):
+    """Three hours after the planned end (past twice the planned time) Ken taps Check
+    out from home, Rosa closes the event and both their phones open the app, all at
+    once. One check-out, as of the planned end: 1h 55m, 2 tokens (to his tap it would
+    have been the 4-hour cap, 4 tokens)."""
+    rosa, ev, people = _event_with(register, "ken")
+    ken, k, pid = people["ken"]
+    _started(ev["id"], 300)
+
+    def as_(client):
+        c = TestClient(app)
+        c.headers.update({"Authorization": client.headers["Authorization"]})
+        return c
+
+    calls = {
+        "tap": lambda: as_(ken).post(f"/api/participations/{pid}/checkout"),
+        "close": lambda: as_(rosa).post(f"/api/events/{ev['id']}/close"),
+        "ken_opens": lambda: as_(ken).get("/api/me"),
+        "rosa_opens": lambda: as_(rosa).get(f"/api/events/{ev['id']}/roster"),
+    }
+    start, answers = threading.Barrier(len(calls)), {}
+
+    def run(name):
+        start.wait()
+        answers[name] = calls[name]()
+
+    threads = [threading.Thread(target=run, args=(n,)) for n in calls]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join()
+
+    assert all(a.status_code in (200, 409) for a in answers.values()), \
+        {n: (a.status_code, a.text) for n, a in answers.items()}
+    assert answers["tap"].status_code == 409
+    assert answers["tap"].json()["detail"] == "already_checked_out"
+    assert answers["close"].status_code == 200
+    assert [e["amount"] for e in _earned(pid)] == [2]
+    assert ken.get("/api/me").json()["balance"] == 2
+    assert len(_check_outs(pid)) == 1
+    p = _part(pid)
+    assert (p["checked_out_at"], p["minutes"], p["auto_checked_out"]) == (_end(ev["id"]), 115, True)
+
+
+def test_a_late_arrival_is_credited_from_their_check_in(register):
+    """Ken came by bus 50 minutes into a 2-hour event and forgot to check out: 70
+    minutes, from his check-in to the planned end, not the event's two hours."""
+    _rosa, ev, people = _event_with(register, "ken")
+    ken, _k, pid = people["ken"]
+    _started(ev["id"], 250, came={"ken": 50})
+
+    assert ken.get("/api/me").json()["balance"] == 1
+    p = _part(pid)
+    assert (p["minutes"], p["tokens_awarded"], p["auto_checked_out"]) == (70, 1, True)
+
+
+def test_an_event_moved_before_the_check_in_credits_nothing(register):
+    """Rosa moves the event earlier after Ken checked in, so its planned end is before
+    his check-in and twice its time is past: he is out at his check-in with nothing,
+    and the app goes on answering."""
+    rosa, ev, people = _event_with(register, "ken")
+    ken, _k, pid = people["ken"]
+    db.query("UPDATE events SET starts_at = now() - interval '5 hours' WHERE id = %s", (ev["id"],))
+
+    assert ken.get("/api/me").status_code == 200
+    p = _part(pid)
+    assert (p["checked_out_at"], p["minutes"], p["tokens_awarded"], p["auto_checked_out"]) == (
+        p["checked_in_at"], 0, 0, True)
+    assert _earned(pid) == []
+
+
+def test_the_check_in_screen_says_so_before_and_after(register, phone):
+    """On the check-in screen, the moment Ken is checked in it says what happens if he
+    forgets; once the event has run to twice its planned time, the same screen says it
+    was done for him, as of the planned end, and what it earned."""
+    from tests.test_plain_words import _phone_guest
+
+    rosa, _r, _ = register("rosa")
+    ev = first_event(make_project(rosa, expected_minutes=120))
+    ken, _me = _phone_guest(phone)
+    assert check_in(ken, f"/api/events/{ev['id']}/checkin").status_code == 200
+
+    phone.goto(f"/#/events/{ev['id']}/checkin")
+    phone.get_by_text("You're checked in").wait_for()
+    before = phone.locator("#view").inner_text()
+    assert "If you forget to check out" in before and "the event's planned end" in before
+
+    _started(ev["id"], 250)
+    phone.reload()
+    phone.get_by_text("Checked out at the planned end").wait_for()
+    after = phone.locator("#view").inner_text()
+    assert "You hadn't checked out" in after
+    assert "2 tokens" in after
+    assert phone.get_by_role("button", name="Check out").count() == 0

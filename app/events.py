@@ -414,6 +414,8 @@ def roster(
             "checked_out_at": r["checked_out_at"],
             "minutes": r["minutes"],
             "tokens_awarded": r["tokens_awarded"],
+            # Checked out by the app at the planned end, as nobody tapped (tokens.auto_checkout).
+            "auto_checked_out": r["auto_checked_out"],
             "attested": bool(r["attested"]),  # verified by a peer scan vs self-reported
             # The waiver they agreed to: checking in is the agreement (I6), so its
             # moment is checked_in_at.

@@ -134,6 +134,6 @@ in `docs/issues/`.
 
 ## Idea backlog (write to `docs/ideas/`, do not build)
 
-Generic audit table (D18) · auto-checkout timers · notifications · messaging ·
+Generic audit table (D18) · notifications · messaging ·
 admin/moderation · avatars · maps · token decimals · blockchain export ·
 CI pipeline · password reset.

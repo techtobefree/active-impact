@@ -355,6 +355,9 @@ class Participation(Base):
     # code); true = ATTESTED (a peer scan). Pinned to THIS participation, so a
     # sighting today never vouches for a shift closed last week. CHECKIN_PROOF.md I15.
     attested: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default="false")
+    # Checked out by the app, not a person: still open once its event had run to the
+    # mint cap, so it closed as of the planned end (tokens.auto_checkout, OVERVIEW.md D6b).
+    auto_checked_out: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default="false")
     created_at: Mapped[datetime] = mapped_column(TS, nullable=False, server_default=func.now())
     __table_args__ = (
         CheckConstraint("minutes >= 0", name="minutes_nonneg"),

@@ -145,8 +145,8 @@ def event_state_maps(event_ids: list[int], user_id: int) -> dict[int, dict]:
     """Batch per-event/per-user action state for a set of event ids (no N+1).
 
     Returns {event_id: {checked_in_count, came_count, hours_volunteered,
-    record_count, records, my_rsvp, my_open_participation, my_hours_here}} --
-    exactly the fields event_card overlays onto an event row.
+    record_count, records, my_rsvp, my_open_participation, my_auto_checkout,
+    my_hours_here}} -- exactly the fields event_card overlays onto an event row.
 
     Turnout: ``checked_in_count`` is who is here now; ``came_count`` everyone who
     checked in, each person once; ``hours_volunteered`` their finished time
@@ -193,6 +193,19 @@ def event_state_maps(event_ids: list[int], user_id: int) -> dict[int, dict]:
             (user_id, event_ids),
         )
     }
+    # My check-in here the app checked out at the planned end, as I had not (tokens.auto_checkout):
+    # the latest, and only while I am not checked in again, so my screen can say so.
+    auto_map = {
+        r["event_id"]: {k: r[k] for k in ("id", "checked_out_at", "minutes", "tokens_awarded")}
+        for r in db.query(
+            "SELECT DISTINCT ON (event_id) event_id, id, checked_out_at, minutes, "
+            "tokens_awarded, auto_checked_out FROM participations "
+            "WHERE user_id=%s AND checked_out_at IS NOT NULL AND event_id = ANY(%s) "
+            "ORDER BY event_id, checked_out_at DESC, id DESC",
+            (user_id, event_ids),
+        )
+        if r["auto_checked_out"]
+    }
     hours_map = {
         r["event_id"]: r["m"]
         for r in db.query(
@@ -207,6 +220,7 @@ def event_state_maps(event_ids: list[int], user_id: int) -> dict[int, dict]:
             **turnout.get(eid, nobody),
             "my_rsvp": rsvp_map.get(eid),
             "my_open_participation": open_map.get(eid),
+            "my_auto_checkout": None if eid in open_map else auto_map.get(eid),
             "my_hours_here": round(int(hours_map.get(eid, 0)) / 60, 1),
             **record_map[eid],
         }
@@ -248,6 +262,7 @@ def event_card(event: dict | None, state: dict) -> dict | None:
         "records": st["records"],
         "my_rsvp": st["my_rsvp"],
         "my_open_participation": st["my_open_participation"],
+        "my_auto_checkout": st["my_auto_checkout"],
         "my_hours_here": st["my_hours_here"],
     }
 

@@ -1034,7 +1034,9 @@ function rosterRow(r, onDone) {
   mid.append(name);
   mid.append(el(`<div class="muted small">✍️ Agreed to waiver v${esc(r.waiver_version)}, checked in ${esc(fmtDateTime(r.checked_in_at))}</div>`));
   if (r.checked_out_at) {
-    mid.append(el(`<div class="muted small">Checked out ${esc(fmtDateTime(r.checked_out_at))} · ${esc(fmtDuration(r.minutes))} · ＋${esc(r.tokens_awarded)} 🪙</div>`));
+    // Out at the planned end by the app when they never tapped Check out (tokens.auto_checkout).
+    const how = r.auto_checked_out ? ', at the planned end, by the app' : '';
+    mid.append(el(`<div class="muted small">Checked out ${esc(fmtDateTime(r.checked_out_at))}${how} · ${esc(fmtDuration(r.minutes))} · ＋${esc(r.tokens_awarded)} 🪙</div>`));
   } else {
     mid.append(el('<div class="small" style="color:var(--green)">● Still here</div>'));
   }

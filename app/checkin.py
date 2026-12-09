@@ -46,15 +46,6 @@ def _open_event_by_code(code: str) -> dict | None:
     )
 
 
-def _my_open_participation(event_id: int, user_id: int) -> dict | None:
-    row = db.query_one(
-        "SELECT id, checked_in_at FROM participations "
-        "WHERE event_id = %s AND user_id = %s AND checked_out_at IS NULL",
-        (event_id, user_id),
-    )
-    return {"id": row["id"], "checked_in_at": row["checked_in_at"]} if row else None
-
-
 # ---- resolve a scanned code -------------------------------------------------
 
 @router.get("/checkin/{code}")

@@ -10,12 +10,12 @@ import os
 import time
 from pathlib import Path
 
-from fastapi import APIRouter, FastAPI
+from fastapi import APIRouter, Depends, FastAPI
 from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 
 from app import db
-from app.tokens import InsufficientBalance
+from app.tokens import InsufficientBalance, auto_checkout
 from app.auth import router as auth_router
 from app.users import router as users_router
 from app.projects import router as projects_router
@@ -82,21 +82,13 @@ def health():
 
 
 # Each module owns full sub-paths (no per-router prefix) so cross-cutting paths
-# like /participations and /claims can live with their domain module.
-api.include_router(auth_router)
-api.include_router(users_router)
-api.include_router(projects_router)
-api.include_router(events_router)
-api.include_router(checkin_router)
-api.include_router(scan_router)
-api.include_router(tokens_router)
-api.include_router(catalog_router)
-api.include_router(images_router)
-api.include_router(records_router)
-api.include_router(locations_router)
-api.include_router(social_router)
-api.include_router(push_router)
-api.include_router(invites_router)
+# like /participations and /claims can live with their domain module. Each of their
+# requests first checks out the check-ins forgotten past their event's end
+# (tokens.auto_checkout), so nothing it reads is still open that should not be.
+for _domain in (auth_router, users_router, projects_router, events_router, checkin_router,
+                scan_router, tokens_router, catalog_router, images_router, records_router,
+                locations_router, social_router, push_router, invites_router):
+    api.include_router(_domain, dependencies=[Depends(auto_checkout)])
 
 app.include_router(api)
 

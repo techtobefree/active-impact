@@ -40,8 +40,9 @@ export async function checkinView(code) {
   const { event, project, waiver, my_open_participation } = data;
   const action = el('<div class="card stack center"></div>');
   if (my_open_participation) {
-    renderCheckedIn(action, project, my_open_participation.id,
-      my_open_participation.checked_in_at, my_open_participation.attested);
+    renderCheckedIn(action, project, event, my_open_participation);
+  } else if (event.my_auto_checkout) {
+    renderDone(action, project, event.my_auto_checkout.tokens_awarded, event.my_auto_checkout);
   } else {
     renderAgree(action, event, waiver, project,
       (body) => api('/checkin/' + encodeURIComponent(code) + '/agree', { method: 'POST', body }));
@@ -72,7 +73,7 @@ export async function scanView(qrToken, eventId) {
   } else if (mine && (mine.attested || event.is_over)) {
     // Already checked in with someone here, nothing to gain from confirming again; or the event
     // is over and all that is left is to check out.
-    renderCheckedIn(action, project, mine.id, mine.checked_in_at, mine.attested);
+    renderCheckedIn(action, project, event, mine);
   } else {
     renderAgree(action, event, waiver, project, async (body) => {
       const res = await api(path + '/confirm', { method: 'POST', body });
@@ -162,8 +163,7 @@ function renderAgree(container, event, waiver, project, post, {
     btn.disabled = true;
     try {
       if (!(await nameFirst())) { btn.disabled = false; return; }
-      const p = await post({ waiver_id: waiver.id });
-      renderCheckedIn(container, project, p.id, p.checked_in_at, p.attested);
+      renderCheckedIn(container, project, event, await post({ waiver_id: waiver.id }));
     } catch (e) {
       btn.disabled = false;
       // Already in, not open yet, or the waiver changed while they read: re-fetch.
@@ -188,7 +188,9 @@ export async function eventCheckinView(eventId) {
   const { project, waiver, my_open_participation: mine } = ev;
   const action = el('<div class="card stack center"></div>');
   if (mine) {
-    renderCheckedIn(action, project, mine.id, mine.checked_in_at, mine.attested);
+    renderCheckedIn(action, project, ev, mine);
+  } else if (ev.my_auto_checkout) {
+    renderDone(action, project, ev.my_auto_checkout.tokens_awarded, ev.my_auto_checkout);
   } else {
     renderAgree(action, ev, waiver, project, async (body) =>
       (await api(`/events/${ev.id}/checkin`, { method: 'POST', body })).my_open_participation);
@@ -198,7 +200,11 @@ export async function eventCheckinView(eventId) {
   mount(root);
 }
 
-function renderCheckedIn(container, project, participationId, checkedInAt, attested = false) {
+// Checked in: Check out, and what happens if I forget to (tokens.auto_checkout): my
+// time counts to the event's planned end. `part` is my participation: its id,
+// checked_in_at and attested.
+function renderCheckedIn(container, project, event, part) {
+  const { id: participationId, checked_in_at: checkedInAt, attested } = part;
   container.replaceChildren();
   container.append(el(
     `<div class="banner info center"><strong>✅ You're checked in</strong>${checkedInAt ? ', ' + esc(fmtDateTime(checkedInAt)) : ''}</div>`,
@@ -222,12 +228,20 @@ function renderCheckedIn(container, project, participationId, checkedInAt, attes
       toastErr(e);
     }
   };
-  container.append(out, links(project));
+  const ends = new Date(new Date(event.starts_at).getTime() + event.expected_minutes * 60000);
+  container.append(out, el(`<p class="muted small center">If you forget to check out, your time counts to ${esc(fmtDateTime(ends))}, the event's planned end.</p>`), links(project));
 }
 
-function renderDone(container, project, tokens) {
+// Checked out: what it earned. `auto` is my check-in the app checked out at the planned
+// end, as I had not (event.my_auto_checkout), and the screen says so.
+function renderDone(container, project, tokens, auto = null) {
   container.replaceChildren();
-  container.append(el('<div class="banner info center"><strong>🎉 Checked out. Thanks for showing up!</strong></div>'));
+  container.append(el(auto
+    ? '<div class="banner info center"><strong>✅ Checked out at the planned end</strong></div>'
+    : '<div class="banner info center"><strong>🎉 Checked out. Thanks for showing up!</strong></div>'));
+  if (auto) {
+    container.append(el(`<p class="center">You hadn't checked out, so we did it for you, counting your time to ${esc(fmtDateTime(auto.checked_out_at))}, the event's planned end: ${esc(fmtDuration(auto.minutes))}.</p>`));
+  }
   container.append(tokens > 0
     ? el(`<p class="center"><span class="tokens">＋${esc(tokens)} tokens</span> added to your wallet.</p>`)
     : el('<p class="center muted">Every minute counts. Thanks for volunteering.</p>'));

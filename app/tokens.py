@@ -22,6 +22,10 @@ from app.deps import Page, api_error, pagination
 router = APIRouter()
 
 TOKENS_PER_HOUR = 1
+# The mint cap: a check-in is credited at most this many times its event's planned
+# minutes (D7). Once the event has run that long a check-in can earn no more, so
+# auto-checkout closes the ones still open then (D6b).
+MINT_CAP = 2
 
 
 class InsufficientBalance(Exception):
@@ -36,8 +40,8 @@ def elapsed_minutes(seconds: float) -> int:
 
 
 def tokens_for(minutes: int, expected_minutes: int) -> int:
-    """Tokens for a participation: nearest hour half-up, capped at 2x expected."""
-    credited = min(minutes, 2 * expected_minutes)
+    """Tokens for a participation: nearest hour half-up, capped at MINT_CAP x expected."""
+    credited = min(minutes, MINT_CAP * expected_minutes)
     return ((credited + 30) // 60) * TOKENS_PER_HOUR
 
 
@@ -118,32 +122,36 @@ def merge(c, guest_id: int, account_id: int) -> None:
     c.execute("UPDATE users SET balance = 0 WHERE id = %(g)s", ids)
 
 
-def do_checkout(c, participation: dict, actor_user_id: int | None = None) -> dict | None:
+def do_checkout(c, participation: dict, actor_user_id: int | None = None,
+                at=None) -> dict | None:
     """Close an OPEN participation and mint its tokens, in the caller's tx.
 
     ``participation`` must carry: id, user_id, checked_in_at, expected_minutes,
     event_id, project_id (expected_minutes/event_id come from the participation's
     event; project_id is the event's project -- callers join to supply them).
     ``actor_user_id`` is who performed the checkout (self, or a leader/closer).
+    ``at`` is when the time ran to, for auto_checkout only (the event's planned end,
+    which marks the row auto_checked_out); a person's check-out runs to now.
     Returns the updated row, or None if it was already checked out by a racing
-    request (the guarded UPDATE matched no row). Used by the checkout endpoint
-    and by event close.
+    request (the guarded UPDATE matched no row). Used by the checkout endpoint,
+    event close and auto_checkout.
 
     On the REAL transition (and only then) appends a 'check_out' row to the audit
     log in the same tx -- never on the already-checked-out (None) path.
     """
-    now = c.execute("SELECT now() AS now").fetchone()["now"]
-    seconds = (now - participation["checked_in_at"]).total_seconds()
+    out_at = at or c.execute("SELECT now() AS now").fetchone()["now"]
+    seconds = (out_at - participation["checked_in_at"]).total_seconds()
     minutes = elapsed_minutes(seconds)
     tokens = tokens_for(minutes, participation["expected_minutes"])
     # Atomic transition: only the request that flips checked_out_at from NULL
     # mints. Without the `AND checked_out_at IS NULL` guard, a double-tap,
-    # self-vs-leader, or checkout-vs-close race would each mint again for one
-    # participation (free money; violates I4 / "tokens set once at checkout").
+    # self-vs-leader, checkout-vs-close or any of them vs auto_checkout race would
+    # each mint again for one participation (free money; violates I4 / "tokens set
+    # once at checkout").
     row = c.execute(
-        "UPDATE participations SET checked_out_at = %s, minutes = %s, tokens_awarded = %s "
-        "WHERE id = %s AND checked_out_at IS NULL RETURNING *",
-        (now, minutes, tokens, participation["id"]),
+        "UPDATE participations SET checked_out_at = %s, minutes = %s, tokens_awarded = %s, "
+        "auto_checked_out = %s WHERE id = %s AND checked_out_at IS NULL RETURNING *",
+        (out_at, minutes, tokens, at is not None, participation["id"]),
     ).fetchone()
     if row is None:
         return None  # already checked out by a concurrent request
@@ -158,6 +166,37 @@ def do_checkout(c, participation: dict, actor_user_id: int | None = None) -> dic
         participation_id=row["id"], minutes=minutes, tokens=tokens,
     )
     return row
+
+
+def auto_checkout() -> None:
+    """Check out every check-in still open once its event has run to MINT_CAP times its
+    planned time, when it can earn no more (OVERVIEW.md D6b): what a person who forgot
+    to tap Check out, under a leader who never closed, would otherwise be for ever.
+    Nobody tapped, so it is credited to the planned end (starts_at + expected_minutes),
+    the best known; until the cap a person's own tap counts to the tap, as ever.
+
+    Runs first in every API request (app/main.py), so whatever a request reads is
+    already past it, and the clock is the database's now(): no timer, nothing for a
+    client to poll, and a sim world's jumps (sim/world advance) hold. A leader who
+    makes the event longer moves both the planned end and the cap. One query over the
+    open check-ins (idx_participations_open), the people at an event right now; each
+    found is closed in its own tx by do_checkout, which mints it once against any
+    racing tap, close or other request. Its time runs to the planned end, or to the
+    check-in if that came later (an event moved earlier), so it is never negative;
+    actor: nobody, the app.
+    """
+    overdue = db.query(
+        "SELECT p.id, p.user_id, p.checked_in_at, p.event_id, e.project_id, e.expected_minutes, "
+        "       GREATEST(p.checked_in_at, e.starts_at + make_interval(mins => e.expected_minutes)) AS ends_at "
+        "FROM participations p JOIN events e ON e.id = p.event_id "
+        "WHERE p.checked_out_at IS NULL "
+        "AND now() > e.starts_at + make_interval(mins => %s * e.expected_minutes) "
+        "ORDER BY p.id",
+        (MINT_CAP,),
+    )
+    for part in overdue:
+        with db.tx() as c:
+            do_checkout(c, part, at=part["ends_at"])
 
 
 # ---- API ----

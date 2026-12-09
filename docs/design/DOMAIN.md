@@ -54,7 +54,9 @@ Conceptual rules:
   person agreed to, which must be the project's current one.
 - A **participation** is created by agreeing to the waiver at check-in, at the
   event (check-in opens `CHECKIN_OPENS_BEFORE` ahead of the start and closes when the
-  event is over), and closed at check-out. It is simultaneously: the attendance record, the signed waiver
+  event is over), and closed at check-out: the person's own, a leader's, the event's
+  close, or the app's **auto-checkout** once the event has run to the mint cap, twice
+  its planned time (OVERVIEW.md D6b). It is simultaneously: the attendance record, the signed waiver
   (via `waiver_id`), and the time sheet (minutes → tokens).
 - The **ledger** (`token_entries`) is append-only; `users.balance` is a cached,
   guarded materialization of it. They must always agree.
@@ -241,7 +243,7 @@ CREATE TABLE IF NOT EXISTS waivers (
 
 -- A participation is the check-in record, the signed waiver, and the time sheet,
 -- on an EVENT. Created by a check-in (API.md § Check-in, the gate); closed by checkout
--- (self, leader, or event close). tokens_awarded is set exactly once, at checkout.
+-- (self, leader, event close, or auto-checkout, D6b). tokens_awarded is set exactly once, at checkout.
 CREATE TABLE IF NOT EXISTS participations (
   id              SERIAL PRIMARY KEY,
   event_id        BIGINT NOT NULL REFERENCES events(id) ON DELETE CASCADE,
@@ -252,6 +254,7 @@ CREATE TABLE IF NOT EXISTS participations (
   minutes         INTEGER CHECK (minutes >= 0),            -- actual elapsed, half-up
   tokens_awarded  INTEGER CHECK (tokens_awarded >= 0),     -- from CAPPED minutes; may be 0
   attested        BOOLEAN NOT NULL DEFAULT false,          -- someone else's QR corroborates this (CHECKIN_PROOF.md)
+  auto_checked_out BOOLEAN NOT NULL DEFAULT false,         -- checked out by the app at the planned end (D6b)
   created_at      TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 -- One OPEN participation per user per event (re-check-in after checkout is fine).
@@ -457,7 +460,7 @@ CREATE INDEX IF NOT EXISTS idx_images_entity ON images(entity, entity_id);
 CREATE TABLE IF NOT EXISTS audit_log (
   id               BIGSERIAL PRIMARY KEY,
   type             TEXT NOT NULL,                          -- 'check_in' | 'check_out'
-  actor_user_id    INTEGER REFERENCES users(id),           -- who performed it (self / leader / closer)
+  actor_user_id    INTEGER REFERENCES users(id),           -- who performed it (self / leader / closer; NULL = auto-checkout)
   subject_user_id  INTEGER REFERENCES users(id),           -- the volunteer it is about
   project_id       INTEGER REFERENCES projects(id) ON DELETE SET NULL,
   event_id         BIGINT  REFERENCES events(id)   ON DELETE SET NULL,
@@ -576,15 +579,27 @@ Postgres stand-in for the contract's `burnedFor[address]` counter
 NOT be used anywhere in this math.** Integer half-up expressions only:
 
 ```
-checkout(participation):                      # runs inside one tx, self/leader/close alike
-  elapsed_seconds = (now - checked_in_at).total_seconds()
+checkout(participation, at=now):              # runs inside one tx, self/leader/close/auto alike
+  elapsed_seconds = (at - checked_in_at).total_seconds()
   minutes  = (int(elapsed_seconds) + 30) // 60          # actual elapsed, half-up — stored truthfully
   credited = min(minutes, 2 * event.expected_minutes)   # MINT CAP: forgotten checkouts
                                                         # cannot inflate the token supply (D6/D7)
   tokens   = (credited + 30) // 60                      # nearest hour, half-up; may be 0
-  UPDATE participations SET checked_out_at = now, minutes = minutes, tokens_awarded = tokens
+  UPDATE participations SET checked_out_at = at, minutes = minutes, tokens_awarded = tokens
   if tokens > 0: mint(...)
 ```
+
+**Auto-checkout** (D6b, `tokens.auto_checkout`): every API request first finds the
+participations still open once `now() > starts_at + MINT_CAP × expected_minutes` (the
+event has run to the mint cap: nothing more can be earned) and runs this same checkout
+for each, with `at` = the planned end (`starts_at + expected_minutes`), or the check-in
+if that came later (an event moved earlier): never negative. So a late arrival is
+credited from their check-in to the planned end, the row is marked `auto_checked_out`,
+the audit row's actor is NULL, and the guarded UPDATE (I4) makes a racing tap or close a
+no-op. Until the cap nothing closes by itself, and a person's own tap counts to the tap.
+A leader's edit of `starts_at` or `expected_minutes` moves both the planned end and the
+cap. The clock is the database's `now()`, so it needs no timer and holds in a sim world
+whose clock jumps.
 
 Worked boundaries (these examples are the authority; I12 tests them):
 29 min → 0 · 30 min → 1 · 89 min → 1 · 90 min → 2 · 150 min → 3.
@@ -600,7 +615,7 @@ volunteers (flat rate is intent).
 | I1b | Circulating supply = Σ `earn` − Σ `burn` = Σ all balances. Tokens enter only through service and leave only through redemption; a `tip` moves one between people and changes neither side of that equation (T1) |
 | I2 | `token_entries` is append-only: no DELETE, and one UPDATE, `tokens.merge`, which on a guest's merge changes whose entries they are, never an amount or a kind. Asserted by a static source check that only `app/tokens.py` writes the table (BUILD_PLAN M4) |
 | I3 | At most one open participation per (event, user) — enforced by partial unique index |
-| I4 | `minutes`/`tokens_awarded` are set exactly once, **atomically** with `checked_out_at` — the checkout UPDATE is guarded `… WHERE checked_out_at IS NULL`, so concurrent checkouts (double-tap / self-vs-leader / checkout-vs-close) mint once, never twice |
+| I4 | `minutes`/`tokens_awarded` are set exactly once, **atomically** with `checked_out_at` — the checkout UPDATE is guarded `… WHERE checked_out_at IS NULL`, so concurrent checkouts (double-tap / self-vs-leader / checkout-vs-close / any of them vs auto-checkout) mint once, never twice |
 | I5 | Waiver rows are never mutated; a text edit inserts version n+1 |
 | I6 | Every participation's `waiver_id` belongs to its event's `project_id` and is the version the person agreed to at check-in, which was then the project's current one (waivers are project-scoped) |
 | I7 | A claim has no transitions: it is inserted `redeemed` with `decided_at` already stamped, and is never updated. No endpoint accepts, declines or cancels one (T11) |
