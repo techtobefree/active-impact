@@ -162,7 +162,7 @@ def test_an_event_that_is_over_says_ended_and_nothing_beside_it_says_otherwise(r
 
     # Closed by its leader, where Ken came: Ended, and his hours there.
     phone.goto(f"/#/events/{closed['id']}")
-    assert _pills(phone, "main") == ["Ended", "🎉 1.6h"]
+    assert _pills(phone, "main") == ["Ended", "🎉 1h 35m"]
 
 
 # ---- 3. the leader's screen of an event over --------------------------------------------

@@ -3,6 +3,7 @@ import { api, currentUser, getToken, setSession, clearSession, clearReturn } fro
 import {
   el, esc, mount, addForm, avatarEl, spinner, toast, toastErr,
   fmtDate, fmtDateTime, fmtTime, fmtDuration, emptyState, errMessage, isStandalone, doInstall, TOKEN_RULE, boxId,
+  printedFrom,
 } from '../ui.js';
 import { refresh, refreshMe } from '../app.js';
 import { accountCard } from './auth.js';
@@ -27,7 +28,8 @@ function myLogSection() {
 // away (.rest, style.css), so the rest of Me stays near. Nothing until I have checked in
 // somewhere. Printed, by its Print button or the browser's own Print, Me is the record: my
 // name and every event, all of them, and nothing else (style.css, printing: what is marked
-// on-print stays), my name over it, which the screen has above.
+// on-print stays), my name over it, which the screen has above, and at its foot where it
+// comes from (printedFrom).
 const SERVICE_SHOWN = 3;
 function myServiceSection(me) {
   const wrap = el('<div class="stack service"></div>');
@@ -49,7 +51,7 @@ function myServiceSection(me) {
     }
     const print = el('<button class="act ghost block">🖨 Print or save as PDF</button>');
     print.onclick = () => window.print();
-    wrap.append(print);
+    wrap.append(print, printedFrom());
   }).catch((e) => {
     wrap.append(label(), emptyState(errMessage(e)));
   });
@@ -109,7 +111,7 @@ export async function userView(id) {
   }
   card.append(el(`<p class="muted" style="margin:0">Joined ${esc(fmtDate(user.created_at))}</p>`));
   card.append(el(
-    `<div class="row wrap muted">⏱ ${esc(user.hours_volunteered)} hours · ` +
+    `<div class="row wrap muted">⏱ ${esc(fmtDuration(user.minutes_volunteered))} served · ` +
     `🪙 ${esc(user.tokens_earned)} earned · 📋 ${esc(user.projects_joined)} projects</div>`,
   ));
   card.append(el(`<div class="muted small">${esc(TOKEN_RULE)}</div>`));

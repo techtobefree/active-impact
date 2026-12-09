@@ -79,8 +79,39 @@ export function statusPill(status) {
 
 // ---- tokens ----
 // How hours become tokens (app/tokens.py tokens_for), said wherever the two show
-// side by side, so 2.7 hours beside 3 tokens is not a puzzle.
+// side by side, so 2h 44m beside 3 tokens is not a puzzle.
 export const TOKEN_RULE = "Each check-in earns 1 🪙 an hour, to the nearest hour, up to twice the event's planned time.";
+
+// "＋1 token", "＋3 tokens": what a check-out gave.
+export function fmtTokens(n) {
+  return `＋${n} ${n === 1 ? 'token' : 'tokens'}`;
+}
+
+// One check-out of mine (a participation, as my_checkouts and a check-out give it): when, how
+// long, its tokens, and whether the app did it at the planned end as I had not
+// (tokens.auto_checkout). `you`: said to me on an event's own screens; `day`: the event's
+// (fmtDate), a time on it said without its date.
+export function fmtCheckout(o, { you = false, day = null } = {}) {
+  const got = `${fmtDuration(o.minutes)}, ${fmtTokens(o.tokens_awarded || 0)}`;
+  const sameDay = day && fmtDate(o.checked_out_at) === day;
+  const when = sameDay ? fmtTime(o.checked_out_at) : fmtDateTime(o.checked_out_at);
+  if (o.auto_checked_out) return `You hadn't checked out, so the app did it for you at ${when}, the event's planned end: ${got}.`;
+  return `${you ? 'You checked out' : 'Checked out'} ${sameDay ? 'at ' : ''}${when}: ${got}.`;
+}
+
+// ---- a printed record ----
+// Where a printed record comes from, in one line at its foot: the app's name, the site's
+// address and the day it was printed (dated when drawn, and again as it prints, for a screen
+// left open overnight). Printed only.
+const fromLine = () => `Active Impact · ${location.host} · printed ${fmtDate(new Date().toISOString())}`;
+export function printedFrom() {
+  const p = el('<p class="print-only on-print printed-from small"></p>');
+  p.textContent = fromLine();
+  return p;
+}
+window.addEventListener('beforeprint', () => {
+  for (const p of document.querySelectorAll('.printed-from')) p.textContent = fromLine();
+});
 
 // ---- a guest is this browser ----
 // A guest is one browser (SERVICE_LOG.md D2): what it does is kept there only, until an

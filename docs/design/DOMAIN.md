@@ -639,7 +639,7 @@ volunteers (flat rate is intent).
 ## Standard read shapes (used by API.md)
 
 - **user_public**: `id, display_name, bio, created_at` + stats (never the email)
-  (`hours_volunteered` = Σ minutes/60 rounded to 1 decimal, `tokens_earned` =
+  (`minutes_volunteered` = Σ minutes of closed participations, `tokens_earned` =
   Σ `earn` entries, `projects_joined` = count distinct **projects** across the
   events of my closed participations). Balance is **private** (only in `/api/me`).
 - **project_card**: `id, title, cover_image_id` (primary image, else first by id,
@@ -651,12 +651,13 @@ volunteers (flat rate is intent).
   is_over` (per-event), `cover_image_id` (the event's own cover — primary image
   else first by id, or null), its turnout: `checked_in_count` (who is here now),
   `came_count` (everyone who checked in, each person once) and
-  `hours_volunteered` (their finished minutes together / 60, one decimal; what
-  someone still here has done is not finished yet), `record_count` (non-hidden),
+  `minutes_volunteered` (their finished minutes together; what someone still
+  here has done is not finished yet), `record_count` (non-hidden),
   `records` (the **≤2 most recent non-hidden record_cards** of this event,
   newest-first, `[]` when none — FEED.md F3) + per-requesting-user state
   `my_rsvp {is_leader}|null`, `my_open_participation {id, checked_in_at}|null`,
-  `my_hours_here` (all batched by event id — no N+1).
+  `my_checkouts`, `my_minutes_here` (all batched by event id, no N+1). Minutes,
+  never rounded hours: a screen writes a length of time one way (fmtDuration, 2h 44m).
 - **event_detail**: event_card + `image_ids[]` (the event's images, entity
   `'event'`, ordered by id) + `lat`/`lon` (nullable — the ONLY shape serving
   coordinates, so a leader can see and correct them) + `checkin_code` (present

@@ -122,7 +122,7 @@ def test_a_live_event_counts_who_is_here_now_and_who_came(register):
     assert ev["is_over"] is False
     assert ev["checked_in_count"] == 1          # June, here now
     assert ev["came_count"] == 2                # Ken came and went
-    assert ev["hours_volunteered"] == 1.0       # Ken's hour; June's is not done yet
+    assert ev["minutes_volunteered"] == 60      # Ken's hour; June's is not done yet
 
 
 def test_a_finished_event_says_how_many_came_and_their_hours(register):
@@ -141,9 +141,9 @@ def test_a_finished_event_says_how_many_came_and_their_hours(register):
     assert ev["is_over"] is True
     assert ev["checked_in_count"] == 0
     assert ev["came_count"] == 2
-    assert ev["hours_volunteered"] == 3.0
+    assert ev["minutes_volunteered"] == 180
 
     # The same on the card the feed shows.
     card = next(p for p in owner.get("/api/projects?scope=past").json() if p["id"] == pid)
     assert card["event"]["came_count"] == 2
-    assert card["event"]["hours_volunteered"] == 3.0
+    assert card["event"]["minutes_volunteered"] == 180

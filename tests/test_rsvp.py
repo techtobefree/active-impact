@@ -358,7 +358,7 @@ def test_list_cards_carry_action_state(register):
     assert ev["is_over"] is False
     assert ev["my_rsvp"] is None
     assert ev["my_open_participation"] is None
-    assert ev["my_hours_here"] == 0.0
+    assert ev["my_minutes_here"] == 0
 
     assert vol.post(f"/api/events/{eid}/rsvp").status_code == 200
     ev = _card(vol, pid)["event"]
@@ -374,7 +374,7 @@ def test_list_cards_carry_action_state(register):
     assert vol.post(f"/api/participations/{part['id']}/checkout").status_code == 200
     ev = _card(vol, pid)["event"]
     assert ev["my_open_participation"] is None
-    assert ev["my_hours_here"] == 1.5
+    assert ev["my_minutes_here"] == 90
 
 
 def test_list_card_state_is_per_user(register):

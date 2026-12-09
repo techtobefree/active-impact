@@ -6,8 +6,8 @@
 import { api, apiBlobURL, currentUser, watch } from '../api.js';
 import {
   el, esc, mount, clear, addForm, avatarEl, statusPill, emptyState, spinner,
-  toast, toastErr, errMessage, fmtDateTime, fmtDuration, imagesStrip, locationControl, placeTag, TOKEN_RULE,
-  keptHere,
+  toast, toastErr, errMessage, fmtDate, fmtTime, fmtDateTime, fmtDuration, imagesStrip, locationControl, placeTag,
+  TOKEN_RULE, fmtTokens, fmtCheckout, keptHere, printedFrom,
 } from '../ui.js';
 import { recordStrip, recordFeed } from './records.js';
 import { activityCard } from './social.js';
@@ -38,16 +38,21 @@ function errScreen(e) {
 }
 
 // An event's turnout: who is here now while it is live, and once it is over how
-// many came and their hours together (never "0 checked in" after the fact).
+// many came and their time together (never "0 checked in" after the fact): the time
+// of those checked out, so while anyone is still here it is so far, theirs not in it.
 // Nothing before check-in opens: nobody can be here yet.
 function turnout(ev) {
   if (ev.is_over) {
     if (!ev.came_count) return 'No one checked in';
-    const h = ev.hours_volunteered;
-    return `${ev.came_count} came · ${h} ${h === 1 ? 'hour' : 'hours'}`;
+    return cameLine(ev.came_count, ev.minutes_volunteered, ev.checked_in_count);
   }
   if (Date.now() < new Date(ev.checkin_opens_at)) return null;
   return `${ev.checked_in_count} here now`;
+}
+
+function cameLine(came, minutes, here) {
+  const time = fmtDuration(minutes);
+  return here ? `${came} came · ${time} so far · ${here} still here, not counted yet` : `${came} came · ${time} in all`;
 }
 
 // The 📍/🗓/⏱/👥 meta block for one EVENT (occurrence), headed "Happening now"
@@ -73,6 +78,32 @@ function eventMeta(ev, { maps = true, sign = false } = {}) {
 // closed it or its time ran out; until then its status.
 function eventPill(ev) {
   return ev.is_over ? '<span class="pill muted">Ended</span>' : statusPill(ev.status);
+}
+
+// How the waiver is signed, said where it is shown and to someone going: at check-in, by
+// scanning and I agree (DOMAIN.md, participations.checked_in_at), never ahead of the day.
+const WAIVER_AT_CHECKIN = 'You sign the waiver when you check in at the event: scanning its code and tapping I agree is your signature. Nothing to sign before.';
+const GOING_WAIVER = 'You sign the waiver at check-in. Nothing to sign before.';
+
+// The project's waiver, folded, with how it is signed under its name, read before it is opened.
+function waiverCard(waiver) {
+  if (!waiver || !waiver.text) return document.createDocumentFragment();
+  const det = el(`<details class="card"><summary>Waiver${waiver.version ? ` (v${esc(waiver.version)})` : ''}`
+    + `<span class="muted small summary-note">${esc(WAIVER_AT_CHECKIN)}</span></summary></details>`);
+  const wtext = el('<p class="muted small" style="white-space:pre-wrap"></p>');
+  wtext.textContent = waiver.text;
+  det.append(wtext);
+  return det;
+}
+
+// What I did here while the event is still on: each of my check-outs, when, how long and its
+// tokens, so Check in again beside it never leaves me wondering whether my check-out took.
+// Once it is over the Ended chip says my time.
+function myOutcome(ev) {
+  const outs = ev.is_over ? [] : (ev.my_checkouts || []);
+  const box = el('<div class="small my-outcome"></div>');
+  for (const o of outs) box.append(el(`<div>${esc(fmtCheckout(o, { you: true, day: fmtDate(ev.starts_at) }))}</div>`));
+  return outs.length ? box : document.createDocumentFragment();
 }
 
 // Asserted vs attested presence, wherever a check-in is shown, each named by what
@@ -120,23 +151,24 @@ function actionEl(evt, onDone, { stopNav = false } = {}) {
       try {
         const row = await api(`/participations/${evt.my_open_participation.id}/checkout`, { method: 'POST' });
         const n = row && row.tokens_awarded != null ? row.tokens_awarded : 0;
-        toast(n > 0 ? `🎉 ＋${n} tokens` : 'Checked out. Thanks!');
+        toast(n > 0 ? `🎉 ${fmtTokens(n)}` : 'Checked out. Thanks!');
         onDone();
       } catch (err) { btn.disabled = false; toastErr(err); }
     };
     return btn;
   }
 
-  // Over: no action, beside its Ended (eventPill) a thank-you chip with my hours, or nothing.
+  // Over: no action, beside its Ended (eventPill) a thank-you chip with my time, or nothing.
   if (evt.is_over) {
-    return evt.my_hours_here > 0
-      ? el(`<span class="pill green">🎉 ${esc(evt.my_hours_here)}h</span>`)
+    return evt.my_minutes_here > 0
+      ? el(`<span class="pill green">🎉 ${esc(fmtDuration(evt.my_minutes_here))}</span>`)
       : document.createDocumentFragment();
   }
 
   // RSVP'd (not yet on site): the button says so, ✓ Going, and tapping it offers
   // to take the RSVP back. Once check-in opens, Check in comes first (camera
-  // first, the waiver screen second). Someone who came today has nothing to cancel.
+  // first, the waiver screen second). Someone who came today has nothing to cancel,
+  // and checks in again if they come back (DOMAIN.md: re-check-in after checkout).
   if (evt.my_rsvp) {
     const going = el('<button class="act going">✓ Going</button>');
     going.onclick = async (e) => {
@@ -147,7 +179,8 @@ function actionEl(evt, onDone, { stopNav = false } = {}) {
       catch (err) { going.disabled = false; toastErr(err); }
     };
     if (Date.now() < new Date(evt.checkin_opens_at)) return going;
-    const btn = el('<button class="act primary">Check in</button>');
+    const back = (evt.my_checkouts || []).length > 0;
+    const btn = el(`<button class="act primary">${back ? 'Check in again' : 'Check in'}</button>`);
     btn.onclick = async (e) => {
       guard(e);
       btn.disabled = true;
@@ -155,7 +188,7 @@ function actionEl(evt, onDone, { stopNav = false } = {}) {
       catch (err) { toastErr(err); }
       finally { btn.disabled = false; }
     };
-    if (evt.my_hours_here > 0) return btn;
+    if (back) return btn;
     const both = document.createDocumentFragment();
     both.append(btn, going);
     return both;
@@ -174,10 +207,13 @@ function actionEl(evt, onDone, { stopNav = false } = {}) {
   return btn;
 }
 
-// Under a guest's ✓ Going, wherever actionEl put one in `cell`: that it is kept on this
-// browser only (keptHere). Nothing for someone signed in, nor without a ✓ Going.
+// Under a ✓ Going, wherever actionEl put one in `cell`: that the waiver is signed at check-in,
+// and to a guest that it is kept on this browser only (keptHere). Each once a screen
+// (style.css). Nothing without a ✓ Going.
 function goingNote(cell) {
-  return cell.querySelector('.going') ? keptHere() : document.createDocumentFragment();
+  const note = document.createDocumentFragment();
+  if (cell.querySelector('.going')) note.append(el(`<p class="small muted at-checkin">${esc(GOING_WAIVER)}</p>`), keptHere());
+  return note;
 }
 
 // A project_card -> a tappable card node: cover on top, a details-left /
@@ -214,7 +250,7 @@ function projectCard(p) {
         renderBody(fresh);
       }, { stopNav: true }));
       row.append(cell);
-      body.append(row, goingNote(cell));
+      body.append(row, myOutcome(evt), goingNote(cell));
     } else {
       details.append(el('<div class="muted small">No upcoming events</div>'));
       row.append(details);
@@ -552,14 +588,7 @@ export async function detailView(id) {
   }
   root.append(orgWrap);
 
-  // Waiver (collapsed).
-  if (p.waiver && p.waiver.text) {
-    const det = el(`<details class="card"><summary>Waiver${p.waiver.version ? ` (v${esc(p.waiver.version)})` : ''}</summary></details>`);
-    const wtext = el('<p class="muted small" style="white-space:pre-wrap"></p>');
-    wtext.textContent = p.waiver.text;
-    det.append(wtext);
-    root.append(det);
-  }
+  root.append(waiverCard(p.waiver));
 
   // Events (occurrences): upcoming first, then past (server-ordered). Each row
   // carries its own meta + status + action; leaders get a Manage link + Add event.
@@ -597,9 +626,6 @@ function eventRow(event, amLeader, { nextUp = false } = {}) {
     }
     const left = el('<div class="grow" style="min-width:0"></div>');
     left.append(eventMeta(ev));
-    if (ev.my_hours_here > 0 && !ev.is_over) {
-      left.append(el(`<div class="muted small">You've logged ${esc(ev.my_hours_here)} hours here.</div>`));
-    }
     row.append(left);
     const cell = el('<div class="action-cell"></div>');
     cell.append(el(eventPill(ev)));
@@ -609,7 +635,7 @@ function eventRow(event, amLeader, { nextUp = false } = {}) {
       render(fresh);
     }));
     row.append(cell);
-    card.append(row, goingNote(cell));
+    card.append(row, myOutcome(ev), goingNote(cell));
     card.append(eventRecords(ev));
     card.append(el(`<a class="act ghost block" href="#/events/${ev.id}">Open event</a>`));
     if (amLeader) card.append(el(`<a class="act ghost block" href="#/events/${ev.id}/lead">Manage</a>`));
@@ -768,7 +794,7 @@ export async function eventDetailView(eventId) {
       syncCodeCard(fresh);
     }));
     top.append(cell);
-    head.append(top, goingNote(cell));
+    head.append(top, myOutcome(e), goingNote(cell));
   };
 
   // Invite to THIS occurrence: "come on Saturday", as opposed to the project page's
@@ -781,12 +807,12 @@ export async function eventDetailView(eventId) {
     clear(inviteSlot).append(invitePicker('events', eventId));
   };
 
-  // My personal code for this event — the thing OTHER people scan to check in
-  // (CHECKIN_PROOF.md §5.2). Any attendee, not just leaders. It appears the
-  // moment you become one, and is never rebuilt once shown: rebuilding it would
-  // close a card somebody is holding up to a camera.
+  // My personal code for this event, the thing OTHER people scan to check in
+  // (CHECKIN_PROOF.md §5.2). Any attendee, not just leaders, until the event is over,
+  // when it checks no one in. It appears the moment you become one, and is never
+  // rebuilt once shown: rebuilding it would close a card somebody is holding up to a camera.
   const syncCodeCard = (e) => {
-    const attending = !!(e.my_rsvp || e.my_open_participation);
+    const attending = !e.is_over && !!(e.my_rsvp || e.my_open_participation);
     if (attending && !codeSlot.firstChild) codeSlot.append(myCodeCard(eventId));
     else if (!attending) clear(codeSlot);
   };
@@ -806,14 +832,7 @@ export async function eventDetailView(eventId) {
     root.append(el(`<a class="act ghost block" href="#/events/${eventId}/lead">Manage event</a>`));
   }
 
-  // Waiver (collapsed).
-  if (ev.waiver && ev.waiver.text) {
-    const det = el(`<details class="card"><summary>Waiver${ev.waiver.version ? ` (v${esc(ev.waiver.version)})` : ''}</summary></details>`);
-    const wtext = el('<p class="muted small" style="white-space:pre-wrap"></p>');
-    wtext.textContent = ev.waiver.text;
-    det.append(wtext);
-    root.append(det);
-  }
+  root.append(waiverCard(ev.waiver));
 
   if (project.id != null) {
     root.append(el(`<a class="act ghost block" href="#/projects/${esc(project.id)}">View service project</a>`));
@@ -826,12 +845,14 @@ export async function eventDetailView(eventId) {
   mount(root);
 }
 
-// My personal QR for one event, collapsed by default — it is only needed at the
-// moment somebody is standing in front of you. Static and printable by design
-// (CHECKIN_PROOF.md P5), so "print it and pin it up" is real advice, not a hint.
+// My personal QR for one event, collapsed by default: it is only needed at the moment
+// somebody is standing in front of you, which its name says before it is opened. Static
+// and printable by design (CHECKIN_PROOF.md P5), so "print it and pin it up" is real
+// advice, not a hint.
 function myCodeCard(eventId) {
   const me = currentUser() || {};
-  const det = el('<details class="card"><summary>Show my code</summary></details>');
+  const det = el('<details class="card"><summary>Show my code'
+    + '<span class="muted small summary-note">Not needed to check in yourself. At the event, someone arriving can scan it to check in with you.</span></summary></details>');
   const body = el('<div class="stack center" style="margin-top:.75rem"></div>');
   const box = el('<div class="qr"></div>');
   const img = el('<img alt="My personal check-in QR code">');
@@ -860,6 +881,13 @@ function myCodeCard(eventId) {
 let stopRosterWatch = null;
 function unwatchRoster() { if (stopRosterWatch) { stopRosterWatch(); stopRosterWatch = null; } }
 window.addEventListener('hashchange', unwatchRoster);
+
+// Printed as the roster (leadView's Print roster), the screen is the sign again after, as the
+// browser's own Print gives it.
+window.addEventListener('afterprint', () => {
+  const root = document.querySelector('.roster-print');
+  if (root) root.classList.replace('roster-print', 'sign');
+});
 
 export async function leadView(eventId) {
   unwatchRoster();
@@ -893,8 +921,14 @@ export async function leadView(eventId) {
 
   // Printed, this screen is the event's sign to pin up (style.css, the sign): one page of
   // only what is marked on-print, the project's name, the place and date, the code large
-  // and the words a stranger needs, which the screen leaves out.
+  // and the words a stranger needs, which the screen leaves out. Or, by its Print roster,
+  // the roster on paper (.roster-print): the name, the place and date and the roster sheet.
+  // The browser's own Print gives the sign.
   const root = el('<div class="stack sign"></div>');
+  const printAs = (as) => {
+    root.classList.remove('sign', 'roster-print');
+    root.classList.add(as);
+  };
 
   root.append(el(`<div class="row"><a class="muted small grow" href="#/projects/${esc(pid)}">← Back to project</a></div>`));
   root.append(el(`<h1 class="on-print">${esc(project.title)}</h1>`));
@@ -907,13 +941,19 @@ export async function leadView(eventId) {
   // is never redrawn while someone may be scanning it.
   const qrCard = el('<section class="card stack center"></section>');
   const closed = 'This event is over, so check-in is closed.';
+  const printRosterBtn = () => {
+    const b = el('<button class="act ghost grow">🖨 Print roster</button>');
+    b.onclick = () => { printAs('roster-print'); window.print(); };
+    return b;
+  };
   const drawCode = (e) => {
     clear(qrCard);
     if (e.is_over && !e.checked_in_count) {
-      qrCard.append(el(`<p class="muted">${closed}</p>`));
+      qrCard.append(el(`<p class="muted">${closed}</p>`), printRosterBtn());
       return;
     }
     if (e.is_over) qrCard.append(el(`<p class="muted">${closed} Anyone still here can scan it to check out.</p>`));
+    else qrCard.append(el('<p class="muted small">For people arriving: they scan this code with their phone\'s camera to check in.</p>'));
     const qrBox = el('<div class="qr on-print"></div>');
     const qrImg = el('<img alt="Check-in QR code">');
     // Printing waits for the code, so a sign printed at once is never printed without it.
@@ -931,12 +971,15 @@ export async function leadView(eventId) {
     qrCard.append(el(`<div class="muted small">or open <span class="code url">${esc(location.host)}/#/c/${esc(e.checkin_code)}</span></div>`));
     // My own, as I stand: checked in, I check out there; else I check in, while I still can.
     if (e.my_open_participation || !e.is_over) {
+      qrCard.append(el('<p class="muted small" style="margin-top:.6rem">For you, on this phone:</p>'));
       qrCard.append(el(`<a class="act primary block" href="#/c/${esc(e.checkin_code)}">${e.my_open_participation ? 'Check out yourself' : 'Check in yourself'}</a>`));
     }
     if (!e.is_over) {
-      const print = el('<button class="act ghost block">🖨 Print sign</button>');
-      print.onclick = () => qrReady.then(() => window.print());
-      qrCard.append(print);
+      const prints = el('<div class="row" style="width:100%"></div>');
+      const print = el('<button class="act ghost grow">🖨 Print sign</button>');
+      print.onclick = () => qrReady.then(() => { printAs('sign'); window.print(); });
+      prints.append(print, printRosterBtn());
+      qrCard.append(prints);
       const regen = el('<button class="act ghost block">Regenerate code</button>');
       regen.onclick = async () => {
         if (!confirm('Regenerate the check-in code? The current QR and code will stop working.')) return;
@@ -947,6 +990,8 @@ export async function leadView(eventId) {
         } catch (err) { toastErr(err); }
       };
       qrCard.append(regen);
+    } else {
+      qrCard.append(printRosterBtn());
     }
   };
   drawCode(ev);
@@ -965,10 +1010,14 @@ export async function leadView(eventId) {
   // out (the stream below), so the QR being held up is never touched.
   const rosterLabel = el('<div class="section-label"></div>');
   const rosterList = el('<div class="stack"></div>');
-  root.append(rosterLabel, rosterList);
+  const sheet = el('<div class="roster-sheet print-only on-print"></div>');
+  root.append(rosterLabel, rosterList, sheet);
   const drawRoster = (e, r) => {
     const t = turnout(e);
-    rosterLabel.textContent = t ? `Roster · ${t}` : 'Roster';
+    // The count in its own case: a time in capitals (4H 39M) reads wrong.
+    rosterLabel.textContent = 'Roster';
+    if (t) rosterLabel.append(' · ', el(`<span class="as-written">${esc(t)}</span>`));
+    rosterSheet(sheet, e, r);
     clear(rosterList);
     if (!r.participations.length) {
       // Over, its label says no one checked in, and there is no QR left to share.
@@ -1061,6 +1110,8 @@ function rsvpRow(eventId, r) {
   // here, which is exactly when an organizer wants to know it.
   else if (r.is_attested) name.append(el('<span class="pill attested" title="Someone here scanned their code">✅ seen</span>'));
   mid.append(name);
+  // Their waiver: signed as they check in (the roster above says when), so until then, that.
+  if (!r.is_checked_in && !r.has_participated) mid.append(el('<div class="muted small">Signs the waiver when they check in</div>'));
   row.append(mid);
 
   const toggle = el('<label class="switch" title="Event leader"></label>');
@@ -1079,6 +1130,34 @@ function rsvpRow(eventId, r) {
   };
   row.append(toggle);
   return row;
+}
+
+// The roster on paper, for the church office and the insurance (Print roster): under the
+// project's name and the event's place and date (the screen's own, on-print), each check-in in
+// the order they came, with in, out, the time and the waiver's version and when it was agreed
+// (as they checked in), then the total, then where it comes from (printedFrom). Drawn with the
+// roster, so it is the screen's own at the moment it prints.
+function rosterSheet(sheet, e, r) {
+  const day = fmtDate(e.starts_at);
+  const at = (iso) => (fmtDate(iso) === day ? fmtTime(iso) : fmtDateTime(iso));
+  const rows = [...r.participations].reverse().map((p) => `<tr>
+      <td>${esc(p.user.display_name)}</td>
+      <td>${esc(at(p.checked_in_at))}</td>
+      <td>${p.checked_out_at ? esc(at(p.checked_out_at)) : 'still here'}</td>
+      <td>${p.checked_out_at ? esc(fmtDuration(p.minutes)) : ''}</td>
+      <td>v${esc(p.waiver_version)} at ${esc(at(p.checked_in_at))}</td>
+    </tr>`).join('');
+  const came = new Set(r.participations.map((p) => p.user.id)).size;
+  const minutes = r.participations.reduce((sum, p) => sum + (p.minutes || 0), 0);
+  const here = r.participations.filter((p) => !p.checked_out_at).length;
+  clear(sheet).append(r.participations.length
+    ? el(`<table>
+        <thead><tr><th>Name</th><th>Checked in</th><th>Checked out</th><th>Time</th><th>Waiver agreed</th></tr></thead>
+        <tbody>${rows}</tbody>
+      </table>`)
+    : el('<p>No one has checked in.</p>'));
+  if (r.participations.length) sheet.append(el(`<p class="roster-total"><strong>Total:</strong> ${esc(cameLine(came, minutes, here))}</p>`));
+  sheet.append(printedFrom());
 }
 
 // One roster row: who, the waiver they agreed to (which version) as they checked
@@ -1107,7 +1186,7 @@ function rosterRow(r, onDone) {
       co.disabled = true;
       try {
         const out = await api(`/participations/${r.id}/checkout`, { method: 'POST' });
-        toast(`🎉 ＋${out && out.tokens_awarded != null ? out.tokens_awarded : 0} tokens`);
+        toast(`🎉 ${fmtTokens(out && out.tokens_awarded != null ? out.tokens_awarded : 0)}`);
         await refreshMe();
         await onDone();
       } catch (e) { co.disabled = false; toastErr(e); }

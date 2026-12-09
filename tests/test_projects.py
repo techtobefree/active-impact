@@ -85,7 +85,7 @@ def test_create_seeds_leader_waiver_and_first_event(register):
     assert ev["is_over"] is False
     assert ev["checked_in_count"] == 0
     assert ev["my_open_participation"] is None
-    assert ev["my_hours_here"] == 0.0
+    assert ev["my_minutes_here"] == 0
     # checkin_code present for a leader; token_urlsafe(6) is 8 chars
     assert len(ev["checkin_code"]) == 8
 
@@ -143,12 +143,12 @@ def test_detail_my_hours_and_open_participation(register):
     detail = make_project(owner, expected_minutes=120)
     pid, wid = detail["id"], detail["waiver"]["id"]
     eid = first_event(detail)["id"]
-    # one closed 90-minute participation -> 1.5 hours
+    # one closed 90-minute participation
     insert_participation(eid, u["id"], wid, minutes_ago=90, open=False)
     # one currently-open participation
     insert_participation(eid, u["id"], wid, minutes_ago=10, open=True)
     ev = first_event(owner.get(f"/api/projects/{pid}").json())
-    assert ev["my_hours_here"] == 1.5
+    assert ev["my_minutes_here"] == 90
     assert ev["my_open_participation"] is not None
     assert "checked_in_at" in ev["my_open_participation"]
     assert ev["checked_in_count"] == 1

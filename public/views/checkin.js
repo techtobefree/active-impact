@@ -19,6 +19,7 @@
 import { api } from '../api.js';
 import {
   el, mount, esc, spinner, toast, toastErr, errMessage, fmtDateTime, fmtDuration, placeTag, keptHere,
+  fmtTokens, fmtCheckout, TOKEN_RULE,
 } from '../ui.js';
 import { scanQR, parseScan } from '../scan.js';
 import { nameFirst } from '../name.js';
@@ -219,9 +220,9 @@ function renderCheckedIn(container, project, event, part) {
     try {
       const row = await api('/participations/' + participationId + '/checkout', { method: 'POST' });
       const n = (row && row.tokens_awarded) || 0;
-      toast(n > 0 ? `＋${n} tokens` : 'Checked out. Thanks!');
+      toast(n > 0 ? fmtTokens(n) : 'Checked out. Thanks!');
       await refreshMe();
-      renderDone(container, project, n);
+      renderDone(container, project, row);
     } catch (e) {
       out.disabled = false;
       if (e && e.status === 409) { toast(errMessage(e)); refresh(); return; }
@@ -229,7 +230,7 @@ function renderCheckedIn(container, project, event, part) {
     }
   };
   const ends = new Date(new Date(event.starts_at).getTime() + event.expected_minutes * 60000);
-  container.append(out, el(`<p class="muted small center">If you forget to check out, your time counts to ${esc(fmtDateTime(ends))}, the event's planned end.</p>`), links(project));
+  container.append(out, el(`<p class="muted small center">Your tokens come when you check out, 1 🪙 an hour. If you forget to, your time counts to ${esc(fmtDateTime(ends))}, the event's planned end.</p>`), links(project));
 }
 
 // The event is over, so check-in is closed: what I did there, each check-out (event.my_checkouts)
@@ -243,25 +244,20 @@ function renderOver(container, project, event) {
     return;
   }
   container.append(el('<div class="banner info center"><strong>✅ This event is over. Thanks for coming!</strong></div>'));
-  for (const o of outs) {
-    const n = o.tokens_awarded || 0;
-    const got = `${fmtDuration(o.minutes)}, ＋${n} ${n === 1 ? 'token' : 'tokens'}`;
-    const when = fmtDateTime(o.checked_out_at);
-    container.append(el(`<p class="center">${esc(o.auto_checked_out
-      ? `You hadn't checked out, so the app did it for you at ${when}, the event's planned end: ${got}.`
-      : `Checked out ${when}: ${got}.`)}</p>`));
-  }
-  container.append(keptHere(), links(project));
+  for (const o of outs) container.append(el(`<p class="center">${esc(fmtCheckout(o))}</p>`));
+  container.append(el(`<p class="muted small center">${esc(TOKEN_RULE)}</p>`), keptHere(), links(project));
 }
 
-// Checked out, by my tap here: what it earned.
-function renderDone(container, project, tokens) {
+// Checked out, by my tap here (`row`, my participation as it closed): how long, what it
+// earned, and the rule from the one to the other.
+function renderDone(container, project, row) {
+  const n = row.tokens_awarded || 0;
   container.replaceChildren();
   container.append(el('<div class="banner info center"><strong>🎉 Checked out. Thanks for showing up!</strong></div>'));
-  container.append(tokens > 0
-    ? el(`<p class="center"><span class="tokens">＋${esc(tokens)} tokens</span> added to your wallet.</p>`)
-    : el('<p class="center muted">Every minute counts. Thanks for volunteering.</p>'));
-  container.append(keptHere(), links(project));
+  container.append(n > 0
+    ? el(`<p class="center">${esc(fmtDuration(row.minutes))} of service: <span class="tokens">${esc(fmtTokens(n))}</span> added to your wallet.</p>`)
+    : el(`<p class="center muted">${esc(fmtDuration(row.minutes))} of service. Every minute counts. Thanks for volunteering.</p>`));
+  container.append(el(`<p class="muted small center">${esc(TOKEN_RULE)}</p>`), keptHere(), links(project));
 }
 
 function links(project) {

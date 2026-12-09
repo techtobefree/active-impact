@@ -258,9 +258,15 @@ dialog.ask-name label { margin-top: 0; }
 .banner.info { background: color-mix(in srgb, var(--green) 12%, transparent); }
 .banner.warn { background: color-mix(in srgb, var(--amber) 15%, transparent); }
 .empty { text-align: center; color: var(--muted); padding: 2rem 1rem; }
-/* A guest's "kept on this phone or browser only" (keptHere, ui.js): once a screen, under the
+/* The notes under a ✓ Going (goingNote, projects.js), the waiver signed at check-in and a
+   guest's "kept on this phone or browser only" (keptHere, ui.js): once a screen, under the
    first card with a ✓ Going, not again under each one after it. */
-.card:has(.kept-here) ~ .card .kept-here { display: none; }
+.card:has(.kept-here) ~ .card .kept-here, .card:has(.at-checkin) ~ .card .at-checkin { display: none; }
+/* What I did at an event still on (myOutcome, projects.js), in a card that is a link too. */
+.my-outcome { color: var(--ink); }
+.section-label .as-written { text-transform: none; }
+/* A folded card's word on what it is, read before it is opened (the waiver, my code). */
+.summary-note { display: block; margin-top: .2rem; font-weight: 400; }
 .spinner { text-align: center; color: var(--muted); padding: 2rem; }
 .strip { display: flex; gap: .5rem; overflow-x: auto; padding-bottom: .3rem; }
 
@@ -363,8 +369,10 @@ dialog.ask-name label { margin-top: 0; }
 
 /* ---- printing: a screen that prints marks what goes on paper .on-print; printed, by its own
    button or the browser's Print, the page holds only that, black on white even in Dark mode,
-   and nothing else of the app. Two screens print: the lead screen (#/events/:id/lead, .sign)
-   is the event's sign, and Me is the person's record of service (My service, .service). ---- */
+   and nothing else of the app. Two screens print: the lead screen (#/events/:id/lead) is the
+   event's sign (.sign), or by its Print roster the roster (.roster-print), and Me is the
+   person's record of service (My service, .service). The two records say where they come
+   from at their foot (.printed-from). ---- */
 .print-only { display: none; }   /* words for the paper only: the sign's, the record's name */
 @media screen { .service .rest { display: none; } }   /* past the newest few, until Show all */
 @media print {
@@ -398,4 +406,15 @@ dialog.ask-name label { margin-top: 0; }
   /* The record: the name, then every event served at, none split across two pages. */
   .service .section-label { border-top: none; }
   .service .card { break-inside: avoid; }
+
+  /* The roster: the project's name, the place and date, then the sheet, a row a check-in, its
+     head again on each page; the sign's code and words out of it, and out of the sign, it. */
+  .sign .roster-sheet, .roster-print .qr, .roster-print .sign-words { display: none !important; }
+  .roster-print > h1 { margin-bottom: 4pt; }
+  .roster-print .meta .tag { display: block; }
+  .roster-sheet table { width: 100%; border-collapse: collapse; font-size: 10pt; margin-top: 10pt; }
+  .roster-sheet th, .roster-sheet td { text-align: left; padding: 3pt 6pt 3pt 0; border-bottom: .5pt solid #000; vertical-align: top; }
+  .roster-sheet tr { break-inside: avoid; }
+  .roster-total { margin-top: 8pt; }
+  .printed-from { margin-top: 14pt; }
 }

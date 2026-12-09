@@ -70,7 +70,7 @@ def test_public_profile_shape_and_stats(register):
     assert prof["bio"] == ""
     assert "created_at" in prof
     # Stats present and zero for a brand-new user.
-    assert prof["hours_volunteered"] == 0.0
+    assert prof["minutes_volunteered"] == 0
     assert prof["tokens_earned"] == 0
     assert prof["projects_joined"] == 0
     # Private fields must NOT appear on a public profile.

@@ -4,8 +4,8 @@ See docs/design/DOMAIN.md § Standard read shapes. These run supplementary
 queries via the read pool; callers pass an already-fetched primary row.
 
 A project CARD now embeds one relevant EVENT (occurrence). Per-event turnout
-(checked_in_count, came_count, hours_volunteered) and per-user action state
-(my_rsvp, my_open_participation, my_hours_here) are batched by event id via
+(checked_in_count, came_count, minutes_volunteered) and per-user action state
+(my_rsvp, my_open_participation, my_minutes_here) are batched by event id via
 ``event_state_maps`` so the feed has no N+1.
 """
 from __future__ import annotations
@@ -89,7 +89,7 @@ def user_public(row: dict) -> dict:
         "display_name": row["display_name"],
         "bio": row["bio"],
         "created_at": row["created_at"],
-        "hours_volunteered": round(int(minutes) / 60, 1),
+        "minutes_volunteered": int(minutes),
         "tokens_earned": int(earned),
         "projects_joined": int(joined),
     }
@@ -144,12 +144,12 @@ def checkin_opens_at(event: dict) -> datetime:
 def event_state_maps(event_ids: list[int], user_id: int) -> dict[int, dict]:
     """Batch per-event/per-user action state for a set of event ids (no N+1).
 
-    Returns {event_id: {checked_in_count, came_count, hours_volunteered,
+    Returns {event_id: {checked_in_count, came_count, minutes_volunteered,
     record_count, records, my_rsvp, my_open_participation, my_checkouts,
-    my_hours_here}} -- exactly the fields event_card overlays onto an event row.
+    my_minutes_here}} -- exactly the fields event_card overlays onto an event row.
 
     Turnout: ``checked_in_count`` is who is here now; ``came_count`` everyone who
-    checked in, each person once; ``hours_volunteered`` their finished time
+    checked in, each person once; ``minutes_volunteered`` their finished time
     together (what someone still here has done is not finished yet).
     """
     if not event_ids:
@@ -159,7 +159,7 @@ def event_state_maps(event_ids: list[int], user_id: int) -> dict[int, dict]:
         r["event_id"]: {
             "checked_in_count": int(r["here"]),
             "came_count": int(r["came"]),
-            "hours_volunteered": round(int(r["m"]) / 60, 1),
+            "minutes_volunteered": int(r["m"]),
         }
         for r in db.query(
             "SELECT event_id, COUNT(*) FILTER (WHERE checked_out_at IS NULL) AS here, "
@@ -168,7 +168,7 @@ def event_state_maps(event_ids: list[int], user_id: int) -> dict[int, dict]:
             (event_ids,),
         )
     }
-    nobody = {"checked_in_count": 0, "came_count": 0, "hours_volunteered": 0.0}
+    nobody = {"checked_in_count": 0, "came_count": 0, "minutes_volunteered": 0}
     rsvp_map = {
         r["event_id"]: {"is_leader": r["is_leader"]}
         for r in db.query(
@@ -205,7 +205,7 @@ def event_state_maps(event_ids: list[int], user_id: int) -> dict[int, dict]:
         (user_id, event_ids),
     ):
         checkouts_map.setdefault(r.pop("event_id"), []).append(r)
-    hours_map = {
+    minutes_map = {
         r["event_id"]: r["m"]
         for r in db.query(
             "SELECT event_id, COALESCE(SUM(minutes),0) AS m FROM participations "
@@ -220,7 +220,7 @@ def event_state_maps(event_ids: list[int], user_id: int) -> dict[int, dict]:
             "my_rsvp": rsvp_map.get(eid),
             "my_open_participation": open_map.get(eid),
             "my_checkouts": checkouts_map.get(eid, []),
-            "my_hours_here": round(int(hours_map.get(eid, 0)) / 60, 1),
+            "my_minutes_here": int(minutes_map.get(eid, 0)),
             **record_map[eid],
         }
         for eid in event_ids
@@ -254,7 +254,7 @@ def event_card(event: dict | None, state: dict) -> dict | None:
         # Turnout: who is here now, and who came and their hours together.
         "checked_in_count": int(st["checked_in_count"]),
         "came_count": st["came_count"],
-        "hours_volunteered": st["hours_volunteered"],
+        "minutes_volunteered": st["minutes_volunteered"],
         # What people logged here. The FEED (F3): the two newest photos ride along
         # on the card, so a project scrolls past with its own event's pictures.
         "record_count": int(st["record_count"]),
@@ -262,7 +262,7 @@ def event_card(event: dict | None, state: dict) -> dict | None:
         "my_rsvp": st["my_rsvp"],
         "my_open_participation": st["my_open_participation"],
         "my_checkouts": st["my_checkouts"],
-        "my_hours_here": st["my_hours_here"],
+        "my_minutes_here": st["my_minutes_here"],
     }
 
 

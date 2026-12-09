@@ -73,7 +73,7 @@ def test_create_seeds_first_event(register):
     assert ev["checked_in_count"] == 0
     assert ev["my_rsvp"] is None
     assert ev["my_open_participation"] is None
-    assert ev["my_hours_here"] == 0.0
+    assert ev["my_minutes_here"] == 0
     assert len(ev["checkin_code"]) == 8   # leader sees the code
 
 

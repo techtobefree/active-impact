@@ -148,11 +148,12 @@ def test_a_guests_check_out_says_it_beside_the_hours_and_tokens(register, phone)
     _check_in_by_code(phone, ev, 164)
     phone.get_by_role("button", name="Check out").click()
     done = phone.locator("#view .card", has_text="Checked out. Thanks for showing up!")
-    expect(done).to_contain_text("＋3 tokens added to your wallet.")
+    expect(done).to_contain_text("2h 44m of service: ＋3 tokens added to your wallet.")
     expect(_kept(done)).to_contain_text(KEPT)
     lines = [ln.strip() for ln in done.inner_text().splitlines() if ln.strip()]
+    # Beside them, after the rule from the one to the other (tests/test_event_side.py).
     assert lines.index(next(ln for ln in lines if ln.startswith(KEPT))) == \
-        lines.index("＋3 tokens added to your wallet.") + 1, lines
+        lines.index("2h 44m of service: ＋3 tokens added to your wallet.") + 2, lines
 
     # And on the same screen once the event is over: each check-out, then the line.
     db.query("UPDATE events SET status = 'completed' WHERE id = %s", (ev["id"],))
@@ -265,13 +266,15 @@ def test_my_service_prints_as_the_record_the_name_and_every_event_and_nothing_el
     assert phone.evaluate("window.__printed") == 1
 
     # As it prints, on a letter page's printable area: his name, My service, each of the four
-    # events with its date, in and out, hours, tokens and who led it; nothing else of the app.
+    # events with its date, in and out, hours, tokens and who led it, then where it comes from
+    # (tests/test_event_side.py); nothing else of the app.
     phone.set_viewport_size({"width": round(7.3 * INCH), "height": round(9.8 * INCH)})
     phone.emulate_media(media="print")
     lines = [ln.strip() for ln in phone.locator("body").inner_text().splitlines() if ln.strip()]
     assert lines[:2] == ["Ken Okafor", "MY SERVICE"], lines
-    events = lines[2:]
+    events = lines[2:-1]
     assert len(events) == 4 * 5, lines
+    assert re.fullmatch(r"Active Impact · 127\.0\.0\.1:\d+ · printed \w{3} \d{1,2}, \d{4}", lines[-1]), lines
     for i, title in enumerate(reversed(titles)):            # newest first, as on the screen
         title_line, when, times, served, led = events[5 * i:5 * i + 5]
         assert title_line == title, lines
