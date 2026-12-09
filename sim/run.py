@@ -144,9 +144,9 @@ def when(at: float, tz: str) -> str:
 def system_prompt(c: people.Card, contacts: list[str]) -> str:
     phone = c.device in people.PHONES
     thing, tap = ("phone", "tap") if phone else ("computer", "click")
-    camera = f"""
+    camera = """
   ./act scan "<name>"           point your phone's camera at that person's screen, when they are with you
-  ./act scan sign "<project>"   point it at the printed sign of that project's event
+  ./act scan sign "<project>"   point it at the sign posted for that project's event, if its leader printed one
   ./act photo "words"           in the photo picker the app opened, pick your photo that shows those words""" \
         if phone else ""
     install = """
@@ -156,10 +156,10 @@ def system_prompt(c: people.Card, contacts: list[str]) -> str:
 
 Your {thing} is reached only through ./act, one action per Bash call:
   ./act look                    see the screen as text; things you can {tap} have refs like [e3]
-  ./act wait                    keep watching the screen: it shows it again once something on it changes, or says nothing did in a minute
+  ./act wait 10                 sit and watch the screen up to 10 minutes as time passes (1 if you give none): it shows it again once something on it changes, or says nothing did
   ./act click e3                {tap} it
   ./act click "words"           {tap} words on the screen
-  ./act type e3 "your words"    type into a box (replaces what is in it), or pick from a list by its words; your words go in double quotes
+  ./act type e3 "your words"    type into a box (replaces what is in it), pick from a list by its words, or set a date and time picker as you would say it; your words go in double quotes
   ./act press Enter             a key: Enter, Escape, Backspace, Tab; with a pop-up showing, Enter is OK (Allow) and Escape Cancel (Don't Allow)
   ./act scroll down             a screen further down (or up); ./act scroll "words" until they are in view
   ./act back                    the Back button
@@ -477,8 +477,8 @@ def run(sc: Scenario, world, cards: dict, play=play, ask=interview.ask, days=Non
 
     A line happens when the world's clock reaches its time. While turns are going the clock runs
     on in real seconds, and a line it reaches starts alongside them, as people live at once (a
-    leader holding up a code while a newcomer scans it); with none going, the clock is moved on to
-    it. A person's next turn waits for their last."""
+    leader holding up a code while a newcomer scans it); while every turn going sits waiting, or
+    with none going, the clock is moved on to it. A person's next turn waits for their last."""
     dir = world.dir
     (dir / "turns").mkdir(exist_ok=True)
     out = {"scenario": sc.name, "about": sc.about, "turns": []}
@@ -512,9 +512,14 @@ def run(sc: Scenario, world, cards: dict, play=play, ask=interview.ask, days=Non
             finish(person)
 
     def reach(at):
-        """The world's clock at `at`: run on to it beside the turns going, else moved on to it."""
+        """The world's clock at `at`: run on to it beside the turns going, else moved on to it.
+        While every turn going sits waiting (./act wait), time passes at once, as a
+        discrete-event clock moves to its next event: to `at`, or to the end of the shortest
+        wait, their pages kept as they watch them."""
         while going and at is not None and world.clock() < at:
-            one_ends(at - world.clock())
+            if (until := world.waiting(list(going))) is not None:
+                world.advance_to(min(at, until), keep=list(going))
+            one_ends(min(1, max(at - world.clock(), 0)))
         if not going and at is not None:
             world.advance_to(at)
 

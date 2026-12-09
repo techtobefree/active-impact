@@ -5,23 +5,21 @@ browser's clock is the world's (Playwright's clock: the page's Date moves with `
 timers run in real time). A person is at a place of the world's (sim/places.md), points their
 phone's camera at another's screen or an event's sign (scan), picks a photo of the world's
 (sim/photos) when the app asks for one, and gets the app's notifications on their phone through the
-world's push service (sim/push.py). Ported from Lit's sim/people.py, cut to what this app has.
-Everything here runs on the world's event loop."""
+world's push service (sim/push.py). Their phone's Share opens its share sheet, and what the app
+prints is kept as it printed: an event's sign is up only once its leader printed it. Ported from
+Lit's sim/people.py, cut to what this app has. Everything here runs on the world's event loop."""
 import asyncio
 import base64
 import dataclasses
-import io
 import json
 import os
 import re
 from dataclasses import dataclass, field
-from datetime import datetime, timezone
+from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
 import psycopg
-import qrcode
-import qrcode.image.svg
 from playwright.async_api import Error as PlaywrightError
 from playwright.async_api import FileChooser
 from playwright.async_api import TimeoutError as PlaywrightTimeout
@@ -47,6 +45,11 @@ PHONES = ("iphone", "android")
 TIMEZONE = "America/Chicago"  # a card's clock unless it names another
 # what can take a person to another page
 ACTIONS = ("goto", "click", "type", "press", "back", "scan", "photo", "tap")
+MONTHS = "jan feb mar apr may jun jul aug sep oct nov dec".split()
+WEEKDAYS = "mon tue wed thu fri sat sun".split()
+# what a date or time picker takes, said as a person would, as look shows what it holds
+PICKS = {"datetime-local": 'a date and a time, as "Sat, Dec 12, 2026, 9:00 AM"',
+         "date": 'a date, as "Sat, Dec 12, 2026"', "time": 'a time, as "9:00 AM"'}
 
 
 class ActError(Exception):
@@ -87,6 +90,65 @@ def places(file: Path = PLACES) -> dict[str, tuple[float, float]]:
     """sim/places.md: each place's name and its position, `- <name>: <lat>, <lon>`."""
     return {m[1]: (float(m[2]), float(m[3])) for m in re.finditer(
         r"^- (.+?): (-?\d+\.\d+), (-?\d+\.\d+)\s*$", file.read_text(), re.M)}
+
+
+def picked(said: str, kind: str, now: float, tz: str, was: str = "") -> str:
+    """What a person's words set a date or time picker to, as the box holds it (2026-12-12T09:00,
+    2026-12-12, 09:00): "Saturday, Dec 12 at 9 am", "12/12/2026 9:30 PM", "tomorrow at noon",
+    "2026-12-12 09:00". A date with no year is the next one, a weekday alone the next such day;
+    a time alone keeps the date already picked (was), a date alone its time."""
+    s = re.sub(r"(\d{4}-\d\d-\d\d)t(?=\d)", r"\1 ", f" {said.lower().replace(',', ' ')} ")
+    today = datetime.fromtimestamp(now, ZoneInfo(tz)).date()
+    day = at = None
+    month = r"(" + "|".join(MONTHS) + r")[a-z]*\.?"
+    try:
+        if m := re.search(r"\b(\d{1,2})(?::(\d\d))?\s*([ap])\.?m\b\.?", s):
+            if not 1 <= int(m[1]) <= 12:
+                raise ValueError
+            at = (int(m[1]) % 12 + (12 if m[3] == "p" else 0), int(m[2] or 0))
+        elif m := re.search(r"\b(\d{1,2}):(\d\d)\b", s):
+            at = (int(m[1]), int(m[2]))
+        elif m := re.search(r"\b(noon|midday|midnight)\b", s):
+            at = (0 if m[1] == "midnight" else 12, 0)
+        if m:
+            s = s[:m.start()] + " " + s[m.end():]
+        if at and not (0 <= at[0] <= 23 and 0 <= at[1] <= 59):
+            raise ValueError
+
+        def next_one(mo, d):  # the next such date, today or after
+            first = date(today.year, mo, d)
+            return first if first >= today else date(today.year + 1, mo, d)
+        if m := re.search(r"\b(\d{4})-(\d\d)-(\d\d)\b", s):
+            day = date(int(m[1]), int(m[2]), int(m[3]))
+        elif m := re.search(r"\b(\d{1,2})/(\d{1,2})(?:/(\d{2}|\d{4}))?\b", s):
+            y = m[3] and int(m[3]) + (2000 if len(m[3]) == 2 else 0)
+            day = date(y, int(m[1]), int(m[2])) if y else next_one(int(m[1]), int(m[2]))
+        elif (m := re.search(month + r"\s+(\d{1,2})(?:st|nd|rd|th)?\b(?:\s+(\d{4})\b)?", s)) or (
+                m := re.search(r"\b(\d{1,2})(?:st|nd|rd|th)?\s+(?:of\s+)?" + month
+                               + r"(?:\s+(\d{4})\b)?", s)):
+            mo, d = (m[1], m[2]) if m[1].isalpha() else (m[2], m[1])
+            mo = MONTHS.index(mo[:3]) + 1
+            day = date(int(m[3]), mo, int(d)) if m[3] else next_one(mo, int(d))
+        elif re.search(r"\btoday\b", s):
+            day = today
+        elif re.search(r"\btomorrow\b", s):
+            day = today + timedelta(days=1)
+        elif m := re.search(r"\b(" + "|".join(WEEKDAYS) + r")[a-z]*\b", s):
+            day = today + timedelta(days=(WEEKDAYS.index(m[1]) - today.weekday()) % 7)
+    except ValueError:  # no such day or time (Dec 32, 13 pm)
+        day = at = None
+    if not (day or at):
+        raise ActError(f"nothing set: this picker takes {PICKS[kind]}")
+    if m := re.fullmatch(r"(?:(\d{4})-(\d\d)-(\d\d))?T?(?:(\d\d):(\d\d))?", was or ""):
+        day = day or (m[1] and date(int(m[1]), int(m[2]), int(m[3])))
+        at = at or (m[4] and (int(m[4]), int(m[5])))
+    if kind == "time" and at:
+        return f"{at[0]:02d}:{at[1]:02d}"
+    if kind == "date" and day:
+        return day.isoformat()
+    if kind == "datetime-local" and day and at:
+        return f"{day.isoformat()}T{at[0]:02d}:{at[1]:02d}"
+    raise ActError(f"nothing set: this picker takes {PICKS[kind]}")
 
 
 def photos(dir: Path = PHOTOS) -> list[dict]:
@@ -132,6 +194,30 @@ class Picker:
     ignore = dismiss
 
 
+class ShareSheet:
+    """The phone's share sheet the app opened (navigator.share): the title and the link, held as a
+    pop-up until they text it to someone (text, the link with their words), copy it (Enter) or
+    close it (Escape). The app's share is done once it is texted or copied, else canceled."""
+    type = "share"
+
+    def __init__(self, person, data: dict):
+        self.person, self.title = person, data.get("title") or ""
+        self.url = data.get("url") or data.get("text") or ""
+        self.shared = asyncio.get_running_loop().create_future()
+
+    async def accept(self):  # Copy
+        self.person.clipboard = self.url
+        self.shared.done() or self.shared.set_result(True)
+
+    async def texted(self):
+        self.shared.done() or self.shared.set_result(True)
+
+    async def dismiss(self):
+        self.shared.done() or self.shared.set_result(False)
+
+    ignore = dismiss
+
+
 @dataclass(eq=False)
 class Person:
     card: Card
@@ -145,6 +231,7 @@ class Person:
     inflight: set = field(default_factory=set)
     downloads: list = field(default_factory=list)  # begun since the last action's line
     clipboard: str | None = None
+    prints: list = field(default_factory=list)  # pages it printed, being taken, since the last line
     allowed: dict = field(default_factory=dict)  # what this browser was told: location, camera...
     installed: bool = False  # an iPhone's app opened from the Home Screen, not Safari
     push: dict | None = None  # its push subscription: an endpoint of the world's push service
@@ -158,8 +245,10 @@ class People:
     def __init__(self, base: str, cast: Path, dir: Path, now, db: str | None = None):
         self.base, self.cast, self.dir, self.now, self.db = base, cast, dir, now, db
         self.places, self.where = places(), {}  # the world's places; where each person is
+        self.signs = {}  # each event's sign as its leader printed it, by the event's id
+        self.waiting = {}  # who sits waiting (wait), till the world's time they would
         self.photo_set = None  # the world's photos, each with its colors (eye, at first need)
-        self.eye = None  # the world's own page: reads a code, draws a sign, knows a photo
+        self.eye = None  # the world's own page: reads a code, knows a photo
         self.wait_s = float(os.environ.get("SIM_WAIT_S") or 60)
         self.slow_ms = float(os.environ.get("SIM_SLOW_MS") or 2000)
         self.load_s = 30  # the longest an action waits for the page it opened to load
@@ -197,6 +286,9 @@ class People:
         await ctx.expose_binding("__simSubscribe", lambda _, server: self.subscribe(p, server))
         await ctx.expose_binding("__simSubscription", lambda _: p.push)
         await ctx.expose_binding("__simUnsubscribe", lambda _: self.unsubscribe(p))
+        await ctx.expose_binding("__simShare", lambda _, data: self.share(p, data))
+        await ctx.expose_binding("__simPrint", lambda src: p.prints.append(
+            asyncio.ensure_future(self.print(p, src["page"]))))
         await ctx.add_init_script(
             f"window.__simPhone = {json.dumps({'device': c.device, 'installed': p.installed})};")
         await ctx.add_init_script(f"window.__simPhotos = {json.dumps(await self.photo_sigs())};")
@@ -278,6 +370,44 @@ class People:
             if kind == "notifications" and yes:  # so the service worker may show them
                 await p.ctx.grant_permissions(["notifications"], origin=self.base)
         return bool(yes)
+
+    async def share(self, p, data) -> bool:
+        """The phone's share sheet (navigator.share), a pop-up till they text the link, copy it or
+        close it: whether it was shared."""
+        while p.dialog is not None:  # one pop-up at a time
+            await asyncio.sleep(0.1)
+        p.dialog = sheet = ShareSheet(p, data)
+        self.log(person=p.card.key, step=p.step, kind="share", url=sheet.url)
+        return await sheet.shared
+
+    async def print(self, p, page) -> str:
+        """A page printed (window.print), by the app's own print styles: kept in the world's
+        prints/, and its words as the sheet reads. A sheet with an event's check-in code on it is
+        that event's sign, up from then on (scan sign), with the code it printed."""
+        await page.emulate_media(media="print")
+        try:
+            shot = await page.screenshot(full_page=True)
+            words = (await page.evaluate("() => window.__sim.screen()")).split("\n")[1:]
+        finally:
+            await page.emulate_media(media="null")
+        file = self.dir / "prints" / f"{p.card.key}-{p.step}.png"
+        file.parent.mkdir(parents=True, exist_ok=True)
+        file.write_bytes(shot)
+        link = await self.read_code("data:image/png;base64," + base64.b64encode(shot).decode())
+        code = re.fullmatch(re.escape(self.base) + r"/#/c/([\w-]+)", link or "")
+
+        def event():
+            with psycopg.connect(self.db) as c:
+                return c.execute("SELECT id FROM events WHERE checkin_code = %s",
+                                 (code[1],)).fetchone()
+        row = code and await asyncio.to_thread(event)
+        if row:
+            self.signs[row[0]] = shot
+        self.log(person=p.card.key, step=p.step, kind="printed", file=str(file),
+                 sign=row[0] if row else None)
+        # a sheet has words, not controls: a heading's, a link's ("[] link "Govalle Park"")
+        said = " / ".join(re.sub(r'^(?:# |\[\] [^"]*"(.*)"(?: \(.*\))?$)', r"\1", w) for w in words)
+        return f'printed: "{said[:297] + "..." if len(said) > 300 else said}" (kept as {file})'
 
     # Notifications: the world is everyone's push service (sim/push.py)
 
@@ -408,26 +538,41 @@ class People:
             "from => [window.__sim.look(from), window.__sim.next]", p.next)
         return text
 
-    async def do_wait(self, p, _):
-        """Sits and watches the screen: shown again once anything on it changes or a pop-up
-        opens, else said that nothing did."""
+    async def do_wait(self, p, args):
+        """Sits and watches the screen up to so many minutes of the world's time (1 if not said):
+        shown again once anything on it changes or a pop-up opens, else said that nothing did.
+        The world knows who waits, till when (waiting), so a run lets that time pass at once while
+        no one else is acting (sim/run.py); else it passes in real seconds, wait_s at most."""
+        said = " ".join(args).strip().strip('"')
+        m = re.fullmatch(r"(\d+)\s*(?:m|mins?|minutes?)?", said)
+        if said and not (m and 1 <= int(m[1]) <= 60):
+            raise ActError("wait <minutes>: how long they would sit and watch, 1 to 60 (1 if "
+                           "not said)")
         screen = lambda: p.page.evaluate("() => window.__sim.screen()")  # noqa: E731
-        was, end = await screen(), asyncio.get_running_loop().time() + self.wait_s
+        loop, began = asyncio.get_running_loop(), self.now()
+        was, end = await screen(), loop.time() + self.wait_s
+        until = began + int(m[1] if m else 1) * 60
         known = {n["timestamp"] for n in p.lock}
-        while asyncio.get_running_loop().time() < end:
-            await asyncio.sleep(0.25)
-            if p.dialog:
-                return shows(p.dialog)
-            if any(n["timestamp"] not in known for n in p.lock):  # their phone lit up
-                return "a notification came: notifications shows it"
-            try:
-                now = await screen()
-            except PlaywrightError:  # mid-navigation
-                continue
-            if now != was:
-                await self.settle(p)
-                return await self.do_look(p)
-        return f"nothing on the screen changed in {self.wait_s:g} s"
+        self.waiting[p.card.key] = until
+        try:
+            while loop.time() < end and self.now() < until:
+                await asyncio.sleep(0.25)
+                if p.dialog:
+                    return shows(p.dialog)
+                if any(n["timestamp"] not in known for n in p.lock):  # their phone lit up
+                    return "a notification came: notifications shows it"
+                try:
+                    now = await screen()
+                except PlaywrightError:  # mid-navigation
+                    continue
+                if now != was:
+                    await self.settle(p)
+                    return await self.do_look(p)
+        finally:
+            self.waiting.pop(p.card.key, None)
+        passed = self.now() - began
+        return "nothing on the screen changed in " + (
+            f"{round(passed / 60)} min" if passed >= 60 else f"{passed:.0f} s")
 
     async def do_goto(self, p, args):
         url = args[0] if args else ""
@@ -487,20 +632,9 @@ class People:
             except PlaywrightError:
                 raise ActError(f'no option "{text}"') from None
             return
-        if kind == "datetime-local":  # its picker gives a date and a time: 2026-12-09 09:00
-            text = re.sub(r"^(\d{4}-\d\d-\d\d)[ T](\d\d?:\d\d)$",
-                          lambda m: f"{m[1]}T{m[2].zfill(5)}", text.strip())
-        try:
-            await h.fill(text)
-        except PlaywrightError:
-            if kind not in ("time", "date", "datetime-local"):
-                raise
-        if kind in ("time", "date", "datetime-local") and await h.input_value() != text:
-            # left as it was: a picker's box takes only what the picker gives
-            raise ActError({"time": "nothing typed: this box takes a time, as 13:30",
-                            "date": "nothing typed: this box takes a date, as 2026-12-09",
-                            "datetime-local": "nothing typed: this box takes a date and a time, "
-                                              "as 2026-12-09 09:00"}[kind])
+        if kind in PICKS:  # a picker: set to what their words say, as a person picks it
+            text = picked(text, kind, self.now(), p.card.timezone, await h.input_value())
+        await h.fill(text)
 
     async def do_press(self, p, args):
         key = args[0] if args else ""
@@ -520,11 +654,17 @@ class People:
         # run of them that names someone in the cast, else the first word.
         n = next((n for n in range(len(args) - 1, 0, -1) if self.whom(" ".join(args[:n]))[0]), 1)
         body = " ".join(args[n:])
-        if "{paste}" in body:  # what they last copied (Share copies the link)
+        if "{paste}" in body:  # what they last copied (the share sheet's Copy)
             if p.clipboard is None:
                 raise ActError("nothing copied to paste")
             body = body.replace("{paste}", p.clipboard)
-        return await self.send(p.card.key, p.card.name, " ".join(args[:n]), body, p.step)
+        sheet = p.dialog if isinstance(p.dialog, ShareSheet) else None
+        if sheet and sheet.url not in body:  # sent from the share sheet: the link goes with it
+            body = f"{body} {sheet.url}".strip()
+        said = await self.send(p.card.key, p.card.name, " ".join(args[:n]), body, p.step)
+        if sheet:
+            await self.answer(p, "texted")
+        return said
 
     async def do_scan(self, p, args):
         """Points their phone's camera at another person's screen, as that person left it, or at
@@ -538,6 +678,8 @@ class People:
         start = p.page.url
         if args[0].lower() == "sign":
             picture, seen = await self.sign(" ".join(args[1:]))
+            if picture is None:
+                return seen  # none up
         else:
             key, name = self.whom(" ".join(args))
             if key is None:
@@ -677,36 +819,37 @@ class People:
             return None
         return await q.page.screenshot()
 
-    async def sign(self, words) -> tuple[bytes, str]:
-        """The printed sign of the project's event going on or next: its check-in code, as the
-        lead screen shows it (#/c/<code>), on a sheet."""
+    async def sign(self, words) -> tuple[bytes | None, str]:
+        """The sign up for the project's event going on or next: the page its leader printed
+        (the lead screen's Print sign), with the code it printed. None printed, there is none
+        (None, and what they are told): its leaders in the world can show its code on their
+        phones, as at a pavilion with no sign up."""
         def find():
             with psycopg.connect(self.db) as c:
-                return c.execute(
-                    "SELECT p.title, e.checkin_code FROM events e JOIN projects p "
+                rows = c.execute(
+                    "SELECT p.title, e.id, p.id FROM events e JOIN projects p "
                     "ON p.id = e.project_id WHERE e.status = 'open' AND p.title ILIKE %s "
                     "AND now() <= e.starts_at + make_interval(mins => e.expected_minutes) "
                     "ORDER BY e.starts_at", (f"%{words.strip()}%",)).fetchall()
-        rows = await asyncio.to_thread(find) if words.strip() else []
+                leads = c.execute(
+                    "SELECT u.email FROM project_leaders l JOIN users u ON u.id = l.user_id "
+                    "WHERE l.project_id = %s ORDER BY l.added_at", (rows[0][2],)).fetchall() \
+                    if rows else []
+                return rows, [e for (e,) in leads]
+        rows, leads = await asyncio.to_thread(find) if words.strip() else ([], [])
         if not rows:
             raise ActError(f'no sign for "{words}": scan sign <the project\'s name>')
         if len({r[0] for r in rows}) > 1:
             raise ActError(f"signs for {', '.join(sorted({r[0] for r in rows}))}: say which")
-        title, code = rows[0]
-        buf = io.BytesIO()
-        qrcode.make(f"{self.base}/#/c/{code}",
-                    image_factory=qrcode.image.svg.SvgPathImage).save(buf)
-        svg = re.sub(r'width="[^"]*" height="[^"]*"', 'width="520" height="520"',
-                     buf.getvalue().decode(), count=1)
-        eye = await self.open_eye()
-        await eye.set_content(
-            '<body style="margin:0;width:620px;height:800px;background:#fff;font:600 30px sans-serif;'
-            'text-align:center"><p style="margin:40px 20px 10px">' + escape(title) + '</p>'
-            '<p style="margin:0 0 20px;font-weight:400">Scan to check in</p>' + svg +
-            f'<p style="font:400 22px monospace">{code}</p></body>')
-        shot = await eye.screenshot(clip={"x": 0, "y": 0, "width": 620, "height": 800})
-        await eye.goto(self.base + "/__sim/eye")
-        return shot, f"the sign for {title}"
+        title, event, _ = rows[0]
+        if event in self.signs:
+            return self.signs[event], f"the sign for {title}"
+        cast = [card(self.cast, f.stem) for f in sorted(self.cast.glob("*.md"))]
+        names = [c.name for e in leads for c in cast if c.email and c.email.lower() == e.lower()]
+        return None, (f"there is no sign posted for {title}: no one has printed one. Its "
+                      f"leader{'s' if len(names) > 1 else ''} can show you the code on their "
+                      "phone" + (": " + " or ".join(f'scan "{n}"' for n in names) if names
+                                 else "."))
 
     async def read_code(self, src) -> str | None:
         """What a camera app reads from a picture: a QR's text, if there is one."""
@@ -766,10 +909,12 @@ class People:
             p.pending = task
 
     async def answer(self, p, yes):
+        """The pop-up answered: yes (Enter, OK), no (Escape), or "texted" (a share sheet's link
+        sent); the action it held then goes on."""
         if yes and isinstance(p.dialog, Picker):
             await p.dialog.accept()  # says to pick a photo; the picker stays open
         d, p.dialog = p.dialog, None
-        await (d.accept() if yes else d.dismiss())
+        await (d.texted() if yes == "texted" else d.accept() if yes else d.dismiss())
         if p.pending:
             task, p.pending = p.pending, None
             try:
@@ -848,6 +993,8 @@ class People:
             path = self.dir / "downloads" / p.card.key / d.suggested_filename
             await d.save_as(path)
             out.append(f"downloaded: {d.suggested_filename} (saved as {path})")
+        while p.prints:  # a page it printed
+            out.append(await p.prints.pop(0))
         try:
             out += [f'showed: "{f}"' for f in await p.page.evaluate("() => window.__sim.flashes()")]
             out += [f'shows: "{s}"' for s in await p.page.evaluate("() => window.__sim.said()")]
@@ -953,13 +1100,16 @@ class People:
         for p in self.browsers():
             await p.ctx.clock.set_system_time(at)
 
-    async def reload(self):
+    async def reload(self, keep=()):
         """Later a phone opens the app afresh: each open page reloads at the new time, and has
-        drawn itself (its requests done) before time is said to have moved."""
+        drawn itself (its requests done) before time is said to have moved. The ones in their
+        hands (keep: sat waiting as it passed) stay as they are."""
         for p in self.browsers():
+            if p.card.key in keep and self.all.get(p.card.key) is p:
+                continue
             if p.dialog:
                 d, p.dialog, p.pending = p.dialog, None, None
-                await (d.ignore() if isinstance(d, (Prompt, Picker)) else d.dismiss())
+                await (d.ignore() if isinstance(d, (Prompt, Picker, ShareSheet)) else d.dismiss())
             for pg in p.ctx.pages:
                 if pg.url != "about:blank":
                     try:
@@ -980,6 +1130,10 @@ def shows(d) -> str:
     if d.type == "permission":
         return (f'the browser asks:\n"{d.message}"\n'
                 "press Enter to Allow, or Escape for Don't Allow")
+    if d.type == "share":
+        return "\n".join(["the share sheet is open:", *([f'"{d.title}"'] if d.title else []), d.url,
+                          'text <name> "<your words>" sends it to them with the link; press Enter '
+                          "to Copy the link, or Escape to close it"])
     if d.type == "picker":
         return "\n".join(["the photo picker is open (Take Photo, Photo Library). Photos on this "
                           "phone:", *(f"- {ph['shows']}" for ph in d.set),
@@ -987,10 +1141,6 @@ def shows(d) -> str:
     if d.type == "alert":
         return f'a pop-up is showing:\n"{d.message}"\npress Enter for OK'
     return f'a question is showing:\n"{d.message}"\npress Enter for OK, or Escape for Cancel'
-
-
-def escape(s: str) -> str:
-    return s.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
 
 
 def brief(e) -> str:

@@ -12,9 +12,23 @@
     clip.writeText = (t) => { window.__simCopied?.(String(t)); return write(t).catch(() => {}); };
   }
 
+  // Printing (the lead screen's Print sign, a record): the world takes the page as it prints, and
+  // a sign printed is up from then on (sim/people.py). Chrome here prints nothing.
+  window.print = () => { window.__simPrint?.(); };
+
   // Their phone as it is (sim/people.py): an iPhone's Safari has no Web Push and no Notification
   // at all; added to the Home Screen it opens standalone, and has both.
   const phone = window.__simPhone || {};
+
+  // A phone's Share opens its share sheet (sim/people.py: a pop-up of the title and the link, to
+  // text or copy), as Safari's and Android's Chrome do; Chrome on Linux, a desktop's here, has none.
+  if (phone.device === 'iphone' || phone.device === 'android') {
+    navigator.share = async (data = {}) => {
+      const shared = await window.__simShare({ title: String(data.title || ''), text: String(data.text || ''), url: String(data.url || '') });
+      if (!shared) throw new DOMException('Share canceled', 'AbortError');
+    };
+    navigator.canShare = (data) => !!data && ['title', 'text', 'url'].some((k) => data[k]);
+  }
   if (phone.device === 'iphone' && !phone.installed) {
     delete window.PushManager;
     delete window.Notification;
@@ -145,7 +159,10 @@
   const shown = (el) => { if (!seen(el)) return false; const r = el.getBoundingClientRect(); return r.width > 0 && r.height > 0; };
   const NATIVE = 'a[href],button,input,select,textarea,summary,[role=button],[role=link],[role=tab],[role=checkbox],[role=switch],[role=radio]';
   // A label stands for what it labels when that is hidden: a day's box drawn as its label ("Mo").
-  const stands = (el) => el.tagName === 'LABEL' && el.control && !shown(el.control);
+  // The first a person sees of its labels, so the one control reads once, as a screen reader has
+  // it: Me's Dark mode is labelled by its words and by the switch drawn around it.
+  const stands = (el) => el.tagName === 'LABEL' && el.control && !shown(el.control)
+    && [...el.control.labels].find(shown) === el;
   const isControl = (el) => (el.matches(NATIVE) && !(el.type === 'hidden')) || stands(el);
   const SKIP = new Set(['SCRIPT', 'STYLE', 'TEMPLATE', 'NOSCRIPT', 'HEAD', 'svg']);
   const BLOCK = /^(block|flex|grid|list-item|table|table-row|table-caption|flow-root)$/;
@@ -199,6 +216,16 @@
     || clean([...(el.labels || [])].map((l) => ownText(l)).join(' '))
     || clean(el.getAttribute('placeholder')) || clean(el.getAttribute('title'));
 
+  // A date or time box is a picker a person sets, and reads what it holds as a person does, never
+  // its value's format (sim/people.py picked() takes their words).
+  const PICKERS = { 'datetime-local': 'date and time picker', date: 'date picker', time: 'time picker' };
+  const picked = (el) => {
+    const [day, at] = el.type === 'time' ? ['2000-01-01', el.value] : el.value.split('T');
+    const o = el.type === 'time' ? {} : { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' };
+    if (el.type !== 'date') Object.assign(o, { hour: 'numeric', minute: '2-digit' });
+    return new Date(`${day}T${at || '00:00'}`).toLocaleString('en-US', o);
+  };
+
   const describe = (shownEl) => {
     const el = stands(shownEl) ? shownEl.control : shownEl;
     const tag = el.tagName, type = (el.getAttribute('type') || '').toLowerCase(), role = el.getAttribute('role');
@@ -207,9 +234,10 @@
     if (tag === 'INPUT' && ['checkbox', 'radio'].includes(type)) { kind = type; name = labelOf(el); extra.push(el.checked ? 'checked' : 'unchecked'); }
     else if (tag === 'INPUT' && ['button', 'submit', 'reset'].includes(type)) { kind = 'button'; name = el.value; }
     else if (tag === 'INPUT' || tag === 'TEXTAREA') {
-      kind = ['password', 'time', 'date', 'datetime-local', 'file'].includes(type) ? type : 'textbox';
+      kind = PICKERS[type] || (['password', 'file'].includes(type) ? type : 'textbox');
       name = labelOf(el);
       if (type === 'file') extra.push(el.files && el.files.length ? 'a photo picked' : 'empty');  // its value is the browser's own path
+      else if (el.value && PICKERS[type]) extra.push(`= ${quote(picked(el))}`);
       else if (el.value) extra.push(type === 'password' ? `${el.value.length} characters typed` : `= ${quote(cut(clean(el.value), 120))}`);
       else {   // empty, with the grey placeholder a person sees in it
         const ph = el.matches(':placeholder-shown') ? clean(el.getAttribute('placeholder')) : '';

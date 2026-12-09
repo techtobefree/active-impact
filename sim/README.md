@@ -54,17 +54,17 @@ sim/act <person> <command> [args]
 
 | command | |
 |---|---|
-| `look` | the screen as text: visible words in reading order, a heading as `# ...`, each control on its own line with a ref (`[e3] button "Create account"`). A text box says what is typed in it (`= "Rosa"`), or that it is empty with the grey placeholder a person sees; a box with no label of its own says `(no label)`, its label's words on the line above, as the page draws them. A toggle says `on`, `off` or `part on`; shapes that move with no words (a spinner) read as `[animation: 3 shapes]`, a photo of the world's set by what it shows (`[photo: a young tree just planted...]`), any other image as its alt. A layer over the whole screen (the app's scanner, a dialog over the dimmed page) is all it shows, as it is all a person sees |
-| `wait` | sit and watch the screen: the screen as `look` shows it once anything on it changes (or a pop-up opens, or a notification comes), else `nothing on the screen changed in 60 s` (`SIM_WAIT_S`) |
+| `look` | the screen as text: visible words in reading order, a heading as `# ...`, each control on its own line with a ref (`[e3] button "Create account"`). A text box says what is typed in it (`= "Rosa"`), or that it is empty with the grey placeholder a person sees; a box with no label of its own says `(no label)`, its label's words on the line above, as the page draws them. A date or time box is the picker a person gets, and says what is picked as they read it (`[e8] date and time picker "Starts at" (= "Sat, Dec 12, 2026, 9:00 AM")`). A control hidden under what is drawn for it (a switch, a day's box) is that drawing, once, by the first of its labels a person sees, as a screen reader has it. A toggle says `on`, `off` or `part on`; shapes that move with no words (a spinner) read as `[animation: 3 shapes]`, a photo of the world's set by what it shows (`[photo: a young tree just planted...]`), any other image as its alt. A layer over the whole screen (the app's scanner, a dialog over the dimmed page) is all it shows, as it is all a person sees |
+| `wait [minutes]` | sit and watch the screen up to that many minutes of the world's time, 1 to 60 (1 if not said): the screen as `look` shows it once anything on it changes (or a pop-up opens, or a notification comes), else `nothing on the screen changed in 15 min`. In a run that time passes at once while every turn going waits (see A run); else in real seconds, `SIM_WAIT_S` (60) at most |
 | `goto <url or /path>` | open a page of this world (a link someone sent); any other host is refused |
 | `click <target>` | tap (phone) or click (desktop); on a list to pick from (a select) it picks nothing and says to use `type` |
-| `type <target> <text>` | fill a box, or choose an option by its words; a date and time box takes `2026-12-09 09:00` |
-| `press <key>` | `Enter`, `Escape`, `Tab`, `Backspace`...; with a pop-up showing, Enter is OK (Allow) and Escape Cancel (Don't Allow) |
+| `type <target> <text>` | fill a box, or choose an option by its words; a date and time picker takes them as a person says them (`Saturday, Dec 12 at 9 am`, `12/12/2026 9:30 PM`, `tomorrow at noon`, `2026-12-12 09:00`): a date with no year is the next one, a weekday alone the next such day, a time alone keeps the date picked, a date alone its time |
+| `press <key>` | `Enter`, `Escape`, `Tab`, `Backspace`...; with a pop-up showing, Enter is OK (Allow, a share sheet's Copy) and Escape Cancel (Don't Allow) |
 | `scroll <target>` | swipe until it is in the middle of the screen (a ref, a control's name, words on the page, an image's name), or `scroll down` / `up` a screen: how a leader holds up a code |
 | `back` | the browser's Back |
-| `scan <person>` | point their phone's camera at that person's screen as they left it; `scan sign <project>` at the printed sign of its event going on or next. See The camera |
+| `scan <person>` | point their phone's camera at that person's screen as they left it; `scan sign <project>` at the sign posted for its event going on or next, once its leader printed one. See The camera |
 | `photo <words>` | pick the photo whose description has their words, in the photo picker the app opened |
-| `text <person> <message>` | a text message, as from their phone; `{paste}` in it is what they last copied (Share copies the link). Someone outside the cast, by name, gets it too, kept in the side log; they never play |
+| `text <person> <message>` | a text message, as from their phone; `{paste}` in it is what they last copied. With the share sheet open, the link it shares goes with their words, and the sheet closes. Someone outside the cast, by name, gets it too, kept in the side log; they never play |
 | `texts` | their text messages, oldest first, the new ones marked |
 | `notifications` | their phone's lock screen: each notification the app's service worker showed, newest first, numbered, with when it came, the new ones marked. See Notifications |
 | `tap <n>` | tap notification n: it goes, and the app opens where it points, as the service worker does |
@@ -85,7 +85,8 @@ while it stays so; an action on a ref not on the screen now as it was shown does
 what is on screen now. Actions print one short line: `ok`, `now at /#/projects/1`, the browser's
 own bubble on a form it won't send (`showed: "Email: Please fill out this field."`), a line the
 page now shows that it worked (`shows: "Account saved 🎉"`: the app's toast, or a status), a file
-it downloaded, or a pop-up to answer. An action that opens a page answers once that page has
+it downloaded, a page it printed (`printed: "<what the sheet says>" (kept as ...)`, below), or a
+pop-up to answer. An action that opens a page answers once that page has
 loaded, and at 30 s says `still loading after 30 s`. After a refusal, the rest of its command line
 (`SIM_LINE`, a player's shell's) is refused too.
 
@@ -121,8 +122,22 @@ the page gets no position.
 camera shows what it is pointed at and the app reads it, or not: the code may be half off the
 screen (`the camera shows Rosa's screen; the app has read nothing from it`). Otherwise the phone's
 camera app reads the code and opens its link, as an iPhone's does; a desktop has no camera to
-point. A camera opened afresh shows the room, a grey blur, until it is pointed at something. The
-sign is the event's check-in QR (`#/c/<code>`) on a sheet, as the leader would print it.
+point. A camera opened afresh shows the room, a grey blur, until it is pointed at something.
+
+**Printing and signs.** Chrome here prints nothing, so the world takes a page that prints
+(`window.print`: the lead screen's Print sign, a record) as it prints, by the app's own print
+styles, at the phone's width: kept in the world's `prints/<person>-<step>.png`, and the action's
+line says what the sheet says. A sheet with an event's check-in code on it is that event's sign,
+posted from then on with the code it printed (a code regenerated since no longer checks anyone
+in). Until its leader prints one there is no sign: `scan sign` says `there is no sign posted for
+<project>: no one has printed one. Its leader can show you the code on their phone: scan "Rosa
+Delgado"`, its leaders of the cast named, as at a pavilion with no sign up. The world has no
+printers: a tap on Print prints, wherever the person is.
+
+**Share.** A phone's Share opens its share sheet, as Safari's and Android's Chrome do (Chrome on
+Linux has no `navigator.share`): a pop-up of the title and the link. `text <person> <words>` sends
+the link with their words, Enter copies it (`{paste}`), Escape closes it, the app's share canceled.
+A desktop's Chrome here has none either, so the app copies the link and says so.
 
 **Photos.** When the app opens its photo picker, the picker is a pop-up listing the world's photos
 by what each shows; `photo <words>` picks one, Escape closes it. The set is `sim/photos/`: four
@@ -150,7 +165,7 @@ sim/smoke   # a fresh world (none may be running); about two minutes
 ```
 
 Rosa, a leader on her iPhone, posts a project with an event this morning and a waiver, and texts
-Ken the link Share copied; Ken, a guest on his Android phone, opens it and RSVPs; at the park at 10
+Ken the link from her share sheet; Ken, a guest on his Android phone, opens it and RSVPs; at the park at 10
 she holds up the event's code and his in-app scanner reads it off her screen; he agrees to the
 waiver, logs a service with a photo, and at noon, the event over, scans her code again from the app
 bar, checks out, and holds 2 tokens for the 2 hours. It drives `sim/world` and `sim/act` as a run
@@ -190,7 +205,11 @@ first time. Then each line in order, when the world's clock reaches its time: a 
 event is one turn, the person put where it says. While turns are going the clock runs on in real
 seconds, and a line it reaches starts alongside them, as people live at once (Rosa holds up the
 code while Ken scans it; run 1, one at a time, had her wait for a Ken who could not come till her
-turn was over); with none going, the clock is moved on to it. A person's next turn waits for their
+turn was over); with none going, the clock is moved on to it. While every turn going sits waiting
+(`wait 15`), the clock moves at once, as a discrete-event clock does, to the next line or the end
+of the shortest wait, whichever is sooner; their pages stay as they watch them, and the line
+starts alongside (run 2's Rosa, set up at 8:35 for people coming at a quarter to nine, had to end
+her turn before anyone came: the clock ran on in real seconds, a quarter hour off). A person's next turn waits for their
 last. `claude -p` (`SIM_MODEL`,
 Sonnet: Lit's demo found Haiku players repeat themselves) plays that person, given their card, their
 diary so far, what reached their phone since their last turn (texts, and notifications on any of
@@ -257,10 +276,13 @@ defaults read the world's clock; the app's `now()` and each browser's move with 
 begins at `--at`; each person on their card's device; Rosa, on her iPhone, makes a project whose
 event is tomorrow at 9 am, and a day later, at 9:30, the log screen offers it as going on now while
 the evening before reads as past; Android reads a QR in the page and an iPhone cannot; a place
-is a position the page gets once allowed; Share's copy is pasted into a text; an iPhone's camera
+is a position the page gets once allowed; a copy is pasted into a text; an iPhone's camera
 app opens the link in a code on a screen, an Android scanner reads a screen through its camera and
-a fresh camera shows the room; a photo is picked from the set and read by what it shows; a camera
-app reads an event's printed sign; the push service opens a real send to an endpoint it made, and
+a fresh camera shows the room; a photo is picked from the set and read by what it shows; a sign is
+up only once its leader printed it, and a camera app reads it; a phone's Share opens its share
+sheet, texted or copied, and a desktop's copies; a date and time picker reads as a person reads it
+and takes their words; a switch drawn beside its words is one control; `wait 15` is the world's
+minutes, its page kept as time passes; a route held while a page reloads is answered; the push service opens a real send to an endpoint it made, and
 answers 410 once it is unsubscribed; Ken (Android, allowed) follows Rosa, she RSVPs, his `wait`
 wakes, his lock screen shows it and tapping it opens the event, and a run's next turn is told it
 once, while June at her desk said no and got nothing; June's iPhone can't in Safari, and installed,
@@ -269,5 +291,6 @@ signed in afresh and allowed, gets the next one.
 `tests/test_sim_run.py` (in the suite; a fake player and a fake model, a real world with no
 browser): a scenario's days, events and texts, each at its time on that person's clock; a turn's
 device and place; the prompts and whom they can text; the player's shell runs `./act` and nothing
-else; a refused command is marked and a turn always ends; the side log's problems grouped; the
+else; a refused command is marked and a turn always ends; while every turn going waits, time passes
+to the next line or the end of the wait; the side log's problems grouped; the
 budget ends the turns before the interviews; the report, the interviews and the ranking.

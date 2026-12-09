@@ -75,16 +75,16 @@ def smoke(day: dt.date):
         "Picking up litter along the creek and the fence line. Gloves, grabbers and bags "
         "provided. Wear closed shoes.")
     act("rosa", "type", "Location", "Govalle Park, 5200 Bolm Rd, by the pavilion")
-    act("rosa", "type", "Starts at", f"{day} 10:00")
+    act("rosa", "type", "Starts at", f"{day:%B %-d, %Y} at 10 am")
     act("rosa", "type", "Waiver",
         "I take part at my own risk, will follow the leader's safety directions, and will not "
         "pick up needles or glass by hand.")
     act("rosa", "click", "Create project", expect=r"now at /#/projects/\d+")
 
-    step("she shares it, and texts the link to Ken")
-    act("rosa", "click", "Share", expect="Link copied")
+    step("she taps Share and texts Ken the link from her iPhone's share sheet")
+    act("rosa", "click", "Share", expect="the share sheet is open")
     act("rosa", "text", "ken", "Ken, we're cleaning up Govalle Park this morning at 10. "
-        "Come if you can, the more the better: {paste}", expect="sent to Ken Okafor")
+        "Come if you can, the more the better:", expect="sent to Ken Okafor")
 
     step("Ken, on his Android phone at his apartment, opens the link and RSVPs, as a guest")
     act("ken", "place", "Ken's apartment", expect="Ken is at Ken's apartment")

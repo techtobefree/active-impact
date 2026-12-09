@@ -189,14 +189,27 @@ def test_each_on_the_device_their_card_says(world):
 @browser
 def test_a_request_cancelled_as_the_page_reloads_is_no_problem(world):
     """Time passing reloads every open page, and the browser cancels what was still on its way,
-    as it does: the side log keeps problems, and that is none (run 1 logged two)."""
+    as it does: the side log keeps problems, and that is none (run 1 logged two). The request
+    is held unanswered till then, and answered after, so no route is left waiting on the
+    world's loop (one never answered was the suite's last line: "Task was destroyed but it is
+    pending")."""
+    import asyncio
     act(world, "ken", "goto", "/#/projects")
-    ctx = world.people.all["ken"].ctx
-    world.call(ctx.route("**/api/hang", lambda route: None))  # never answered
+    ctx, held = world.people.all["ken"].ctx, []
+    world.call(ctx.route("**/api/hang", lambda route: held.append(route)))
     world.evaluate("ken", "() => { fetch('/api/hang'); }")
+    for _ in range(50):
+        if held:
+            break
+        time.sleep(0.1)
     world.advance(hours=1)
+    world.call(held[0].abort())  # cancelled by the reload already: answered, it ends
     world.call(ctx.unroute("**/api/hang"))
     assert "/api/hang" not in (world.dir / "log.jsonl").read_text()
+
+    async def routes_waiting():
+        return [t for t in asyncio.all_tasks() if "_on_route" in repr(t.get_coro())]
+    assert world.call(routes_waiting()) == []
 
 
 @browser
@@ -502,16 +515,153 @@ def post_project(world, person, title, where, hours_ahead=1) -> str:
     return said.removeprefix("now at ")
 
 
-def test_a_camera_app_reads_an_events_printed_sign(world):
-    register(world, "rosa")
-    post_project(world, "rosa", "Pantry sort", "the food pantry")
+def leading(world, title, where="Govalle Park"):
+    """Rosa, signed up once in this world, posts a project: where it is."""
+    if not sql(world, "SELECT 1 FROM users WHERE email = 'rosa@example.com'"):
+        register(world, "rosa")
+    return post_project(world, "rosa", title, where)
+
+
+@browser
+def test_a_sign_is_in_the_world_once_its_leader_printed_it(world):
+    """Run 2's Ken scanned the sign of an event whose leader, with no printer, never printed one.
+    Until the lead screen's Print sign prints it there is none: whoever looks for it is told so,
+    and to scan the leader's screen, as at a pavilion with no sign up. Printed, it is the page
+    as it printed, and a camera app reads it."""
+    leading(world, "Pantry sort", "the food pantry")
     with pytest.raises(ActError, match='no sign for "Gala"'):
         act(world, "ken", "scan", "sign", "Gala")
-    code = sql(world, "SELECT checkin_code FROM events")[0][0]
+    event, code = sql(world, "SELECT e.id, e.checkin_code FROM events e JOIN projects p "
+                             "ON p.id = e.project_id WHERE p.title = 'Pantry sort'")[0]
     act(world, "ken", "goto", "/#/projects")
+    assert act(world, "ken", "scan", "sign", "pantry") == (
+        "there is no sign posted for Pantry sort: no one has printed one. Its leader can show "
+        'you the code on their phone: scan "Rosa Delgado"')
+    act(world, "rosa", "goto", f"/#/events/{event}/lead")
+    printed = act(world, "rosa", "click", "Print sign")
+    assert re.fullmatch(r'printed: "Pantry sort / .*Here to help\? Scan this code with your '
+                        r"phone's camera to check in\..*\" \(kept as .*/prints/rosa-\d+\.png\)",
+                        printed), printed
     said = act(world, "ken", "scan", "sign", "pantry")
     assert said.startswith(f"the camera app read a link; tapped, it opened\nnow at /#/c/{code}")
     assert "I agree" in act(world, "ken", "look")
+
+
+@browser
+def test_a_phones_share_opens_its_share_sheet_to_text_or_copy_the_link(world):
+    """Run 2's Rosa saw only "Link copied": Chrome here has no navigator.share, where a phone's
+    browser opens its share sheet. A phone's here does: the title and the link, texted to
+    someone with their words or copied. A desktop's Chrome on Linux still copies it."""
+    project = leading(world, "Creek cleanup")
+    link = world.base + project
+    sheet = act(world, "rosa", "click", "Share")
+    assert sheet == ('the share sheet is open:\n"Creek cleanup"\n' + link + "\n"
+                     'text <name> "<your words>" sends it to them with the link; press Enter '
+                     "to Copy the link, or Escape to close it")
+    assert act(world, "rosa", "look") == sheet
+    with pytest.raises(ActError, match="answer the pop-up first"):
+        act(world, "rosa", "click", "Follow")
+    assert act(world, "rosa", "text", "Ken", "Cleanup Saturday, come?") == "sent to Ken Okafor"
+    assert world.inbox("ken")[-1]["body"] == f"Cleanup Saturday, come? {link}"
+    assert act(world, "rosa", "look").startswith("page: /#/projects/")  # shared, it closed
+    act(world, "rosa", "click", "Share")
+    assert act(world, "rosa", "press", "Enter") == "ok"  # Copy
+    act(world, "rosa", "text", "Ken", "{paste}")
+    assert world.inbox("ken")[-1]["body"] == link
+    act(world, "rosa", "click", "Share")
+    assert act(world, "rosa", "press", "Escape") == "ok"  # closed: the app says nothing
+    act(world, "june", "goto", project)
+    assert act(world, "june", "click", "Share") == 'shows: "Link copied"'
+
+
+def test_a_date_and_time_said_as_a_person_says_it_is_what_the_picker_sets():
+    """What a person gives a date and time picker, in their own words, as the box holds it; a
+    date with no year is the next one; a time alone keeps the date already picked."""
+    now = datetime(2026, 12, 9, 8, 30, tzinfo=ZoneInfo("America/Chicago")).timestamp()
+    tz = "America/Chicago"
+
+    def said(text, kind="datetime-local", was=""):
+        return people.picked(text, kind, now, tz, was)
+    assert said("Saturday, December 12 at 9 am") == "2026-12-12T09:00"
+    assert said("Dec 12, 2026, 9:00 AM") == "2026-12-12T09:00"
+    assert said("Sat, Dec 12, 2026, 9:00 AM") == "2026-12-12T09:00"  # as look shows it
+    assert said("12/12/2026 9:30 PM") == "2026-12-12T21:30"
+    assert said("2026-12-12 09:00") == "2026-12-12T09:00"
+    assert said("January 9, 10am") == "2027-01-09T10:00"  # the next January 9
+    assert said("12 December 2026, 14:15") == "2026-12-12T14:15"
+    assert said("tomorrow at noon") == "2026-12-10T12:00"
+    assert said("Saturday 9am") == "2026-12-12T09:00"
+    assert said("9:30 am", was="2026-12-12T09:00") == "2026-12-12T09:30"
+    assert said("Dec 19", was="2026-12-12T09:00") == "2026-12-19T09:00"
+    assert said("Dec 19", kind="date") == "2026-12-19"
+    assert said("1:30 pm", kind="time") == "13:30"
+    with pytest.raises(ActError, match='a date and a time, as "Sat, Dec 12, 2026, 9:00 AM"'):
+        said("9:30 am")
+    with pytest.raises(ActError, match="a date and a time"):
+        said("sometime next week")
+    with pytest.raises(ActError, match="a date and a time"):
+        said("Dec 32 9am")
+
+
+@browser
+def test_a_date_and_time_box_is_a_picker_read_and_set_as_a_person_does(world):
+    """Run 2's Rosa read the start as a box to type a technical format into, with no example. A
+    person gets a picker: look shows a date and time to pick, as they read one, and type takes
+    it as they would say it."""
+    act(world, "june", "goto", "/#/projects/new")
+    assert re.search(r'\[e\d+\] date and time picker "Starts at" \(empty\)',
+                     act(world, "june", "look"))
+    act(world, "june", "type", "Starts at", "Saturday, January 9, 2027 at 9 am")
+    assert re.search(r'\[e\d+\] date and time picker "Starts at" \(= "Sat, Jan 9, 2027, '
+                     r'9:00 AM"[,)]', act(world, "june", "look"))
+    assert world.evaluate("june", "() => document.querySelector('[type=datetime-local]')"
+                                  ".value") == "2027-01-09T09:00"
+    act(world, "june", "type", "Starts at", "10:30 am")
+    assert '(= "Sat, Jan 9, 2027, 10:30 AM"' in act(world, "june", "look")
+    with pytest.raises(ActError, match="nothing set: this picker takes a date and a time"):
+        act(world, "june", "type", "Starts at", "whenever suits")
+
+
+@browser
+def test_a_switch_beside_its_words_is_one_control(world):
+    """Me's Dark mode: a checkbox hidden under a switch, labelled by its words and by the switch
+    around it, is one checkbox to a screen reader (Chrome's accessibility tree), so one to look."""
+    act(world, "june", "goto", "/#/me")
+    screen = act(world, "june", "look")
+    assert screen.count('checkbox "Dark mode"') == 1, screen
+    tree = world.call(world.people.all["june"].page.locator("body").aria_snapshot())
+    assert tree.count('checkbox "Dark mode"') == 1, tree
+    act(world, "june", "click", "Dark mode")
+    assert 'checkbox "Dark mode" (checked' in act(world, "june", "look")
+    act(world, "june", "click", "Dark mode")
+
+
+@browser
+def test_a_wait_is_minutes_of_the_worlds_time_on_a_screen_held_open(world, monkeypatch):
+    """wait 15: they sit and watch up to 15 minutes of the world's time (a run lets it pass at
+    once while no one else is acting: sim/run.py). The world says whom, till when; time passing
+    leaves their page as it is, held open, and ends the wait."""
+    import threading
+    monkeypatch.setattr(world.people, "wait_s", 30)
+    act(world, "june", "goto", "/#/me")
+    world.evaluate("june", "() => { window.__held = true; }")
+    waited = []
+    watching = threading.Thread(target=lambda: waited.append(act(world, "june", "wait", "15")))
+    watching.start()
+    for _ in range(50):
+        if world.waiting(["june"]):
+            break
+        time.sleep(0.1)
+    until = world.waiting(["june"])
+    assert abs(until - (world.clock() + 15 * 60)) < 5
+    assert world.waiting(["june", "ken"]) is None  # Ken is not waiting
+    world.advance_to(until, keep=["june"])
+    watching.join(15)
+    assert waited == ["nothing on the screen changed in 15 min"]
+    assert world.evaluate("june", "() => window.__held") is True  # not reloaded
+    assert world.waiting(["june"]) is None
+    with pytest.raises(ActError, match="wait <minutes>: how long they would sit and watch"):
+        act(world, "june", "wait", "a while")
 
 
 # What reaches their phone: the world is everyone's push service

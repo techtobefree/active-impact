@@ -442,3 +442,37 @@ def test_a_line_whose_time_comes_in_a_turn_starts_alongside_it(files, world):
         ("d01-1-rosa", []), ("d01-2-ken", ["Rosa Delgado"]), ("d01-3-ken", ["Rosa Delgado"])]
     assert ", alongside Rosa Delgado. [Transcript](turns/d01-2-ken.md)" in (
         world.dir / "report.md").read_text()
+
+
+def test_while_every_turn_going_waits_time_passes_to_the_next_line(files, world):
+    """Run 2's Rosa, set up at 8:35 for people coming at a quarter to nine, ended her turn before
+    anyone came: the clock ran on in real seconds, a quarter hour off. While every turn going sits
+    waiting (./act wait), the world's time passes at once, as a discrete-event clock moves to the
+    next event: to the next line, which starts alongside, or to the end of the shortest wait."""
+    (files / "park.md").write_text("# Park\n\nRosa, Ken and June.\n\nDay 1 is 2026-12-07.\n\n"
+                                   "## Day 1\n- rosa: It is 12:35 pm. Rosa holds up the code.\n"
+                                   "- ken: It is 12:50 pm. Ken comes up from the bus.\n"
+                                   "- june: It is 3:00 pm. June is at her desk.\n")
+    fakes, arrived, starts, ends = Fakes(world), threading.Event(), [], []
+
+    def play(home, person, system, user, raw):
+        starts.append(local(world.clock()))
+        if person == "rosa":
+            world.people.waiting["rosa"] = world.clock() + 20 * 60  # ./act wait 20
+            assert arrived.wait(10), "Ken never came while Rosa waited"
+            until = world.clock() + 10 * 60  # Ken is done: she waits 10 more, and no one comes
+            world.people.waiting["rosa"] = until
+            for _ in range(100):
+                if world.clock() >= until:
+                    break
+                time.sleep(0.1)
+            ends.append(world.clock())
+            del world.people.waiting["rosa"]
+        elif person == "ken":
+            arrived.set()
+        return fakes.play(home, person, system, user, raw)
+    out = a_run(files, world, fakes, name="park", play=play)
+    assert starts == ["12-07 12:35", "12-07 12:50", "12-07 15:00"]
+    assert local(ends[0]) == "12-07 13:00"  # her ten minutes, not June's 3:00
+    assert [(t["tag"], t["alongside"]) for t in out["turns"]] == [
+        ("d01-1-rosa", []), ("d01-2-ken", ["Rosa Delgado"]), ("d01-3-june", [])]

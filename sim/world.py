@@ -161,15 +161,20 @@ class World:
                              "n 1 or more")
         return self.advance_to(self.clock() + days * DAY + hours * HOUR)
 
-    def advance_to(self, at: float) -> str:
+    def advance_to(self, at: float, keep=()) -> str:
         """Time passes to `at`, forward only (a time already past moves nothing): the app's clock
         and every browser's together, and every open page reloads, as a phone opens the app
-        afresh later."""
+        afresh later; but the page of each one in keep, who sat watching it as time passed."""
         if at > self.clock():
             self.clock.move_to(at)
             self.call(self.people.set_time(at))
-            self.call(self.people.reload())
+            self.call(self.people.reload(keep))
         return self.now()
+
+    def waiting(self, persons) -> float | None:
+        """Whether each of them sits waiting (wait): till when the first of them would, else None."""
+        till = [self.people.waiting.get(k) for k in persons]
+        return min(till) if till and None not in till else None
 
     def now(self) -> str:
         t = datetime.fromtimestamp(self.clock(), timezone.utc)
