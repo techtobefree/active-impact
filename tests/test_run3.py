@@ -140,11 +140,18 @@ def test_a_guest_on_a_second_device_is_told_where_its_service_is_and_doing_so_br
     expect(lap.locator("#view .section-label", has_text="My service")).to_have_count(0)
     expect(_there(lap.locator("#view"))).to_have_text(THERE)
 
-    # A sign-in that fails, his email no account yet: the line, under it.
+    # A sign-in that fails, his email no account yet: on Me the line already shows, so the
+    # failure adds none (once a screen); on the sign-in screen, where none shows, it adds it.
+    lap.get_by_role("button", name="Sign in", exact=True).click()
+    form = _sign_in(lap, "ken@test.local", "nursing2026")
+    expect(form).to_contain_text("Wrong email or password.")
+    expect(_there(lap.locator("#view"))).to_have_count(1)
+    lap.goto("/#/login")
     lap.get_by_role("button", name="Sign in", exact=True).click()
     form = _sign_in(lap, "ken@test.local", "nursing2026")
     expect(form).to_contain_text("Wrong email or password.")
     expect(_there(form)).to_have_text(THERE)
+    expect(_there(lap.locator("#view"))).to_have_count(1)
 
     # He does what it says: the account on the phone, on Me.
     phone.goto("/#/me")
@@ -154,12 +161,12 @@ def test_a_guest_on_a_second_device_is_told_where_its_service_is_and_doing_so_br
     acct.get_by_role("button", name="Create account").click()
     expect(phone.get_by_text("ken@test.local")).to_be_visible()
 
-    # A wrong password now his email has an account: the same words, nothing more.
-    lap.reload()
+    # A wrong password now his email has an account: the same words, nothing more, once.
+    lap.goto("/#/me")
     lap.get_by_role("button", name="Sign in", exact=True).click()
     form = _sign_in(lap, "ken@test.local", "wrong-pass")
     expect(form).to_contain_text("Wrong email or password.")
-    expect(_there(form)).to_have_text(THERE)
+    expect(_there(lap.locator("#view"))).to_have_text(THERE)
 
     # Then signs in here, and it comes with him: his hours on Me, his tokens in the wallet.
     form.locator("[name=password]").fill("nursing2026")

@@ -44,10 +44,10 @@ const passwordField = (autocomplete) => ({
 
 // One form: mode 'create' or 'signin'. `onSuccess(data, mode)` overrides the
 // default (return-to navigation). A sign-in that fails says, under the error, where what a
-// guest did on another device is (keptThere): the same whatever was typed.
+// guest did on another device is (keptThere): the same whatever was typed, and once a screen,
+// so none where one already shows (Me's, for a guest with no service).
 function convertForm({ mode, onSuccess }) {
   const signIn = mode === 'signin';
-  let there = null;
   const form = addForm({
     fields: signIn
       ? [emailField, passwordField('current-password')]
@@ -70,9 +70,8 @@ function convertForm({ mode, onSuccess }) {
         if (e && e.detail === 'not_a_guest') { await refreshMe(); location.hash = '#/'; return; }
         // Creating, a 401 can only mean the email has an account: say so, there.
         if (!signIn && e && e.detail === 'invalid_credentials') throw { ...e, detail: 'email_taken' };
-        if (signIn && e && e.detail === 'invalid_credentials' && !there) {
-          there = keptThere();
-          form.querySelector('.field-error').after(there);
+        if (signIn && e && e.detail === 'invalid_credentials' && !document.querySelector('#view .kept-there')) {
+          form.querySelector('.field-error').after(keptThere());
         }
         throw e; // let addForm surface invalid_credentials / 422 per field
       }
