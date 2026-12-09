@@ -378,6 +378,6 @@ dialog.ask-name label { margin-top: 0; }
   .sign .card { border: none; box-shadow: none; background: none; padding: 0; }
   .sign .qr { padding: 0; margin-top: 22pt !important; }
   .sign .qr img { width: 5in; height: 5in; max-width: none; }
-  .sign .sign-words { display: block; margin-top: 18pt !important; font-size: 17pt; }
+  .sign .sign-words { display: block; margin-top: 18pt !important; font-size: 17pt; text-wrap: balance; }
   .sign .sign-words p { margin: 0 0 6pt; }
 }
