@@ -18,7 +18,7 @@
 // is open. Once the event is over, each ends in what I did there (renderOver).
 import { api } from '../api.js';
 import {
-  el, mount, esc, spinner, toast, toastErr, errMessage, fmtDateTime, fmtDuration, placeTag,
+  el, mount, esc, spinner, toast, toastErr, errMessage, fmtDateTime, fmtDuration, placeTag, keptHere,
 } from '../ui.js';
 import { scanQR, parseScan } from '../scan.js';
 import { nameFirst } from '../name.js';
@@ -251,7 +251,7 @@ function renderOver(container, project, event) {
       ? `You hadn't checked out, so the app did it for you at ${when}, the event's planned end: ${got}.`
       : `Checked out ${when}: ${got}.`)}</p>`));
   }
-  container.append(links(project));
+  container.append(keptHere(), links(project));
 }
 
 // Checked out, by my tap here: what it earned.
@@ -261,7 +261,7 @@ function renderDone(container, project, tokens) {
   container.append(tokens > 0
     ? el(`<p class="center"><span class="tokens">＋${esc(tokens)} tokens</span> added to your wallet.</p>`)
     : el('<p class="center muted">Every minute counts. Thanks for volunteering.</p>'));
-  container.append(links(project));
+  container.append(keptHere(), links(project));
 }
 
 function links(project) {

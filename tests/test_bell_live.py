@@ -532,7 +532,9 @@ def test_a_new_build_reloads_an_open_page_and_a_typed_form_holds_it_to_the_next_
     from tests.conftest import _chrome_page
 
     base, deploy = deployable
-    with _chrome_page(base, "", viewport={"width": 390, "height": 844}) as page:
+    # The page's reconnect waits a random part of its backoff (api.js watch), up to 8 s by
+    # the fourth try on a loaded box: here a fixed tenth of it, so the reload comes in time.
+    with _chrome_page(base, "Math.random = () => 0.1;", viewport={"width": 390, "height": 844}) as page:
         _guest_open(page)
         page.evaluate("window.__loaded = true")
         deploy("build-2")

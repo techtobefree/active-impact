@@ -94,9 +94,11 @@ def test_kens_me_has_his_name_and_under_it_each_event_he_served_at(register, pho
     phone.goto("/#/me")
     root = phone.locator("#view > .stack")
     card = _service_card(phone)
-    # Under his name: the card with his name, then his service, before anything else.
+    # Under his name: the card with his name, the account card (a guest's is kept on this
+    # browser only), then his service, before anything else.
     expect(root.locator(":scope > :nth-child(1)")).to_contain_text("Ken Okafor")
-    expect(root.locator(":scope > :nth-child(2)")).to_contain_text("My service")
+    expect(root.locator(":scope > :nth-child(2)")).to_contain_text("Create an account to save your service")
+    expect(root.locator(":scope > :nth-child(3)")).to_contain_text("My service")
     me_text = card.inner_text()
     assert CLEANUP in me_text, me_text
     assert "3h 2m of service · ＋3 🪙" in me_text, me_text
@@ -203,7 +205,7 @@ def test_two_hundred_check_ins(register, phone, monkeypatch):
     monkeypatch.undo()
 
     phone.goto("/#/me")
-    cards = phone.locator("#view .service .card")
+    cards = phone.locator("#view .service .card:visible")
     expect(cards).to_have_count(3)
     more = phone.get_by_role("button", name="Show all 200 events")
     expect(more).to_be_visible()

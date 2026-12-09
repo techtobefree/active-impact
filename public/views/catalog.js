@@ -64,8 +64,10 @@ function inlineError(e) {
 
 // ---- list -------------------------------------------------------------------
 
-export async function listView() {
-  let kind = 'offer';
+// #/catalog opens on Offers, #/catalog/needs on Needs; a tab tapped says which in the address
+// (replaced, not a new entry), so Back to the list finds the tab it left.
+export async function listView(tab) {
+  let kind = tab === 'needs' ? 'need' : 'offer';
   let items = [];
   let query = '';
 
@@ -113,8 +115,14 @@ export async function listView() {
   }
 
   let searchTimer;
-  offerTab.onclick = () => { if (kind !== 'offer') { kind = 'offer'; load(); } };
-  needTab.onclick = () => { if (kind !== 'need') { kind = 'need'; load(); } };
+  const show = (k) => {
+    if (kind === k) return;
+    kind = k;
+    history.replaceState(history.state, '', k === 'need' ? '#/catalog/needs' : '#/catalog');
+    load();
+  };
+  offerTab.onclick = () => show('offer');
+  needTab.onclick = () => show('need');
   search.oninput = () => {
     query = search.value;
     clearTimeout(searchTimer);
@@ -128,6 +136,15 @@ export async function listView() {
 }
 
 // ---- create -----------------------------------------------------------------
+
+// An offer's quantity is how many claims it takes (app/catalog.py: each claim takes one, and
+// it closes at none left), not the trays or loaves it holds: said under the box.
+function quantityField(more) {
+  return {
+    name: 'quantity', label: 'Quantity (optional)', type: 'number', min: 1, ...more,
+    hint: 'How many times it can be claimed. Each claim takes one, and it closes when none are left. Blank: no limit.',
+  };
+}
 
 export async function newView() {
   let kind = 'offer';
@@ -148,9 +165,13 @@ export async function newView() {
   function buildForm() {
     offerBtn.classList.toggle('primary', kind === 'offer');
     needBtn.classList.toggle('primary', kind === 'need');
+    // A need, before it is posted: who sees it and under what name (the one the app shows
+    // now; a guest not yet asked is asked at Post, nameFirst), and how people give to it.
+    const me = currentUser();
     helper.textContent = kind === 'offer'
       ? 'Free unless you set a price. Claiming is instant. Any tokens spent on it are used up, not paid to you.'
-      : 'People can tip you tokens from your post.';
+      : `Anyone who opens the app can see it, under the name ${me && me.display_name ? me.display_name : 'you go by'}. `
+        + 'People give to it by tipping tokens on it, which come to you.';
 
     // Toggling offer/need rebuilds the form — carry the user's text across.
     const prev = formBox.querySelector('form');
@@ -163,12 +184,14 @@ export async function newView() {
       },
       {
         name: 'description', label: 'Description', type: 'textarea', rows: 5, value: keep('description'),
-        placeholder: 'Pickup details, contact, coupon / redemption terms…',
+        placeholder: kind === 'offer'
+          ? 'When and where to pick it up, the day too: "back door, weekdays 6:30 to 7 pm". Any terms.'
+          : 'What you need it for: "lunches for the kids until payday".',
       },
     ];
     if (kind === 'offer') {
       fields.push({ name: 'price_tokens', label: 'Price 🪙 (0 = free)', type: 'number', required: true, min: 0, value: 0 });
-      fields.push({ name: 'quantity', label: 'Quantity (optional)', type: 'number', min: 1, placeholder: 'e.g. 3' });
+      fields.push(quantityField({ placeholder: 'e.g. 3' }));
     }
 
     const form = addForm({
@@ -291,7 +314,7 @@ function buildEditForm(id, detail) {
     fields.push({ name: 'price_tokens', label: 'Price 🪙 (0 = free)', type: 'number', required: true, min: 0, value: detail.price_tokens });
   }
   if (detail.quantity != null || detail.kind === 'offer') {
-    fields.push({ name: 'quantity', label: 'Quantity (optional)', type: 'number', min: 1, value: detail.quantity });
+    fields.push(quantityField({ value: detail.quantity }));
   }
   fields.push({
     name: 'status', label: 'Status', type: 'select', value: detail.status,

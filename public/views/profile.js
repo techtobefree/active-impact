@@ -9,25 +9,29 @@ import { accountCard } from './auth.js';
 import { myRecords } from './records.js';
 import { activityFeed, upcomingSection, followTabs } from './social.js';
 
-// "My log" — everything I've logged, including the entries that matched no event
-// and therefore live only here (FEED.md F7).
+// "My log": everything I've logged, including the entries that matched no event
+// and therefore live only here (FEED.md F7). What logging a service is, said where it is offered.
 function myLogSection() {
   const wrap = el('<div class="stack"></div>');
   wrap.append(el('<div class="section-label">My log</div>'));
+  wrap.append(el('<p class="muted small" style="margin:0">A photo and a few words about service you did, posted to the event it was at.</p>'));
   wrap.append(el('<a class="act ghost block" href="#/log">＋ Log a service</a>'));
   wrap.append(myRecords());
   return wrap;
 }
 
 // "My service": under my name, each event I served at (GET /me/participations), so one
-// screen has my name and what I did, to hold up or screenshot for whoever needs the
+// screen has my name and what I did, to hold up, screenshot or print for whoever needs the
 // hours. Its times, hours and tokens are the roster's and the wallet's own (the same
 // participation rows). A card an event, newest first, the newest few and the rest a tap
-// away, so the rest of Me stays near. Nothing until I have checked in somewhere.
+// away (.rest, style.css), so the rest of Me stays near. Nothing until I have checked in
+// somewhere. Printed, by its Print button or the browser's own Print, Me is the record: my
+// name and every event, all of them, and nothing else (style.css, printing: what is marked
+// on-print stays), my name over it, which the screen has above.
 const SERVICE_SHOWN = 3;
-function myServiceSection() {
+function myServiceSection(me) {
   const wrap = el('<div class="stack service"></div>');
-  const label = () => el('<div class="section-label">My service</div>');
+  const label = () => el('<div class="section-label on-print">My service</div>');
   api('/me/participations').then((rows) => {
     if (!rows.length) { wrap.remove(); return; }
     const events = new Map();
@@ -36,12 +40,16 @@ function myServiceSection() {
       events.get(p.event.id).checkIns.unshift(p);   // rows come newest first; a card reads oldest first
     }
     const cards = [...events.values()].map(serviceCard);
-    wrap.append(label(), ...cards.slice(0, SERVICE_SHOWN));
+    for (const card of cards.slice(SERVICE_SHOWN)) card.classList.add('rest');
+    wrap.append(el(`<h1 class="print-only on-print">${esc(me.display_name)}</h1>`), label(), ...cards);
     if (cards.length > SERVICE_SHOWN) {
       const more = el(`<button class="act ghost block">Show all ${cards.length} events</button>`);
-      more.onclick = () => more.replaceWith(...cards.slice(SERVICE_SHOWN));
+      more.onclick = () => { for (const card of cards) card.classList.remove('rest'); more.remove(); };
       wrap.append(more);
     }
+    const print = el('<button class="act ghost block">🖨 Print or save as PDF</button>');
+    print.onclick = () => window.print();
+    wrap.append(print);
   }).catch((e) => {
     wrap.append(label(), emptyState(errMessage(e)));
   });
@@ -65,7 +73,7 @@ function serviceCard({ event, leaders, checkIns }) {
     return `<div style="margin-top:.3rem"><div class="small">${esc(times)}</div>${served}</div>`;
   }).join('');
   const led = new Intl.ListFormat('en').format(leaders.map((l) => l.display_name));
-  return el(`<div class="card">
+  return el(`<div class="card on-print">
     <h3 style="margin:0 0 .2rem"><a href="#/events/${esc(event.id)}">${esc(event.project_title)}</a></h3>
     <div class="small muted">🗓 ${esc(day)}</div>
     ${each}
@@ -246,13 +254,14 @@ function guestMe(me) {
   }));
 
   // The account card, the heart of the guest Me screen.
-  // Create account, and a Sign in of its own, right under who they are.
+  // Create account, and a Sign in of its own, right under who they are, above My service:
+  // what a guest did is kept on this browser only until they make one (keptHere, ui.js).
   const save = accountCard({
     onSuccess: (_data, mode) => { toast(mode === 'signin' ? 'Signed in' : 'Account saved 🎉'); refresh(); },
   });
 
   const root = el('<div class="stack"></div>');
-  root.append(summary, myServiceSection(), save, followTabs(me), appearanceCard(), myLogSection());
+  root.append(summary, save, myServiceSection(me), followTabs(me), appearanceCard(), myLogSection());
   mount(root);
 }
 
@@ -304,6 +313,6 @@ function realMe(me) {
   actions.append(out);
 
   const root = el('<div class="stack"></div>');
-  root.append(summary, myServiceSection(), followTabs(me), editCard, actions, myLogSection());
+  root.append(summary, myServiceSection(me), followTabs(me), editCard, actions, myLogSection());
   mount(root);
 }

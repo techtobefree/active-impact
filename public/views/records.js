@@ -238,7 +238,7 @@ export function myRecords() {
     .then((rows) => {
       clear(list);
       if (!rows || !rows.length) {
-        list.append(emptyState("You haven't logged any service yet."));
+        list.append(emptyState("You haven't posted a photo of your service yet."));
         return;
       }
       for (const rec of rows) list.append(recordCard(rec, { linkDetail: true }));

@@ -108,12 +108,21 @@ export async function walletView() {
     <p class="muted small">An impact token is a token of appreciation: you earn 1 for each hour of service. It is not money. Spend tokens in the catalog, or tip them to someone.</p>
   </section>`);
 
-  // ---- tip tokens ----
+  // ---- give tokens ----
+  // How tokens are given, each a tap away: to someone who registered a need, in the Catalog
+  // (whoever does not need theirs gives them to those who do), and to a person, from their
+  // page. The email box stays, for people who know each other's.
+  const give = el(`<section class="card stack">
+    <h2 style="margin:0">Give tokens</h2>
+    <p class="muted small">Don't need yours? Give them to someone who registered a need.</p>
+    <a class="act primary block" href="#/catalog/needs">🙏 Needs in the Catalog</a>
+    <p class="muted small">To tip a person, tap their name anywhere in the app, then Tip tokens on their page.</p>
+  </section>`);
   const tipForm = addForm({
-    title: 'Tip tokens',
+    title: 'Tip by email',
     submit: 'Tip 🪙',
     fields: [
-      { name: 'to_email', label: 'To (email)', required: true, placeholder: 'their email',
+      { name: 'to_email', label: 'To (email)', required: true, placeholder: 'their email', hint: 'For someone whose email you know.',
         attrs: { autocapitalize: 'none', autocorrect: 'off', spellcheck: 'false', inputmode: 'email' },
         transform: (v) => v.toLowerCase().replace(/\s+/g, '') },
       { name: 'amount', label: 'Amount', type: 'number', required: true, min: 1, step: 1, placeholder: '1' },
@@ -147,6 +156,7 @@ export async function walletView() {
   const root = el('<div class="stack"></div>');
   root.append(
     hero,
+    give,
     tipForm,
     label('Ledger'),
     ...(ledger.some((e) => e.minutes != null) ? [el(`<div class="muted small">${esc(TOKEN_RULE)}</div>`)] : []),

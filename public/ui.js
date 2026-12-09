@@ -40,7 +40,7 @@ export function fmtDuration(mins) {
 // elsewhere Google's cross-platform Maps URL, which an Android phone opens in its Maps app and a
 // desktop in the browser. `link: false` gives the words alone, for inside a card that is itself
 // a link (the feed's), where the address would take the card's tap. `cls` adds classes to the
-// line, a leading space before each (' on-sign': on the lead screen's printed sign).
+// line, a leading space before each (' on-print': on the lead screen's printed sign).
 export function mapsURL(address) {
   const q = encodeURIComponent(address);
   return /iPhone|iPad|iPod|Macintosh/.test(navigator.userAgent)
@@ -81,6 +81,20 @@ export function statusPill(status) {
 // How hours become tokens (app/tokens.py tokens_for), said wherever the two show
 // side by side, so 2.7 hours beside 3 tokens is not a puzzle.
 export const TOKEN_RULE = "Each check-in earns 1 🪙 an hour, to the nearest hour, up to twice the event's planned time.";
+
+// ---- a guest is this browser ----
+// A guest is one browser (SERVICE_LOG.md D2): what it does is kept there only, until an
+// account brings it to the person's other phones and computers. Said where that bites, under
+// a guest's ✓ Going and beside a guest's hours and tokens at check-out, a tap from the
+// account card (on Me, right under the name). Nothing for someone signed in.
+export function keptHere() {
+  const me = currentUser();
+  if (!me || me.is_guest !== true) return document.createDocumentFragment();
+  const line = el('<p class="small muted kept-here">Kept on this phone or browser only. '
+    + '<a href="#/me">Create an account</a> to have it on your other phones and computers.</p>');
+  line.querySelector('a').onclick = (e) => e.stopPropagation();   // inside a card that is a link
+  return line;
+}
 
 // ---- states ----
 export function emptyState(msg) { return el(`<div class="empty">${esc(msg)}</div>`); }

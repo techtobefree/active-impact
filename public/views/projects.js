@@ -7,6 +7,7 @@ import { api, apiBlobURL, currentUser, watch } from '../api.js';
 import {
   el, esc, mount, clear, addForm, avatarEl, statusPill, emptyState, spinner,
   toast, toastErr, errMessage, fmtDateTime, fmtDuration, imagesStrip, locationControl, placeTag, TOKEN_RULE,
+  keptHere,
 } from '../ui.js';
 import { recordStrip, recordFeed } from './records.js';
 import { activityCard } from './social.js';
@@ -54,7 +55,7 @@ function turnout(ev) {
 // card that is itself a link (`maps: false`, the feed's). `sign`: the lead screen's,
 // whose place and date are on the printed sign.
 function eventMeta(ev, { maps = true, sign = false } = {}) {
-  const on = sign ? ' on-sign' : '';
+  const on = sign ? ' on-print' : '';
   const meta = el(`<div class="meta">
     ${placeTag(ev.location_text, { link: maps, cls: on })}
     <div class="tag${on}">🗓 ${esc(fmtDateTime(ev.starts_at))}</div>
@@ -173,6 +174,12 @@ function actionEl(evt, onDone, { stopNav = false } = {}) {
   return btn;
 }
 
+// Under a guest's ✓ Going, wherever actionEl put one in `cell`: that it is kept on this
+// browser only (keptHere). Nothing for someone signed in, nor without a ✓ Going.
+function goingNote(cell) {
+  return cell.querySelector('.going') ? keptHere() : document.createDocumentFragment();
+}
+
 // A project_card -> a tappable card node: cover on top, a details-left /
 // action-right row for the embedded event, then THE PHOTOS — the newest one or
 // two service records logged at that event, inside this same card (FEED.md F3).
@@ -207,11 +214,12 @@ function projectCard(p) {
         renderBody(fresh);
       }, { stopNav: true }));
       row.append(cell);
+      body.append(row, goingNote(cell));
     } else {
       details.append(el('<div class="muted small">No upcoming events</div>'));
       row.append(details);
+      body.append(row);
     }
-    body.append(row);
     if (evt) body.append(eventRecords(evt));
   };
   renderBody(p.event);
@@ -601,7 +609,7 @@ function eventRow(event, amLeader, { nextUp = false } = {}) {
       render(fresh);
     }));
     row.append(cell);
-    card.append(row);
+    card.append(row, goingNote(cell));
     card.append(eventRecords(ev));
     card.append(el(`<a class="act ghost block" href="#/events/${ev.id}">Open event</a>`));
     if (amLeader) card.append(el(`<a class="act ghost block" href="#/events/${ev.id}/lead">Manage</a>`));
@@ -760,7 +768,7 @@ export async function eventDetailView(eventId) {
       syncCodeCard(fresh);
     }));
     top.append(cell);
-    head.append(top);
+    head.append(top, goingNote(cell));
   };
 
   // Invite to THIS occurrence: "come on Saturday", as opposed to the project page's
@@ -884,12 +892,12 @@ export async function leadView(eventId) {
   }
 
   // Printed, this screen is the event's sign to pin up (style.css, the sign): one page of
-  // only what is marked on-sign, the project's name, the place and date, the code large
+  // only what is marked on-print, the project's name, the place and date, the code large
   // and the words a stranger needs, which the screen leaves out.
   const root = el('<div class="stack sign"></div>');
 
   root.append(el(`<div class="row"><a class="muted small grow" href="#/projects/${esc(pid)}">← Back to project</a></div>`));
-  root.append(el(`<h1 class="on-sign">${esc(project.title)}</h1>`));
+  root.append(el(`<h1 class="on-print">${esc(project.title)}</h1>`));
 
   // ---- QR + code ---- first under the title: the leader holds it up, and on a
   // phone's first screen (an iPhone 14 in Safari) the whole code shows. Once the event is
@@ -906,7 +914,7 @@ export async function leadView(eventId) {
       return;
     }
     if (e.is_over) qrCard.append(el(`<p class="muted">${closed} Anyone still here can scan it to check out.</p>`));
-    const qrBox = el('<div class="qr on-sign"></div>');
+    const qrBox = el('<div class="qr on-print"></div>');
     const qrImg = el('<img alt="Check-in QR code">');
     // Printing waits for the code, so a sign printed at once is never printed without it.
     const qrReady = apiBlobURL(`/events/${eventId}/qr.svg`)
@@ -914,7 +922,7 @@ export async function leadView(eventId) {
       .catch(() => { if (!qrImg.complete || !qrImg.naturalWidth) qrBox.append(el('<div class="muted">QR unavailable</div>')); });
     qrBox.append(qrImg);
     qrCard.append(qrBox);
-    qrCard.append(el(`<div class="sign-words on-sign">
+    qrCard.append(el(`<div class="sign-words print-only on-print">
       <p>Here to help? Scan this code with your phone's camera to check in.</p>
       <p>Leaving? Scan it again to check out.</p>
     </div>`));

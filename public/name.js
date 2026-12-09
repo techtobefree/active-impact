@@ -30,7 +30,7 @@ function askName(madeUp) {
         <h2>People will see you as ${esc(madeUp)}</h2>
         <p class="muted">The app made up that name for you. Put your own, so people know it's you.</p>
         <div><label for="ask-name">Your name</label>
-          <input id="ask-name" name="display_name" autocomplete="name" placeholder="e.g. June Whitaker">
+          <input id="ask-name" name="display_name" autocomplete="name" placeholder="The name people know you by">
           <div class="field-msg hidden"></div></div>
         <button class="act primary block" value="mine">Use this name</button>
         <button class="act block" value="keep">Keep ${esc(madeUp)}</button>

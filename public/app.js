@@ -44,6 +44,7 @@ const routes = [
   // its own event (CHECKIN_PROOF.md §7.1b).
   [/^#\/scan$/, checkin.scanEntryView],
   [/^#\/catalog$/, catalog.listView],
+  [/^#\/catalog\/(needs)$/, catalog.listView],          // …opened on Needs (the wallet's way to give)
   [/^#\/catalog\/new$/, catalog.newView],
   [/^#\/catalog\/(\d+)$/, catalog.detailView],
   [/^#\/wallet$/, wallet.walletView],
