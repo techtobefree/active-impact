@@ -23,7 +23,7 @@ docker image inspect active-impact-app:$tag >/dev/null 2>&1 || docker build -q -
 echo "  active-impact-app:$tag on the box (built, unless it was there)"
 
 b=$($box "set -e; cd /opt/active-impact; cp src-$tag/docker-compose.prod.yml src-$tag/scripts/backup.sh .
-  docker compose -f docker-compose.prod.yml run --rm --no-deps -T backup sh /backup.sh" </dev/null)
+  docker compose --progress quiet -f docker-compose.prod.yml run --rm --no-deps -T backup sh /backup.sh" </dev/null)
 : "${b:?the backup named no file}"
 echo "  backed up: /opt/active-impact/backups/$b"
 bad=0
