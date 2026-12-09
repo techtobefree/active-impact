@@ -237,3 +237,61 @@ def test_the_check_in_screen_says_so_before_and_after(register, phone):
     assert "You hadn't checked out" in after
     assert "2 tokens" in after
     assert phone.get_by_role("button", name="Check out").count() == 0
+
+
+# ---- auto-checkout never takes a request down with it -------------------------
+
+def test_a_row_that_fails_to_close_does_not_fail_every_request(register, phone, tmp_path):
+    """Ken's forgotten check-in cannot be closed (its ledger insert fails: here a trigger
+    says no, standing in for a row another change left odd). Ana's, as overdue, still
+    closes; Ken's stays open, nothing half-done; and everyone else's app goes on: June
+    signs in and opens it, and a newcomer's phone opens Home. Mended, Ken's closes."""
+    rosa, ev, people = _event_with(register, "ken", "ana")
+    ken, _k, ken_pid = people["ken"]
+    _ana, ana_user, ana_pid = people["ana"]
+    june, _j, _ = register("june")
+    _started(ev["id"], 250)
+    db.query(f"""
+        CREATE FUNCTION refuse_ken() RETURNS trigger LANGUAGE plpgsql AS $$
+        BEGIN RAISE EXCEPTION 'the ledger refuses participation %%', NEW.participation_id; END $$;
+        CREATE TRIGGER refuse_ken BEFORE INSERT ON token_entries FOR EACH ROW
+        WHEN (NEW.participation_id = {ken_pid}) EXECUTE FUNCTION refuse_ken();""")
+    try:
+        phone.goto("/#/")
+        try:
+            phone.get_by_text("Upcoming", exact=True).first.wait_for()
+        finally:
+            phone.screenshot(path=tmp_path / "home.png")   # what the newcomer sees
+            seen = phone.locator("body").inner_text()
+        assert "Something went wrong" not in seen, seen
+
+        r = june.post("/api/auth/login", json={"email": "june@test.local", "password": "password123"})
+        assert r.status_code == 200, r.text
+        assert june.get("/api/me").status_code == 200
+
+        assert (_part(ana_pid)["auto_checked_out"], [e["amount"] for e in _earned(ana_pid)]) == (True, [2])
+        assert _part(ken_pid)["checked_out_at"] is None
+        assert (_earned(ken_pid), _check_outs(ken_pid)) == ([], [])
+        assert ken.get("/api/me").json()["balance"] == 0
+    finally:
+        db.query("DROP TRIGGER refuse_ken ON token_entries; DROP FUNCTION refuse_ken();")
+
+    # Mended, the next request checks Ken out like any other.
+    assert ken.get("/api/me").json()["balance"] == 2
+    assert _part(ken_pid)["auto_checked_out"] is True
+
+
+def test_an_event_of_two_billion_minutes_does_not_fail_every_request(register):
+    """Any signed-in person can make an event as long as an int holds (expected_minutes
+    has no upper bound) and check in to it. Twice that is past what an int holds; the
+    sweep must not overflow on it: June's app goes on, and Ken's forgotten check-in at
+    another event is still checked out."""
+    rosa, ev, people = _event_with(register, "ken")
+    ken, _k, pid = people["ken"]
+    long = first_event(make_project(rosa, expected_minutes=2_000_000_000))
+    assert check_in(rosa, f"/api/events/{long['id']}/checkin").status_code == 200
+    _started(ev["id"], 250)
+    june, _j, _ = register("june")
+    r = june.get("/api/me")
+    assert r.status_code == 200, r.text
+    assert (_part(pid)["auto_checked_out"], ken.get("/api/me").json()["balance"]) == (True, 2)

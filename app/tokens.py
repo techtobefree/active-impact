@@ -12,6 +12,8 @@ See docs/design/DOMAIN.md § Token accounting.
 """
 from __future__ import annotations
 
+import logging
+
 from fastapi import APIRouter, Depends
 from pydantic import BaseModel, Field, field_validator, model_validator
 
@@ -20,6 +22,7 @@ from app.auth import current_user
 from app.deps import Page, api_error, pagination
 
 router = APIRouter()
+log = logging.getLogger(__name__)
 
 TOKENS_PER_HOUR = 1
 # The mint cap: a check-in is credited at most this many times its event's planned
@@ -184,19 +187,32 @@ def auto_checkout() -> None:
     racing tap, close or other request. Its time runs to the planned end, or to the
     check-in if that came later (an event moved earlier), so it is never negative;
     actor: nobody, the app.
+
+    It never takes the request down with it: a check-in that fails to close (its tx
+    rolled back, nothing half-done) is logged and left open, the others still close,
+    and the request goes on, so one odd row cannot make every request, sign-in
+    included, answer 500. The cap is an interval times MINT_CAP, not minutes times it,
+    so the longest event an int holds cannot overflow the query for everyone.
     """
-    overdue = db.query(
-        "SELECT p.id, p.user_id, p.checked_in_at, p.event_id, e.project_id, e.expected_minutes, "
-        "       GREATEST(p.checked_in_at, e.starts_at + make_interval(mins => e.expected_minutes)) AS ends_at "
-        "FROM participations p JOIN events e ON e.id = p.event_id "
-        "WHERE p.checked_out_at IS NULL "
-        "AND now() > e.starts_at + make_interval(mins => %s * e.expected_minutes) "
-        "ORDER BY p.id",
-        (MINT_CAP,),
-    )
+    try:
+        overdue = db.query(
+            "SELECT p.id, p.user_id, p.checked_in_at, p.event_id, e.project_id, e.expected_minutes, "
+            "       GREATEST(p.checked_in_at, e.starts_at + make_interval(mins => e.expected_minutes)) AS ends_at "
+            "FROM participations p JOIN events e ON e.id = p.event_id "
+            "WHERE p.checked_out_at IS NULL "
+            "AND now() > e.starts_at + make_interval(mins => e.expected_minutes) * %s "
+            "ORDER BY p.id",
+            (MINT_CAP,),
+        )
+    except Exception:
+        log.exception("auto-checkout could not look for forgotten check-ins")
+        return
     for part in overdue:
-        with db.tx() as c:
-            do_checkout(c, part, at=part["ends_at"])
+        try:
+            with db.tx() as c:
+                do_checkout(c, part, at=part["ends_at"])
+        except Exception:
+            log.exception("auto-checkout could not check out participation %s", part["id"])
 
 
 # ---- API ----

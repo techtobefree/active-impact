@@ -599,7 +599,10 @@ the audit row's actor is NULL, and the guarded UPDATE (I4) makes a racing tap or
 no-op. Until the cap nothing closes by itself, and a person's own tap counts to the tap.
 A leader's edit of `starts_at` or `expected_minutes` moves both the planned end and the
 cap. The clock is the database's `now()`, so it needs no timer and holds in a sim world
-whose clock jumps.
+whose clock jumps. It never takes the request down with it: a participation that fails
+to close (its tx rolled back) is logged and left open while the others close, and the
+cap is computed as an interval (`make_interval(...) * MINT_CAP`), which no event's length
+can overflow.
 
 Worked boundaries (these examples are the authority; I12 tests them):
 29 min → 0 · 30 min → 1 · 89 min → 1 · 90 min → 2 · 150 min → 3.
