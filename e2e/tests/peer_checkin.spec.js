@@ -9,7 +9,7 @@
 // exercises the documented FALLBACK: no scanner → the event's own check-in screen,
 // the waiver and I agree, an asserted check-in (§7.1).
 const { test, expect } = require('@playwright/test');
-const { shot, expectNoGenericError, registerUI, uname, uemail, dtLocal } = require('../helpers');
+const { shot, expectNoGenericError, registerUI, chooseName, uname, uemail, dtLocal } = require('../helpers');
 
 // A person's code is only ever handed out by its owner, so read it the way the
 // owner's own client does: the private /api/me shape.
@@ -67,6 +67,7 @@ test.describe('Peer check-in', () => {
     const benCtx = await browser.newContext({ viewport: { width: 390, height: 844 } });
     const ben = await benCtx.newPage();
     await ben.goto('/#/'); // boot mints Ben a guest session first, as on a real phone
+    await chooseName(ben, 'Ben Volunteer');   // past F8's ask, which his confirm would open
     await ben.goto(`/#/s/${anaToken}/${eventId}`);
 
     await expect(ben.getByText('Checking in with')).toBeVisible();

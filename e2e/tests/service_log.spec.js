@@ -1,5 +1,5 @@
 const { test, expect } = require('@playwright/test');
-const { shot, expectNoGenericError, uname, uemail, findInFeed } = require('../helpers');
+const { shot, expectNoGenericError, chooseName, uname, uemail, findInFeed } = require('../helpers');
 
 // A valid 1×1 PNG (resizeImage draws it onto a canvas, so it must decode).
 const PNG_1x1 = Buffer.from(
@@ -10,6 +10,7 @@ const PNG_1x1 = Buffer.from(
 // Fill the log screen (photo + caption) and submit. Where it LANDS is the point:
 // an attached post goes to its event's feed, an unattached one to its own page.
 async function postRecord(page, caption) {
+  await chooseName(page, 'E2E Guest');   // past F8's ask, which a guest's first post opens
   await page.locator('input[type=file]').setInputFiles({ name: 'act.png', mimeType: 'image/png', buffer: PNG_1x1 });
   await page.locator('#view textarea').fill(caption);
   await page.getByRole('button', { name: /^post$/i }).click();

@@ -120,7 +120,9 @@ test.describe('Catalog', () => {
     // The claimant paid, and the ledger names the item, no recipient: there isn't one.
     await expect(page.locator('#balance')).toHaveText('🪙 ' + (before - 1));
     await page.goto('/#/wallet');
-    await expect(page.locator('.card.row', { hasText: 'Spent' }).first()).toContainText(/^Spent\s+on /m);
+    const burnRow = page.locator('.card.row', { hasText: title });
+    await expect(burnRow.locator('.pill')).toHaveText('Spent');
+    await expect(burnRow.getByText('on ' + title)).toBeVisible();
     await shot(page, testInfo, 'ledger-burn-row');
     await expectNoGenericError(page);
 

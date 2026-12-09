@@ -63,16 +63,31 @@ async function registerUI(page, email, password = 'password123', displayName = '
   await expect(page).toHaveURL(/#\/$/);
 }
 
-// Sign in on the guest-first CONVERT screen. With an existing email + the right
-// password this MERGES the throwaway guest into that account (SERVICE_LOG.md §4);
-// the single submit button is "Create account".
+// Sign in on the guest-first screen. With an existing email + the right password
+// this MERGES the throwaway guest into that account (SERVICE_LOG.md §4); since F8
+// #/login is its own form, headed and submitted "Sign in".
 async function loginUI(page, email, password = 'password123') {
   await page.goto('/#/login');
   await page.locator('input[name=email]').fill(email);
   await page.locator('input[name=password]').fill(password);
-  await page.getByRole('button', { name: /create account/i }).click();
+  await page.getByRole('button', { name: /^sign in$/i }).click();
   // Convert (attach a new email OR sign-in-merge an existing one) lands on the feed.
   await expect(page).toHaveURL(/#\/$/);
+}
+
+// The page's guest puts its own name, as the app asks it the first time it acts
+// where others see (F8, public/name.js), so a spec about something else starts past
+// that ask. tests/conftest.py choose_name, the same. Opens the app if it is not open.
+async function chooseName(page, name) {
+  if (page.url() === 'about:blank' || !(await page.evaluate(() => localStorage.getItem('ai_token')))) {
+    await page.goto('/#/');
+    await page.waitForFunction(() => localStorage.getItem('ai_token'));
+  }
+  await page.evaluate(async (n) => {
+    const r = await fetch('/api/me', { method: 'PATCH', body: JSON.stringify({ display_name: n }),
+      headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + localStorage.getItem('ai_token') } });
+    localStorage.setItem('ai_user', JSON.stringify(await r.json()));
+  }, name);
 }
 
 async function logoutUI(page) {
@@ -100,6 +115,6 @@ async function findInFeed(page, title) {
 }
 
 module.exports = {
-  shot, expectNoGenericError, formError, fieldError, registerUI, loginUI, logoutUI,
+  shot, expectNoGenericError, formError, fieldError, registerUI, loginUI, logoutUI, chooseName,
   uname, uemail, slug, findInFeed, dtLocal,
 };
