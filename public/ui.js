@@ -133,6 +133,25 @@ export function keptHere() {
   return line;
 }
 
+// The same, from the other side: a guest on a second phone or computer finds nothing of what it
+// did on the first, so where a guest finds nothing of theirs (the wallet's empty ledger, a Me with
+// no service) and under a failed sign-in, how to bring it here. The same words whatever was
+// typed, so it never says whether an email has an account. Nothing for someone signed in.
+export const KEPT_THERE = 'What you did as a guest on another phone or browser is kept there. '
+  + 'Create the account there, on Me, then sign in here and it comes with you.';
+export function keptThere() {
+  const me = currentUser();
+  if (!me || me.is_guest !== true) return document.createDocumentFragment();
+  return el(`<p class="small muted kept-there">${esc(KEPT_THERE)}</p>`);
+}
+
+// A choice shown by its colour (.primary: a tab, Offer or Need, a cheer) is said too, as pressed,
+// to a screen reader and to an agent acting for its person, who cannot see the colour.
+export function pressed(btn, on) {
+  btn.classList.toggle('primary', on);
+  btn.setAttribute('aria-pressed', on ? 'true' : 'false');
+}
+
 // ---- states ----
 export function emptyState(msg) { return el(`<div class="empty">${esc(msg)}</div>`); }
 export function spinner() { return el('<div class="spinner">Loading…</div>'); }

@@ -652,11 +652,12 @@ volunteers (flat rate is intent).
   else first by id, or null), its turnout: `checked_in_count` (who is here now),
   `came_count` (everyone who checked in, each person once) and
   `minutes_volunteered` (their finished minutes together; what someone still
-  here has done is not finished yet), `record_count` (non-hidden),
+  here has done is not finished yet), `going_count` (everyone who RSVPed), `record_count` (non-hidden),
   `records` (the **≤2 most recent non-hidden record_cards** of this event,
   newest-first, `[]` when none — FEED.md F3) + per-requesting-user state
   `my_rsvp {is_leader}|null`, `my_open_participation {id, checked_in_at}|null`,
-  `my_checkouts`, `my_minutes_here` (all batched by event id, no N+1). Minutes,
+  `my_checkouts`, `my_minutes_here`, `am_leader` (I lead its project) (all batched by event id,
+  no N+1). Minutes,
   never rounded hours: a screen writes a length of time one way (fmtDuration, 2h 44m).
 - **event_detail**: event_card + `image_ids[]` (the event's images, entity
   `'event'`, ordered by id) + `lat`/`lon` (nullable — the ONLY shape serving

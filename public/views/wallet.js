@@ -2,7 +2,7 @@
 import { api, currentUser } from '../api.js';
 import {
   el, esc, mount, addForm, statusPill, emptyState, spinner,
-  toast, toastErr, fmtDateTime, fmtDuration, TOKEN_RULE,
+  toast, toastErr, fmtDateTime, fmtDuration, TOKEN_RULE, keptThere,
 } from '../ui.js';
 import { refresh, refreshMe } from '../app.js';
 
@@ -138,10 +138,10 @@ export async function walletView() {
     },
   });
 
-  // ---- ledger ----
+  // ---- ledger ---- empty, to a guest: where a guest's tokens from another device are (keptThere).
   const ledgerNodes = ledger.length
     ? ledger.map(ledgerRow)
-    : [emptyState('Nothing in your ledger yet. Volunteer an hour to earn your first token.')];
+    : [emptyState('Nothing in your ledger yet. Volunteer an hour to earn your first token.'), keptThere()];
 
   // ---- what I claimed (claimant) ----
   const mineNodes = mine.length

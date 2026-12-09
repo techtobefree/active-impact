@@ -15,9 +15,10 @@ from pathlib import Path
 
 import psycopg
 from fastapi import APIRouter, Depends, FastAPI, Header
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, RedirectResponse
 from fastapi.sse import EventSourceResponse, ServerSentEvent
 from fastapi.staticfiles import StaticFiles
+from starlette.exceptions import HTTPException
 
 from app import db, live, social
 from app.auth import bearer, current_user
@@ -61,7 +62,16 @@ class NoCacheStatic(StaticFiles):
     """
 
     async def get_response(self, path, scope):
-        resp = await super().get_response(path, scope)
+        try:
+            resp = await super().get_response(path, scope)
+        except HTTPException as e:
+            # A page's path that is no file, a link with its # dropped (/projects/1): the app, at
+            # that route (/#/projects/1), whose own screen for a route it does not know takes the
+            # rest. Not the API's, nor a file's (a name with a dot), which stay 404.
+            last = path.rsplit("/", 1)[-1]
+            if e.status_code != 404 or path.split("/", 1)[0] == "api" or "." in last:
+                raise
+            return RedirectResponse("/#/" + path)
         resp.headers["Cache-Control"] = "no-cache"
         return resp
 
@@ -133,6 +143,7 @@ for _domain in (auth_router, users_router, projects_router, events_router, check
 
 app.include_router(api)
 
-# The PWA. html=True serves index.html at /. Hash routing means the browser only
-# ever requests / from the server, so no SPA fallback route is needed.
+# The PWA. html=True serves index.html at /. Hash routing means the browser asks the server
+# for / alone; a link with its # dropped (/projects/1) is sent to the app at that route
+# (NoCacheStatic).
 app.mount("/", NoCacheStatic(directory=str(PUBLIC), html=True), name="static")

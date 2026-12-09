@@ -6,7 +6,7 @@
 import { api, currentUser } from '../api.js';
 import {
   el, esc, mount, clear, spinner, emptyState, avatarEl,
-  toast, toastErr, errMessage, fmtDateTime, boxId, HOME_SCREEN_SIGNED_OUT,
+  toast, toastErr, errMessage, fmtDateTime, boxId, HOME_SCREEN_SIGNED_OUT, pressed,
 } from '../ui.js';
 import { recordCard, timeAgo } from './records.js';
 import { pushState, enablePush, disablePush } from '../push.js';
@@ -189,7 +189,7 @@ export function followTabs(me) {
   }
 
   function paint() {
-    for (const k of Object.keys(btns)) btns[k].classList.toggle('primary', open === k);
+    for (const k of Object.keys(btns)) pressed(btns[k], open === k);
     panel.classList.toggle('hidden', open === null);
   }
 
@@ -259,7 +259,7 @@ async function peopleView(userId, which) {
     sorter.append(b);
   }
   const paintSort = () => {
-    for (const k of Object.keys(sortBtns)) sortBtns[k].classList.toggle('primary', sort === k);
+    for (const k of Object.keys(sortBtns)) pressed(sortBtns[k], sort === k);
   };
   // (load is defined below; the sort buttons call it after repainting.)
   paintSort();

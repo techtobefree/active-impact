@@ -15,10 +15,11 @@
 //
 // Each ends in the same I agree (renderAgree): the person's own signature, made at
 // the event. It sends the id of the waiver shown, and appears only while check-in
-// is open. Once the event is over, each ends in what I did there (renderOver).
+// is open; after a check-out of mine here it says first how that went and is Check in
+// again. Once the event is over, each ends in what I did there (renderOver).
 import { api } from '../api.js';
 import {
-  el, mount, esc, spinner, toast, toastErr, errMessage, fmtDateTime, fmtDuration, placeTag, keptHere,
+  el, mount, esc, spinner, toast, toastErr, errMessage, fmtDate, fmtDateTime, fmtDuration, placeTag, keptHere,
   fmtTokens, fmtCheckout, TOKEN_RULE,
 } from '../ui.js';
 import { scanQR, parseScan } from '../scan.js';
@@ -70,7 +71,7 @@ export async function scanView(qrToken, eventId) {
   const { person, is_self: isSelf, event, project, waiver, my_open_participation: mine } = data;
   const action = el('<div class="card stack center"></div>');
   if (isSelf && !event.is_over) {
-    renderOwnCode(action, project);
+    renderOwnCode(action, project, event);
   } else if (mine && (mine.attested || event.is_over)) {
     // Already checked in with someone here, nothing to gain from confirming again; or the event
     // is over and all that is left is to check out.
@@ -103,10 +104,10 @@ function withWhoCard(project, event, person, isSelf) {
   return c;
 }
 
-function renderOwnCode(container, project) {
+function renderOwnCode(container, project, event) {
   container.replaceChildren();
   container.append(el('<p class="muted center">Hold it up so somebody else can scan it. A code only counts when another person reads it.</p>'));
-  container.append(links(project));
+  container.append(links(project, event));
 }
 
 // ---- pieces ----------------------------------------------------------------
@@ -144,7 +145,9 @@ function waiverBox(waiver, event) {
 // The I agree every check-in ends in. `post(body)` makes the check-in and resolves
 // to my participation; the body names the waiver shown above, which the server
 // records as the signature. Before check-in opens the screen says so instead of
-// offering it; an event that is over is renderOver's.
+// offering it; an event that is over is renderOver's. Checked out here already, the
+// event still on: first how each check-out went, as the event's page says it (myOutcome,
+// projects.js), the button is Check in again, and under it the way on to the event's page.
 function renderAgree(container, event, waiver, project, post, {
   intro = 'Ready when you are. Tap below to sign the waiver and check in.',
   label = 'I agree, check me in',
@@ -154,12 +157,16 @@ function renderAgree(container, event, waiver, project, post, {
     container.append(
       el(`<p>Check-in opens <strong>${esc(fmtDateTime(event.checkin_opens_at))}</strong>, shortly before the event starts.</p>`),
       el('<p class="muted">Check in when you get there. You can read the waiver now.</p>'),
-      links(project),
+      links(project, event),
     );
     return;
   }
+  const outs = event.my_checkouts || [];
+  for (const o of outs) {
+    container.append(el(`<p class="center">${esc(fmtCheckout(o, { you: true, day: fmtDate(event.starts_at) }))}</p>`));
+  }
   container.append(el(`<p class="muted">${intro}</p>`));
-  const btn = el(`<button class="act primary block big">${esc(label)}</button>`);
+  const btn = el(`<button class="act primary block big">${esc(outs.length ? 'Check in again' : label)}</button>`);
   btn.onclick = async () => {
     btn.disabled = true;
     try {
@@ -173,6 +180,7 @@ function renderAgree(container, event, waiver, project, post, {
     }
   };
   container.append(btn);
+  if (outs.length) container.append(links(project, event));
 }
 
 // ---- #/events/{id}/checkin: the event's own check-in -----------------------
@@ -222,7 +230,7 @@ function renderCheckedIn(container, project, event, part) {
       const n = (row && row.tokens_awarded) || 0;
       toast(n > 0 ? fmtTokens(n) : 'Checked out. Thanks!');
       await refreshMe();
-      renderDone(container, project, row);
+      renderDone(container, project, event, row);
     } catch (e) {
       out.disabled = false;
       if (e && e.status === 409) { toast(errMessage(e)); refresh(); return; }
@@ -230,7 +238,7 @@ function renderCheckedIn(container, project, event, part) {
     }
   };
   const ends = new Date(new Date(event.starts_at).getTime() + event.expected_minutes * 60000);
-  container.append(out, el(`<p class="muted small center">Your tokens come when you check out, 1 🪙 an hour. If you forget to check out, your time counts to ${esc(fmtDateTime(ends))}, the event's planned end.</p>`), links(project));
+  container.append(out, el(`<p class="muted small center">Your tokens come when you check out, 1 🪙 an hour. If you forget to check out, your time counts to ${esc(fmtDateTime(ends))}, the event's planned end.</p>`), links(project, event));
 }
 
 // The event is over, so check-in is closed: what I did there, each check-out (event.my_checkouts)
@@ -240,28 +248,33 @@ function renderOver(container, project, event) {
   container.replaceChildren();
   const outs = event.my_checkouts || [];
   if (!outs.length) {
-    container.append(el('<p class="muted">This event is over, so check-in is closed.</p>'), links(project));
+    container.append(el('<p class="muted">This event is over, so check-in is closed.</p>'), links(project, event));
     return;
   }
   container.append(el('<div class="banner info center"><strong>✅ This event is over. Thanks for coming!</strong></div>'));
   for (const o of outs) container.append(el(`<p class="center">${esc(fmtCheckout(o))}</p>`));
-  container.append(el(`<p class="muted small center">${esc(TOKEN_RULE)}</p>`), keptHere(), links(project));
+  container.append(el(`<p class="muted small center">${esc(TOKEN_RULE)}</p>`), keptHere(), links(project, event));
 }
 
 // Checked out, by my tap here (`row`, my participation as it closed): how long, what it
 // earned, and the rule from the one to the other.
-function renderDone(container, project, row) {
+function renderDone(container, project, event, row) {
   const n = row.tokens_awarded || 0;
   container.replaceChildren();
   container.append(el('<div class="banner info center"><strong>🎉 Checked out. Thanks for showing up!</strong></div>'));
   container.append(n > 0
     ? el(`<p class="center">${esc(fmtDuration(row.minutes))} of service: <span class="tokens">${esc(fmtTokens(n))}</span> added to your wallet.</p>`)
     : el(`<p class="center muted">${esc(fmtDuration(row.minutes))} of service. Every minute counts. Thanks for volunteering.</p>`));
-  container.append(el(`<p class="muted small center">${esc(TOKEN_RULE)}</p>`), keptHere(), links(project));
+  container.append(el(`<p class="muted small center">${esc(TOKEN_RULE)}</p>`), keptHere(), links(project, event));
 }
 
-function links(project) {
+// The ways on from a check-in screen: the event's page (its photos, Post a photo here, my time
+// there), the project's, Home.
+function links(project, event) {
   const row = el('<div class="row wrap" style="justify-content:center"></div>');
+  if (event && event.id != null) {
+    row.append(el(`<a class="act ghost" href="#/events/${encodeURIComponent(event.id)}">Open event</a>`));
+  }
   if (project && project.id != null) {
     row.append(el(`<a class="act ghost" href="#/projects/${encodeURIComponent(project.id)}">View project</a>`));
   }
@@ -342,7 +355,7 @@ function noScannerCard() {
   const root = el('<div class="stack"></div>');
   const c = el('<div class="card stack center"></div>');
   c.append(el('<h2>Use your camera app</h2>'));
-  c.append(el('<p class="muted">This browser can\'t scan inside the app, but our codes are ordinary links, so your phone\'s own camera works. Point it at the code and Active Impact will open right here.</p>'));
+  c.append(el('<p class="muted">This browser can\'t scan inside the app, but our codes are ordinary links, so your phone\'s own camera works. Point it at the event\'s code, on its sign or the organizer\'s phone, and Active Impact will open right here.</p>'));
   c.append(el('<p class="muted small">On the event page you can also tap <strong>Check in</strong> directly.</p>'));
   root.append(c, el('<a class="act primary block" href="#/">Home</a>'));
   return root;

@@ -7,7 +7,7 @@
 // POST /auth/convert: 401 = wrong email or password; 409 not_a_guest (already real)
 // -> just go home; 422 = bad shape (surfaced per field by addForm).
 import { api, setSession, currentUser, getToken, popReturn, peekReturn } from '../api.js';
-import { el, esc, mount, addForm } from '../ui.js';
+import { el, esc, mount, addForm, keptThere } from '../ui.js';
 import { ensureSession, refreshMe } from '../app.js';
 
 // Live guards for the traps real users hit: stray spaces (often re-inserted by
@@ -43,10 +43,12 @@ const passwordField = (autocomplete) => ({
 });
 
 // One form: mode 'create' or 'signin'. `onSuccess(data, mode)` overrides the
-// default (return-to navigation).
+// default (return-to navigation). A sign-in that fails says, under the error, where what a
+// guest did on another device is (keptThere): the same whatever was typed.
 function convertForm({ mode, onSuccess }) {
   const signIn = mode === 'signin';
-  return addForm({
+  let there = null;
+  const form = addForm({
     fields: signIn
       ? [emailField, passwordField('current-password')]
       : [emailField, displayField(), passwordField('new-password')],
@@ -68,10 +70,15 @@ function convertForm({ mode, onSuccess }) {
         if (e && e.detail === 'not_a_guest') { await refreshMe(); location.hash = '#/'; return; }
         // Creating, a 401 can only mean the email has an account: say so, there.
         if (!signIn && e && e.detail === 'invalid_credentials') throw { ...e, detail: 'email_taken' };
+        if (signIn && e && e.detail === 'invalid_credentials' && !there) {
+          there = keptThere();
+          form.querySelector('.field-error').after(there);
+        }
         throw e; // let addForm surface invalid_credentials / 422 per field
       }
     },
   });
+  return form;
 }
 
 // The account card: Create account or Sign in, each under its own heading, a tap

@@ -7,7 +7,7 @@
 import { api, apiBlobURL, currentUser } from '../api.js';
 import {
   el, esc, mount, clear, spinner, emptyState, avatarEl,
-  toast, toastErr, errMessage, fmtDate, fmtDateTime, resizeImage, getPosition, boxId,
+  toast, toastErr, errMessage, fmtDate, fmtDateTime, resizeImage, getPosition, boxId, pressed,
 } from '../ui.js';
 import { nameFirst } from '../name.js';
 
@@ -43,7 +43,7 @@ export function timeAgo(iso) {
 function cheerButton(rec, { compact = false } = {}) {
   const btn = el(`<button class="act cheer${compact ? ' small' : ''}" aria-label="Cheer"></button>`);
   const paint = () => {
-    btn.classList.toggle('primary', !!rec.i_cheered);
+    pressed(btn, !!rec.i_cheered);
     btn.innerHTML = `🙌 <span class="cheer-count">${esc(rec.cheer_count)}</span>`;
   };
   paint();

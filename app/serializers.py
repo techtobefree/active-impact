@@ -144,13 +144,15 @@ def checkin_opens_at(event: dict) -> datetime:
 def event_state_maps(event_ids: list[int], user_id: int) -> dict[int, dict]:
     """Batch per-event/per-user action state for a set of event ids (no N+1).
 
-    Returns {event_id: {checked_in_count, came_count, minutes_volunteered,
+    Returns {event_id: {checked_in_count, came_count, minutes_volunteered, going_count,
     record_count, records, my_rsvp, my_open_participation, my_checkouts,
-    my_minutes_here}} -- exactly the fields event_card overlays onto an event row.
+    my_minutes_here, am_leader}} -- exactly the fields event_card overlays onto an event row.
 
     Turnout: ``checked_in_count`` is who is here now; ``came_count`` everyone who
     checked in, each person once; ``minutes_volunteered`` their finished time
-    together (what someone still here has done is not finished yet).
+    together (what someone still here has done is not finished yet). ``going_count``
+    is who RSVPed, Who's coming's count, said before check-in opens; ``am_leader``
+    whether I lead the event's project, so its leader's screens link to that list.
     """
     if not event_ids:
         return {}
@@ -169,6 +171,21 @@ def event_state_maps(event_ids: list[int], user_id: int) -> dict[int, dict]:
         )
     }
     nobody = {"checked_in_count": 0, "came_count": 0, "minutes_volunteered": 0}
+    going = {
+        r["event_id"]: int(r["n"])
+        for r in db.query(
+            "SELECT event_id, COUNT(*) AS n FROM rsvps WHERE event_id = ANY(%s) GROUP BY event_id",
+            (event_ids,),
+        )
+    }
+    leading = {
+        r["id"]
+        for r in db.query(
+            "SELECT e.id FROM events e JOIN project_leaders pl ON pl.project_id = e.project_id "
+            "WHERE pl.user_id = %s AND e.id = ANY(%s)",
+            (user_id, event_ids),
+        )
+    }
     rsvp_map = {
         r["event_id"]: {"is_leader": r["is_leader"]}
         for r in db.query(
@@ -217,10 +234,12 @@ def event_state_maps(event_ids: list[int], user_id: int) -> dict[int, dict]:
     return {
         eid: {
             **turnout.get(eid, nobody),
+            "going_count": going.get(eid, 0),
             "my_rsvp": rsvp_map.get(eid),
             "my_open_participation": open_map.get(eid),
             "my_checkouts": checkouts_map.get(eid, []),
             "my_minutes_here": int(minutes_map.get(eid, 0)),
+            "am_leader": eid in leading,
             **record_map[eid],
         }
         for eid in event_ids
@@ -255,6 +274,9 @@ def event_card(event: dict | None, state: dict) -> dict | None:
         "checked_in_count": int(st["checked_in_count"]),
         "came_count": st["came_count"],
         "minutes_volunteered": st["minutes_volunteered"],
+        # Who is going: Who's coming's count, the leader's link to it.
+        "going_count": st["going_count"],
+        "am_leader": st["am_leader"],
         # What people logged here. The FEED (F3): the two newest photos ride along
         # on the card, so a project scrolls past with its own event's pictures.
         "record_count": int(st["record_count"]),

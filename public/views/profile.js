@@ -3,7 +3,7 @@ import { api, currentUser, getToken, setSession, clearSession, clearReturn } fro
 import {
   el, esc, mount, addForm, avatarEl, spinner, toast, toastErr,
   fmtDate, fmtDateTime, fmtTime, fmtDuration, emptyState, errMessage, isStandalone, doInstall, TOKEN_RULE, boxId,
-  printedFrom,
+  printedFrom, keptThere,
 } from '../ui.js';
 import { refresh, refreshMe } from '../app.js';
 import { accountCard } from './auth.js';
@@ -29,13 +29,14 @@ function myLogSection() {
 // somewhere. Printed, by its Print button or the browser's own Print, Me is the record: my
 // name and every event, all of them, and nothing else (style.css, printing: what is marked
 // on-print stays), my name over it, which the screen has above, and at its foot where it
-// comes from (printedFrom).
+// comes from (printedFrom). A guest with none is told where service from another device is
+// (keptThere).
 const SERVICE_SHOWN = 3;
 function myServiceSection(me) {
   const wrap = el('<div class="stack service"></div>');
   const label = () => el('<div class="section-label on-print">My service</div>');
   api('/me/participations').then((rows) => {
-    if (!rows.length) { wrap.remove(); return; }
+    if (!rows.length) { wrap.replaceWith(keptThere()); return; }
     const events = new Map();
     for (const p of rows) {
       if (!events.has(p.event.id)) events.set(p.event.id, { event: p.event, leaders: p.leaders, checkIns: [] });

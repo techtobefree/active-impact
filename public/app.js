@@ -29,7 +29,7 @@ const routes = [
   [/^#\/projects\/new$/, projects.newView],
   [/^#\/projects\/(\d+)$/, projects.detailView],
   // Lead/QR/roster/close/who's-coming are PER-EVENT (a project has many events).
-  [/^#\/events\/(\d+)\/lead$/, projects.leadView],
+  [/^#\/events\/(\d+)\/lead(?:\/(coming))?$/, projects.leadView],   // …opened at Who's coming
   // The event's own check-in: the Check in button's screen when there is no
   // camera to scan with, or before check-in opens (CHECKIN_PROOF.md §7.1).
   [/^#\/events\/(\d+)\/checkin$/, checkin.eventCheckinView],

@@ -2,7 +2,7 @@
 import { api, apiBlobURL, currentUser } from '../api.js';
 import {
   el, esc, mount, clear, spinner, emptyState, statusPill, fmtDate, fmtDateTime,
-  addForm, imagesStrip, toast, toastErr, errMessage,
+  addForm, imagesStrip, toast, toastErr, errMessage, pressed,
 } from '../ui.js';
 import { refresh, refreshMe } from '../app.js';
 import { phoneCard } from './social.js';
@@ -98,8 +98,8 @@ export async function listView(tab) {
   }
 
   async function load() {
-    offerTab.classList.toggle('primary', kind === 'offer');
-    needTab.classList.toggle('primary', kind === 'need');
+    pressed(offerTab, kind === 'offer');
+    pressed(needTab, kind === 'need');
     clear(results);
     results.append(spinner());
     try {
@@ -163,8 +163,8 @@ export async function newView() {
   const formBox = el('<div></div>');
 
   function buildForm() {
-    offerBtn.classList.toggle('primary', kind === 'offer');
-    needBtn.classList.toggle('primary', kind === 'need');
+    pressed(offerBtn, kind === 'offer');
+    pressed(needBtn, kind === 'need');
     // A need, before it is posted: who sees it and under what name (the one the app shows
     // now; a guest not yet asked is asked at Post, nameFirst), and how people give to it.
     const me = currentUser();
@@ -276,7 +276,7 @@ export async function detailView(id) {
     const claimsBox = el('<div class="stack"></div>');
     wrap.append(claimsBox);
 
-    // Manage: quick close + edit form
+    // Manage: quick close, and the edit form closed behind Edit listing (editListing).
     wrap.append(el('<div class="section-label">Manage listing</div>'));
     if (detail.status === 'active') {
       const close = el('<button class="act block">Close listing</button>');
@@ -290,7 +290,7 @@ export async function detailView(id) {
       };
       wrap.append(close);
     }
-    wrap.append(buildEditForm(id, detail));
+    wrap.append(editListing(id, detail));
 
     mount(wrap);
     fillClaims(claimsBox, id);
@@ -303,6 +303,20 @@ export async function detailView(id) {
     wrap.append(needTipCard(id, detail));
   }
   mount(wrap);
+}
+
+// Edit listing, a button: tapped, the form in its place, with Cancel (as editEventControl,
+// projects.js). The giver's page opens on who claimed it, not on a form.
+function editListing(id, detail) {
+  const wrap = el('<div></div>');
+  const open = el('<button class="act ghost block">Edit listing</button>');
+  open.onclick = () => {
+    const cancel = el('<button class="act ghost block">Cancel</button>');
+    cancel.onclick = () => refresh();
+    wrap.replaceChildren(buildEditForm(id, detail), cancel);
+  };
+  wrap.append(open);
+  return wrap;
 }
 
 function buildEditForm(id, detail) {
@@ -397,8 +411,9 @@ function offerViewerCard(id, detail) {
   const claim = el(`<button class="act primary block">${esc(label)}</button>`);
   claim.onclick = async () => {
     if (!(await nameFirst())) return;
-    // Free or priced, it is settled the moment it is made: ask first.
-    const told = `${giver} will be told it's yours to collect.`;
+    // Free or priced, it is settled the moment it is made: ask first, and say under what name
+    // the giver will see it (the one nameFirst just settled).
+    const told = `${giver} will be told it's yours to collect, and will see you as ${currentUser().display_name}.`;
     const ask = free
       ? `Claim this for free?\n\n${told}`
       : `Claim this for ${detail.price_tokens} 🪙?\n\nThe tokens are spent straight away, and this cannot be undone. ${told}`;

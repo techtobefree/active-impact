@@ -7,7 +7,7 @@ import { api, apiBlobURL, currentUser, watch } from '../api.js';
 import {
   el, esc, mount, clear, addForm, avatarEl, statusPill, emptyState, spinner,
   toast, toastErr, errMessage, fmtDate, fmtTime, fmtDateTime, fmtDuration, imagesStrip, locationControl, placeTag,
-  TOKEN_RULE, fmtTokens, fmtCheckout, keptHere, printedFrom,
+  TOKEN_RULE, fmtTokens, fmtCheckout, keptHere, printedFrom, pressed,
 } from '../ui.js';
 import { recordStrip, recordFeed } from './records.js';
 import { activityCard } from './social.js';
@@ -40,7 +40,7 @@ function errScreen(e) {
 // An event's turnout: who is here now while it is live, and once it is over how
 // many came and their time together (never "0 checked in" after the fact): the time
 // of those checked out, so while anyone is still here it is so far, theirs not in it.
-// Nothing before check-in opens: nobody can be here yet.
+// Nothing before check-in opens: nobody can be here yet (eventMeta says who is going).
 function turnout(ev) {
   if (ev.is_over) {
     if (!ev.came_count) return 'No one checked in';
@@ -58,10 +58,23 @@ function cameLine(ev) {
   return here ? `${ev.came_count} came · ${time} so far · ${here} still here, not counted yet` : `${ev.came_count} came · ${time} in all`;
 }
 
+// Before check-in opens, how many are going (their RSVPs, the event's going_count); to its
+// leader a link to them, Who's coming on the lead screen. In a card that is a link (the feed's)
+// the tap is the link's own.
+function goingTag(ev) {
+  const n = ev.going_count || 0;
+  const words = n ? `${n} going` : 'No one going yet';
+  if (!ev.am_leader) return el(`<div class="tag">👥 ${esc(words)}</div>`);
+  const tag = el(`<div class="tag">👥 <a href="#/events/${esc(ev.id)}/lead/coming">${esc(words)}</a></div>`);
+  tag.querySelector('a').onclick = (e) => e.stopPropagation();
+  return tag;
+}
+
 // The 📍/🗓/⏱/👥 meta block for one EVENT (occurrence), headed "Happening now"
 // from its start until it is over. Its address links to the phone's maps, but in a
 // card that is itself a link (`maps: false`, the feed's). `sign`: the lead screen's,
-// whose place and date are on the printed sign.
+// whose place and date are on the printed sign. 👥 is its turnout, or before check-in
+// opens who is going (goingTag).
 function eventMeta(ev, { maps = true, sign = false } = {}) {
   const on = sign ? ' on-print' : '';
   const meta = el(`<div class="meta">
@@ -70,7 +83,7 @@ function eventMeta(ev, { maps = true, sign = false } = {}) {
     <div class="tag">⏱ ${esc(fmtDuration(ev.expected_minutes))}</div>
   </div>`);
   const t = turnout(ev);
-  if (t) meta.append(el(`<div class="tag">👥 ${esc(t)}</div>`));
+  meta.append(t ? el(`<div class="tag">👥 ${esc(t)}</div>`) : goingTag(ev));
   if (!ev.is_over && Date.now() >= new Date(ev.starts_at)) {
     meta.prepend(el('<div><span class="pill green">● Happening now</span></div>'));
   }
@@ -137,8 +150,9 @@ async function scannerFirstCheckin(evt) {
 }
 
 // A compact action node reflecting one EVENT's is_over / participation / rsvp
-// state machine — shared by the feed card, the detail's event rows, and the
-// event detail head. Returns one node, or two together (Check in over ✓ Going). `onDone()` fires after a successful
+// state machine, shared by the feed card, the detail's event rows, and the
+// event detail head. Returns one node, or two together (Check in over ✓ Going, or over
+// RSVP). `onDone()` fires after a successful
 // action so the caller can refresh in place. `stopNav` swallows the click so a
 // button living inside a card's <a> never navigates into the detail.
 function actionEl(evt, onDone, { stopNav = false } = {}) {
@@ -183,24 +197,15 @@ function actionEl(evt, onDone, { stopNav = false } = {}) {
     };
     if (Date.now() < new Date(evt.checkin_opens_at)) return going;
     const back = (evt.my_checkouts || []).length > 0;
-    // Again on its own line, so the button is as wide as Check in and the details beside it
-    // keep their width (style.css, .act.again).
-    const btn = el(back ? '<button class="act primary again">Check in <span>again</span></button>'
-      : '<button class="act primary">Check in</button>');
-    btn.onclick = async (e) => {
-      guard(e);
-      btn.disabled = true;
-      try { await scannerFirstCheckin(evt); }
-      catch (err) { toastErr(err); }
-      finally { btn.disabled = false; }
-    };
+    const btn = checkinBtn(evt, guard, { again: back });
     if (back) return btn;
     const both = document.createDocumentFragment();
     both.append(btn, going);
     return both;
   }
 
-  // Nothing yet: offer RSVP.
+  // Nothing yet: offer RSVP; and once check-in opens, Check in over it, as over ✓ Going: someone
+  // at the event who never RSVPed checks in all the same (the check-in RSVPs them too).
   const btn = el('<button class="act primary">RSVP</button>');
   btn.onclick = async (e) => {
     guard(e);
@@ -209,6 +214,26 @@ function actionEl(evt, onDone, { stopNav = false } = {}) {
       if (!(await nameFirst())) { btn.disabled = false; return; }
       await api(`/events/${evt.id}/rsvp`, { method: 'POST' }); onDone();
     } catch (err) { btn.disabled = false; toastErr(err); }
+  };
+  if (Date.now() < new Date(evt.checkin_opens_at)) return btn;
+  btn.classList.remove('primary');
+  const both = document.createDocumentFragment();
+  both.append(checkinBtn(evt, guard), btn);
+  return both;
+}
+
+// Check in (camera first, the event's own check-in screen second: scannerFirstCheckin), or
+// after a check-out of mine here Check in again, again on its own line, so the button is as
+// wide as Check in and the details beside it keep their width (style.css, .act.again).
+function checkinBtn(evt, guard, { again = false } = {}) {
+  const btn = el(again ? '<button class="act primary again">Check in <span>again</span></button>'
+    : '<button class="act primary">Check in</button>');
+  btn.onclick = async (e) => {
+    guard(e);
+    btn.disabled = true;
+    try { await scannerFirstCheckin(evt); }
+    catch (err) { toastErr(err); }
+    finally { btn.disabled = false; }
   };
   return btn;
 }
@@ -306,7 +331,7 @@ export async function listView() {
     tabBtns[key] = b;
     tabs.append(b);
   }
-  const setActive = () => { for (const k in tabBtns) tabBtns[k].classList.toggle('primary', k === scope); };
+  const setActive = () => { for (const k in tabBtns) pressed(tabBtns[k], k === scope); };
   setActive();
 
   const search = el('<input type="search" placeholder="Search projects" autocomplete="off">');
@@ -895,7 +920,8 @@ window.addEventListener('afterprint', () => {
   if (root) root.classList.replace('roster-print', 'sign');
 });
 
-export async function leadView(eventId) {
+// `part` 'coming' (#/events/:id/lead/coming, from the 👥 going of goingTag): opened at Who's coming.
+export async function leadView(eventId, part) {
   unwatchRoster();
   mount(spinner());
   let ev;
@@ -1078,9 +1104,11 @@ export async function leadView(eventId) {
 
   drawRoster(ev, roster);
   mount(root);
-  fillWhosComing(eventId, whoWrap, whoLabel);
+  fillWhosComing(eventId, whoWrap, whoLabel).then(() => {
+    if (part === 'coming' && whoLabel.isConnected) whoLabel.scrollIntoView({ block: 'center' });   // clear of the sticky app bar
+  });
   // Not if the screen was left while it loaded: that hashchange has gone by.
-  if (location.hash !== `#/events/${eventId}/lead`) return;
+  if (!location.hash.startsWith(`#/events/${eventId}/lead`)) return;
   stopRosterWatch = watch(`/events/${eventId}/roster/stream`, (name) => {
     if (name === 'roster') update();
   });
