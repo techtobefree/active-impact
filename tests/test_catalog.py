@@ -349,6 +349,47 @@ def test_last_unit_goes_to_whoever_claims_first(register):
     assert _balance(u1["id"]) == 9 and _balance(u2["id"]) == 10
 
 
+def test_the_last_units_go_once_when_everyone_taps_at_the_same_moment(register):
+    """Eight people tap Claim on the last bike at once, then on the last three: as many
+    redeem as there were units, each paying once; the others keep their tokens. One of
+    them, short of a second claim, taps twice at once: one redeems, one is refused."""
+    import threading
+
+    cp, _p, _ = register("seller")
+    buyers = [register(f"buyer{i}") for i in range(8)]
+    for _c, b, _ in buyers:
+        _fund(b["id"], 5)
+
+    def all_at_once(calls):
+        start, answers = threading.Barrier(len(calls)), [None] * len(calls)
+
+        def run(i):
+            start.wait()
+            answers[i] = calls[i]()
+        threads = [threading.Thread(target=run, args=(i,)) for i in range(len(calls))]
+        for t in threads:
+            t.start()
+        for t in threads:
+            t.join()
+        return sorted(a.status_code for a in answers)
+
+    for units in (1, 3):
+        item = _offer(cp, price=2, quantity=units)
+        claim = f"/api/catalog/{item['id']}/claim"
+        assert all_at_once([lambda c=c: c.post(claim) for c, _b, _ in buyers]) == \
+            [201] * units + [409] * (8 - units)
+        row = db.query_one("SELECT quantity, status FROM catalog_items WHERE id = %s", (item["id"],))
+        assert (row["quantity"], row["status"]) == (0, "closed")
+    assert sum(_balance(b["id"]) for _c, b, _ in buyers) == 8 * 5 - 4 * 2
+    for _c, b, _ in buyers:
+        assert _balance(b["id"]) == _ledger_balance(b["id"])
+
+    c, b, _ = next(x for x in buyers if _balance(x[1]["id"]) == 3)
+    meal = _offer(cp, price=2)
+    assert all_at_once([lambda: c.post(f"/api/catalog/{meal['id']}/claim")] * 2) == [201, 409]
+    assert _balance(b["id"]) == 1 == _ledger_balance(b["id"])
+
+
 def test_the_poster_has_no_veto(register):
     """T6/T11: a listing is binding until withdrawn, so the endpoints that let a
     poster stand in the way are gone -- not merely unused."""
