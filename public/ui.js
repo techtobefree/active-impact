@@ -16,17 +16,22 @@ export function clear(node) { node.replaceChildren(); return node; }
 export function mount(...nodes) { const v = document.getElementById('view'); clear(v); v.append(...nodes.filter(Boolean)); return v; }
 
 // ---- formatting ----
+// Each made once: toLocaleString with options makes a formatter at every call (a third of a
+// millisecond), which a roster of 500 calls 4000 times; the words are the same.
+const DATE_TIME = new Intl.DateTimeFormat([], { dateStyle: 'medium', timeStyle: 'short' });
+const TIME = new Intl.DateTimeFormat([], { timeStyle: 'short' });
+const DATE = new Intl.DateTimeFormat([], { dateStyle: 'medium' });
 export function fmtDateTime(iso) {
   const d = new Date(iso);
-  return isNaN(d) ? '' : d.toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' });
+  return isNaN(d) ? '' : DATE_TIME.format(d);
 }
 export function fmtTime(iso) {
   const d = new Date(iso);
-  return isNaN(d) ? '' : d.toLocaleTimeString([], { timeStyle: 'short' });
+  return isNaN(d) ? '' : TIME.format(d);
 }
 export function fmtDate(iso) {
   const d = new Date(iso);
-  return isNaN(d) ? '' : d.toLocaleDateString([], { dateStyle: 'medium' });
+  return isNaN(d) ? '' : DATE.format(d);
 }
 export function fmtDuration(mins) {
   if (mins == null) return '';
