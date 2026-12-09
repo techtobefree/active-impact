@@ -164,6 +164,9 @@ test.describe('RSVP flow', () => {
     await expect(page.getByText(/you're checked in/i)).toBeVisible();
     await page.goBack();
     await expect(page).toHaveURL(/#\/projects$/);
+    // The list came back without the search: find the card again, as a shared dev
+    // database's Upcoming can hold a page of other live events ahead of it.
+    await findInFeed(page, title);
     await expect(card.getByRole('button', { name: /^check out$/i })).toBeVisible();
     await shot(page, testInfo, 'feed-checked-in');
     await expectNoGenericError(page);
