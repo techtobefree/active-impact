@@ -30,6 +30,9 @@ body {
   background: var(--bg);
   color: var(--ink);
   padding-bottom: calc(64px + env(safe-area-inset-bottom));
+  /* A word too long for its line (a title, a place, a caption typed without a space) breaks
+     there, rather than push the screen wider than the phone. */
+  overflow-wrap: anywhere;
 }
 a { color: var(--green); text-decoration: none; }
 h1, h2, h3 { margin: 0 0 .5rem; line-height: 1.25; }
