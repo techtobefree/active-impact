@@ -149,6 +149,9 @@ button, .act {
   background: var(--card); color: var(--ink);
   padding: .55rem .9rem; border-radius: 10px; font-weight: 600;
   display: inline-flex; align-items: center; justify-content: center; gap: .4rem;
+  /* A control's words are the app's: whole, never broken to fit a tight row as typed text
+     is (body), where "Following" in the feed's tabs broke as "Followin g". */
+  overflow-wrap: break-word;
 }
 button:active, .act:active { transform: translateY(1px); }
 button:disabled { opacity: .5; cursor: default; }

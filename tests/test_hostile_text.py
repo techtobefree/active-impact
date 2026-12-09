@@ -105,3 +105,34 @@ def test_what_people_type_is_words_on_every_screen_and_no_wider_than_the_phone(r
                 phone.emulate_media(media="screen")
     wrong = {where: s for where, s in seen.items() if s["ran"] or s["drawn"] or s["wider"] > 0}
     assert not wrong, wrong
+
+
+# Every word of a button or a button-like link whose letters land on two lines.
+SPLIT = """() => [...document.querySelectorAll('#view button, #view .act')].flatMap((b) => {
+  const w = document.createTreeWalker(b, NodeFilter.SHOW_TEXT), out = [];
+  for (let n; (n = w.nextNode());) for (const m of n.data.matchAll(/\\S{2,}/g)) {
+    const r = document.createRange(); r.setStart(n, m.index); r.setEnd(n, m.index + m[0].length);
+    const tops = [...r.getClientRects()].filter((x) => x.width).map((x) => x.top);
+    if (tops.length && Math.max(...tops) - Math.min(...tops) > 4) out.push(m[0]);
+  }
+  return out;
+})"""
+
+
+def test_a_controls_words_stay_whole_on_the_phone(register, phone):
+    """Typed text breaks anywhere to fit the phone (body); the app's own words on a button
+    or a tab never do: "Following" in the feed's tabs broke as "Followin g" on a 390 phone."""
+    from tests.conftest import choose_name
+    from tests.test_plain_words import _phone_guest
+
+    rosa, me = _phone_guest(phone)
+    choose_name(phone, "Rosa Delgado")
+    project = make_project(rosa, title="Govalle Park creek cleanup", location_text="Govalle Park pavilion")
+    ev = first_event(project)
+    for route in ("#/", f"#/projects/{project['id']}", f"#/events/{ev['id']}", f"#/events/{ev['id']}/lead",
+                  "#/catalog", "#/wallet", "#/me", f"#/u/{me['id']}"):
+        phone.goto("/" + route)
+        phone.wait_for_function("document.querySelector('#view').children.length"
+                                " && !document.querySelector('#view .spinner')")
+        phone.wait_for_timeout(400)
+        assert phone.evaluate(SPLIT) == [], route
