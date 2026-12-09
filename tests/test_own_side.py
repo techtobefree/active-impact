@@ -41,12 +41,12 @@ def _project_of(ev):
 
 
 def _signed_in(phone, register, name="june"):
-    """The phone, signed in to an account of its own, the app opened afresh on it."""
+    """The phone, signed in to an account of its own. The app's own guest is made first
+    (_phone_guest waits for it): its boot mints the guest after the page has loaded, and an
+    account put in before that lands would be overwritten by it, the phone left a guest."""
     _client, me, token = register(name, display_name="June Whitaker")
-    phone.goto("/#/")
+    _phone_guest(phone)
     _session(phone, token, me)
-    phone.reload()
-    phone.locator("#bell[data-count]").wait_for(state="attached")
     return me
 
 
