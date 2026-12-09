@@ -47,24 +47,26 @@ def _event_code_check_in(client, ev):
     assert r.status_code in (200, 201), r.text
 
 
-def _lines(phone, locator):
-    """How many lines the element's text takes on this screen. The live roster may
-    redraw between finding the element and measuring it, leaving a detached node
-    with no lines at all: measure again until it is the one on screen."""
-    for _ in range(50):
-        n = locator.evaluate(
-            """(n) => {
-              const r = document.createRange(); r.selectNodeContents(n);
-              const half = parseFloat(getComputedStyle(n).fontSize) / 2;
-              const tops = [];
-              for (const b of r.getClientRects()) if (!tops.some((t) => Math.abs(t - b.top) < half)) tops.push(b.top);
-              return tops.length;
-            }"""
-        )
-        if n:
-            return n
-        phone.wait_for_timeout(100)
-    return 0
+def _row_lines(phone, name):
+    """How many lines the roster row's name and its pill each take on this screen.
+
+    Found and measured in one task in the page: the lead screen redraws its roster
+    once just after it opens (the stream's catch-up, app/live.py changes()), and a
+    node found in one call and measured in the next may be the one it replaced."""
+    return phone.evaluate(
+        """(name) => {
+          const lines = (n) => {
+            const r = document.createRange(); r.selectNodeContents(n);
+            const half = parseFloat(getComputedStyle(n).fontSize) / 2;
+            const tops = [];
+            for (const b of r.getClientRects()) if (!tops.some((t) => Math.abs(t - b.top) < half)) tops.push(b.top);
+            return tops.length;
+          };
+          const link = [...document.querySelectorAll('.card.row a')].find((a) => a.textContent === name);
+          return { name: lines(link), pill: lines(link.closest('.card.row').querySelector('.pill')) };
+        }""",
+        name,
+    )
 
 
 def _worked(client, ev, minutes):
@@ -94,8 +96,7 @@ def test_rosas_roster_after_an_event_code_check_in_reads_in_one_pass(register, p
     expect(row).to_contain_text("Self check-in")
     text = row.inner_text()
     assert not re.search(r"self-reported|verified", text, re.I), text
-    assert _lines(phone, row.get_by_role("link", name="June Whitaker")) == 1
-    assert _lines(phone, row.locator(".pill")) == 1
+    assert _row_lines(phone, "June Whitaker") == {"name": 1, "pill": 1}
 
 
 def test_a_peer_check_in_is_named_for_that(register, phone):
