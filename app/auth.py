@@ -331,8 +331,12 @@ def _merge(c, guest_id: int, account_id: int) -> None:
     from app import tokens  # tokens imports this module
 
     ids = {"g": guest_id, "a": account_id}
-    # Its sessions proved only the guest; the caller hands the device a new one.
+    # Its sessions proved only the guest; the caller hands the device a new one. A sign-in
+    # of the same guest sent twice waits here, on the session the other one deletes, and
+    # then finds the guest merged already: nothing is left to carry.
     c.execute("DELETE FROM sessions WHERE user_id = %(g)s", ids)
+    if not c.execute("SELECT 1 FROM users WHERE id = %(g)s", ids).fetchone():
+        return
     for table, x, y in _BETWEEN:
         c.execute(f"DELETE FROM {table} WHERE ({x}, {y}) IN ((%(g)s, %(a)s), (%(a)s, %(g)s))", ids)
     # One person checked in twice at one event: the earlier check-in stands.

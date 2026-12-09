@@ -195,3 +195,73 @@ def test_what_both_already_had_is_kept_once(api, register):
     open_rows = db.query("SELECT checked_in_at FROM participations "
                          "WHERE user_id = %s AND checked_out_at IS NULL", (j,))
     assert [x["checked_in_at"] for x in open_rows] == [first]
+
+
+# ---- at the same moment as something else ---------------------------------------------
+
+def _balances(*uids):
+    return [db.query_one("SELECT balance FROM users WHERE id = %s", (u,))["balance"] for u in uids]
+
+
+def test_a_sign_in_sent_twice_merges_once_and_both_answers_sign_in(api, register, monkeypatch):
+    """Ken taps Sign in on two tabs of one guest at once (or a retry): one merge, and the
+    other answer signs him in too, never a 500. Played as it races: the second request's
+    password check comes while the first is checking his, and the second merges first."""
+    from app import auth, tokens
+
+    _ken, k, _ = register("ken")
+    guest, g = _guest(api)
+    with db.tx() as c:
+        tokens.mint(c, k["id"], 2)
+        tokens.mint(c, g["id"], 3)
+    real, answers = auth._check_password, []
+
+    def check_while_the_other_merges(password, hashed):
+        monkeypatch.setattr(auth, "_check_password", real)
+        answers.append(_merge(guest, "ken@test.local"))
+        return real(password, hashed)
+
+    monkeypatch.setattr(auth, "_check_password", check_while_the_other_merges)
+    answers.append(_client_raising_nothing(guest).post(
+        "/api/auth/convert", json={"email": "ken@test.local", "password": "password123"}))
+
+    assert [a.status_code for a in answers] == [200, 200], [a.text for a in answers]
+    for a in answers:
+        assert _client(a.json()["token"]).get("/api/me").json()["id"] == k["id"]
+    assert db.query_one("SELECT count(*) AS n FROM users WHERE id = %s", (g["id"],))["n"] == 0
+    assert _balances(k["id"]) == [5] and _ledger_sum(k["id"]) == 5
+
+
+def test_a_leaders_check_out_of_a_guest_who_signs_in_meanwhile_mints_to_the_account(api, register, monkeypatch):
+    """Rosa checks out Ken, still a guest on his phone, from her roster, just as he signs
+    in there: her check-out read the check-in as the guest's, and the merge made it the
+    account's before her check-out wrote. The tokens go to the account, whose check-in it
+    is now, and the ledger agrees with every wallet."""
+    from app import checkin
+
+    rosa, _r, _ = register("rosa")
+    _ken, k, _ = register("ken")
+    guest, g = _guest(api)
+    ev = _project(rosa, "Creek cleanup", minutes=120)["events"][0]
+    assert check_in(guest, f"/api/events/{ev['id']}/checkin").status_code == 200
+    db.query("UPDATE participations SET checked_in_at = now() - interval '61 minutes'")
+    pid = db.query_one("SELECT id FROM participations")["id"]
+    real = checkin.is_leader
+
+    def lead_while_ken_signs_in(project_id, user_id):
+        assert _merge(guest, "ken@test.local").status_code == 200
+        return real(project_id, user_id)
+
+    monkeypatch.setattr(checkin, "is_leader", lead_while_ken_signs_in)
+    r = _client_raising_nothing(rosa).post(f"/api/participations/{pid}/checkout")
+
+    assert r.status_code == 200, r.text
+    assert _balances(k["id"]) == [1] and _ledger_sum(k["id"]) == 1
+    assert db.query_one("SELECT user_id FROM participations WHERE id = %s", (pid,))["user_id"] == k["id"]
+
+
+def _client_raising_nothing(client):
+    """The same session, answering a server error as the phone sees it, a 500."""
+    c = TestClient(app, raise_server_exceptions=False)
+    c.headers.update({"Authorization": client.headers["Authorization"]})
+    return c

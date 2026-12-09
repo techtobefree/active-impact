@@ -129,7 +129,7 @@ def do_checkout(c, participation: dict, actor_user_id: int | None = None,
                 at=None) -> dict | None:
     """Close an OPEN participation and mint its tokens, in the caller's tx.
 
-    ``participation`` must carry: id, user_id, checked_in_at, expected_minutes,
+    ``participation`` must carry: id, checked_in_at, expected_minutes,
     event_id, project_id (expected_minutes/event_id come from the participation's
     event; project_id is the event's project -- callers join to supply them).
     ``actor_user_id`` is who performed the checkout (self, or a leader/closer).
@@ -158,8 +158,10 @@ def do_checkout(c, participation: dict, actor_user_id: int | None = None,
     ).fetchone()
     if row is None:
         return None  # already checked out by a concurrent request
+    # The tokens go to whose check-in it is as it closes (row), not as the caller read it:
+    # a guest who signed in meanwhile made it the account's (auth._merge).
     if tokens > 0:
-        mint(c, participation["user_id"], tokens, participation_id=participation["id"])
+        mint(c, row["user_id"], tokens, participation_id=participation["id"])
     # Audit the real transition ONLY (never on the None path). A 0-minute /
     # 0-token checkout still logs -- the row records that it happened. Carries the
     # occurrence (event_id) and its project (project_id) for later reporting.
