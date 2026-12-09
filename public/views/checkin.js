@@ -48,7 +48,7 @@ export async function checkinView(code) {
       (body) => api('/checkin/' + encodeURIComponent(code) + '/agree', { method: 'POST', body }));
   }
   const root = el('<div class="stack"></div>');
-  root.append(summaryCard(project, event), waiverBox(waiver), action);
+  root.append(summaryCard(project, event), waiverBox(waiver, event), action);
   mount(root);
 }
 
@@ -88,7 +88,7 @@ export async function scanView(qrToken, eventId) {
   }
 
   const root = el('<div class="stack"></div>');
-  root.append(withWhoCard(project, event, person, isSelf), waiverBox(waiver), action);
+  root.append(withWhoCard(project, event, person, isSelf), waiverBox(waiver, event), action);
   mount(root);
 }
 
@@ -123,7 +123,8 @@ function summaryCard(project, event) {
   return c;
 }
 
-function waiverBox(waiver) {
+// The waiver, and while one can still check in here, that doing so agrees to it.
+function waiverBox(waiver, event) {
   const c = el('<div class="card stack"></div>');
   c.append(el('<div class="section-label">Volunteer waiver</div>'));
   const box = el('<div class="small"></div>');
@@ -135,7 +136,7 @@ function waiverBox(waiver) {
   // Public UGC → assign as text so any markup renders inert.
   box.textContent = (waiver && waiver.text) || 'No waiver text was provided for this project.';
   c.append(box);
-  c.append(el('<p class="muted small">By checking in you agree to the waiver above.</p>'));
+  if (!event.is_over) c.append(el('<p class="muted small">By checking in you agree to the waiver above.</p>'));
   return c;
 }
 
@@ -195,7 +196,7 @@ export async function eventCheckinView(eventId) {
       (await api(`/events/${ev.id}/checkin`, { method: 'POST', body })).my_open_participation);
   }
   const root = el('<div class="stack"></div>');
-  root.append(summaryCard(project, ev), waiverBox(waiver), action);
+  root.append(summaryCard(project, ev), waiverBox(waiver, ev), action);
   mount(root);
 }
 

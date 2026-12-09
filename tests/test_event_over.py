@@ -112,6 +112,31 @@ def test_kens_phone_on_a_closed_events_code_says_it_is_over_and_what_he_earned(r
     assert phone.get_by_role("button", name=re.compile("Confirm")).count() == 0
 
 
+def test_the_screen_of_an_event_over_asks_no_one_to_agree_by_checking_in(register, phone):
+    """Under the waiver, "By checking in you agree" only where one still can check in."""
+    from playwright.sync_api import expect
+
+    rosa, _r, _ = register("rosa")
+    ken, _me = _phone_guest(phone)
+    closed = _came_and_closed(rosa, ken)
+    live = first_event(make_project(rosa, title="Shoal Creek planting"))
+    over = first_event(make_project(rosa, title="Old Hall sort", starts_at=_at(hours=-5),
+                                    expected_minutes=60))
+    agree = "By checking in you agree to the waiver above."
+    view = phone.locator("#view")
+
+    phone.goto(f"/#/events/{live['id']}/checkin")
+    expect(view).to_contain_text(agree)
+    for screen in (f"/#/c/{closed['checkin_code']}", f"/#/s/{_qr_token(rosa)}/{closed['id']}",
+                   f"/#/events/{over['id']}/checkin"):
+        phone.goto("/#/")
+        expect(view).not_to_contain_text("Volunteer waiver")
+        phone.goto(screen)
+        expect(view).to_contain_text("This event is over")
+        expect(view).to_contain_text("Volunteer waiver")
+        expect(view).not_to_contain_text(agree)
+
+
 # ---- 2. an event over says Ended, and only that ----------------------------------------
 
 def _pills(phone, where):
@@ -163,7 +188,9 @@ def test_the_leaders_screen_of_an_event_over_offers_no_check_in(register, phone)
     expect(code).to_be_visible()
     expect(yourself).to_have_text("Check in yourself")
     expect(phone.get_by_role("button", name="Regenerate code")).to_be_visible()
+    expect(phone.get_by_role("button", name="Close event")).to_be_visible()
 
+    # Over with no one there: nothing left to close, closed or over by time both read Ended.
     for ev in (over, closed):
         phone.goto(f"/#/events/{ev['id']}/lead")
         expect(phone.locator("main")).to_contain_text("This event is over, so check-in is closed.")
@@ -171,6 +198,7 @@ def test_the_leaders_screen_of_an_event_over_offers_no_check_in(register, phone)
         expect(yourself).to_have_count(0)
         expect(phone.get_by_role("button", name="Regenerate code")).to_have_count(0)
         expect(phone.locator("main")).not_to_contain_text("Share the QR")
+        expect(phone.get_by_role("button", name="Close event")).to_have_count(0)
 
     # Someone still there can check out with the code, so it stays; no check-in with it.
     phone.goto(f"/#/events/{late['id']}/lead")
@@ -178,6 +206,7 @@ def test_the_leaders_screen_of_an_event_over_offers_no_check_in(register, phone)
     expect(phone.locator("main")).to_contain_text("Anyone still here can scan it to check out.")
     expect(yourself).to_have_count(0)
     expect(phone.get_by_role("button", name="Regenerate code")).to_have_count(0)
+    expect(phone.get_by_role("button", name="Close event")).to_be_visible()     # it checks Ken out
 
     # Rosa checked in herself: the link says what it does now.
     _event_code_check_in(rosa, live)

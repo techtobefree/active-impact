@@ -958,8 +958,9 @@ export async function leadView(eventId) {
   whoWrap.append(spinner());
   root.append(whoLabel, whoWrap);
 
-  // ---- close event ----
-  if (ev.status === 'open') {
+  // ---- close event ---- only while it does something: the event not over, or someone still
+  // checked in to check out (the QR's own condition). Over with no one here, it reads Ended already.
+  if (ev.status === 'open' && (!ev.is_over || ev.checked_in_count)) {
     const closeBtn = el('<button class="act del block" style="margin-top:1rem">Close event</button>');
     closeBtn.onclick = async () => {
       if (!confirm('Close this event? This checks out everyone still on site and marks it completed.')) return;

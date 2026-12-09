@@ -107,12 +107,13 @@ test.describe('RSVP flow', () => {
     await expect(page.getByText(/you're checked in/i)).toBeVisible();
     const eventId = page.url().match(/#\/events\/(\d+)\/checkin/)[1];
 
-    // The organizer moves the event 4 hours back: it is over, and she never left.
+    // The organizer moves the event 3 hours back: it is over (2 hours planned), and she never
+    // left; short of auto-checkout, at twice its planned time (4 hours).
     await page.evaluate(async (ev) => {
       const r = await fetch(`/api/events/${ev}`, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + localStorage.getItem('ai_token') },
-        body: JSON.stringify({ starts_at: new Date(Date.now() - 4 * 3600e3).toISOString() }),
+        body: JSON.stringify({ starts_at: new Date(Date.now() - 3 * 3600e3).toISOString() }),
       });
       if (!r.ok) throw new Error('PATCH ' + r.status);
     }, eventId);
