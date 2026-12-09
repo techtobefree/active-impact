@@ -6,6 +6,7 @@ import {
 } from '../ui.js';
 import { refresh, refreshMe } from '../app.js';
 import { phoneCard } from './social.js';
+import { nameFirst } from '../name.js';
 
 // ---- shared card bits -------------------------------------------------------
 
@@ -177,6 +178,7 @@ export async function newView() {
         body.kind = kind;
         // Offers must carry price_tokens (0 allowed); needs must omit it.
         if (kind === 'need') delete body.price_tokens;
+        if (!(await nameFirst())) return;
         const item = await api('/catalog', { body });
         location.hash = `#/catalog/${item.id}`;
       },
@@ -371,6 +373,7 @@ function offerViewerCard(id, detail) {
   const label = again ? `Claim another${price}` : `Claim${free ? ' (free)' : price}`;
   const claim = el(`<button class="act primary block">${esc(label)}</button>`);
   claim.onclick = async () => {
+    if (!(await nameFirst())) return;
     // Free or priced, it is settled the moment it is made: ask first.
     const told = `${giver} will be told it's yours to collect.`;
     const ask = free

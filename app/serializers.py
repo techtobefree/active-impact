@@ -48,6 +48,9 @@ def me_shape(row: dict) -> dict:
     """
     shape = {k: row[k] for k in ("id", "email", "display_name", "bio", "balance", "created_at")}
     shape["is_guest"] = row["email"] is None
+    # Whether this name is one they chose: a guest under the name made up for it
+    # is asked for its own before it acts where others see (public/name.js).
+    shape["name_chosen"] = bool(row["name_chosen"])
     # Whether the bell counts anything (SOCIAL.md S7). Private view only -- how I
     # want to be nudged is nobody else's business.
     shape["notify_activity"] = bool(row["notify_activity"])

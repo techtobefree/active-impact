@@ -1,10 +1,10 @@
-"""sim/smoke: the check-in path, end to end, in a fresh world (sim/README.md, "Smoke"). Rosa, a
-leader on an iPhone, posts a project with an event and a waiver and shares it by text; Ken, a guest
-on an Android phone, opens the link, RSVPs, at the park at the time scans Rosa's code, agrees to
-the waiver, logs a service with a photo, checks out after the event's time has passed, and holds
-the tokens for the hours. It drives sim/world and sim/act as a run does, printing each step and
-what came back. The first step that goes wrong stops it, loudly, and leaves its world up to look
-at; when all pass it stops the world (its folder and database stay)."""
+"""sim/smoke: the check-in path, end to end, in a fresh world (sim/README.md, "Smoke"). Rosa, a leader
+on an iPhone, posts a project with an event and a waiver and shares it by text; Ken, a guest on an
+Android phone, opens the link, RSVPs under the name he puts when the app asks, at the park at the
+time scans Rosa's code, agrees to the waiver, logs a service with a photo, checks out after the
+event's time has passed, and holds the tokens for the hours. It drives sim/world and sim/act as a
+run does, printing each step and what came back. The first step that goes wrong stops it, loudly,
+and leaves its world up to look at; when all pass it stops the world (its folder and database stay)."""
 import datetime as dt
 import re
 import subprocess
@@ -104,6 +104,10 @@ def smoke(day: dt.date):
     act("ken", "goto", link[0], expect=r"/#/projects/\d+")
     act("ken", "look", expect="Govalle Park creek cleanup")
     act("ken", "click", "RSVP")
+    step("the app says the name it made up for him and he puts his own")
+    act("ken", "look", expect=r"# People will see you as \w+ \w+")
+    act("ken", "type", "e.g. June Whitaker", "Ken Okafor")
+    act("ken", "click", "Use this name")
     act("ken", "look", expect=r'button "✓ Going"')  # check-in opens at 9
 
     step("10 am: both at the park; Rosa holds up the event's code")
@@ -112,6 +116,7 @@ def smoke(day: dt.date):
     act("ken", "place", "Govalle Park", expect="Ken is at Govalle Park")
     act("rosa", "click", "Open event", expect=r"/#/events/\d+")
     act("rosa", "click", "Manage event", expect=r"/#/events/\d+/lead")
+    act("rosa", "look", expect="Ken Okafor")   # who is coming, by the name he put
     act("rosa", "scroll", "Check-in QR code")
 
     step("Ken taps Check in, lets the app use the camera, and points it at Rosa's phone")

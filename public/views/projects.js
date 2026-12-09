@@ -11,6 +11,7 @@ import {
 import { recordStrip, recordFeed } from './records.js';
 import { activityCard } from './social.js';
 import { scanQR, parseScan } from '../scan.js';
+import { nameFirst } from '../name.js';
 import { refresh, refreshMe } from '../app.js';
 
 // ---- shared helpers ---------------------------------------------------------
@@ -151,8 +152,10 @@ function actionEl(evt, onDone, { stopNav = false } = {}) {
   btn.onclick = async (e) => {
     guard(e);
     btn.disabled = true;
-    try { await api(`/events/${evt.id}/rsvp`, { method: 'POST' }); onDone(); }
-    catch (err) { btn.disabled = false; toastErr(err); }
+    try {
+      if (!(await nameFirst())) { btn.disabled = false; return; }
+      await api(`/events/${evt.id}/rsvp`, { method: 'POST' }); onDone();
+    } catch (err) { btn.disabled = false; toastErr(err); }
   };
   return btn;
 }
@@ -374,6 +377,7 @@ export async function newView() {
     onSubmit: async (body) => {
       if (body.starts_at) body.starts_at = new Date(body.starts_at).toISOString();
       if (coords) { body.lat = coords.lat; body.lon = coords.lon; }
+      if (!(await nameFirst())) return;
       const proj = await api('/projects', { body });
       location.hash = '#/projects/' + proj.id;
     },

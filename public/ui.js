@@ -62,7 +62,7 @@ export function spinner() { return el('<div class="spinner">Loading…</div>'); 
 const ERRORS = {
   offline: "You're offline — check your connection.",
   unauthorized: 'Your session expired — sign in again.',
-  email_taken: 'An account with this email already exists — sign in instead.',
+  email_taken: 'That email already has an account. Sign in instead.',
   invalid_credentials: 'Wrong email or password.',
   auth_required: 'Please sign in.',
   invalid_token: 'Your session expired — sign in again.',

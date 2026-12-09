@@ -9,6 +9,7 @@ import {
   el, esc, mount, clear, spinner, emptyState, avatarEl,
   toast, toastErr, errMessage, fmtDate, fmtDateTime, resizeImage, getPosition,
 } from '../ui.js';
+import { nameFirst } from '../name.js';
 
 const PAGE = 20; // feed page size (server caps limit at 100)
 
@@ -381,6 +382,7 @@ export async function logView(eventId) {
     const label = post.textContent;
     post.textContent = '…';
     try {
+      if (!(await nameFirst())) { post.disabled = false; post.textContent = label; return; }
       const body = {
         caption: cap.value.trim(), content_type: 'image/jpeg', data_base64: dataB64,
       };

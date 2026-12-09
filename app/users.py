@@ -60,6 +60,8 @@ def update_me(body: MeUpdate, user: dict = Depends(current_user)):
     # Keys come from MeUpdate's fixed field set, never raw user input -> safe to
     # interpolate into the SET clause; values stay parameterized.
     sets = ", ".join(f"{k} = %s" for k in fields)
+    if "display_name" in fields:
+        sets += ", name_chosen = true"   # put, even the made-up one kept: chosen (F8)
     params = list(fields.values()) + [user["id"]]
     with db.tx() as c:
         row = c.execute(

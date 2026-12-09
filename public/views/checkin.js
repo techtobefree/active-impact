@@ -21,6 +21,7 @@ import {
   el, mount, esc, spinner, toast, toastErr, errMessage, fmtDateTime, fmtDuration,
 } from '../ui.js';
 import { scanQR, parseScan } from '../scan.js';
+import { nameFirst } from '../name.js';
 import { refresh, refreshMe, scanReturnHash } from '../app.js';
 
 export async function checkinView(code) {
@@ -157,6 +158,7 @@ function renderAgree(container, event, waiver, project, post, {
   btn.onclick = async () => {
     btn.disabled = true;
     try {
+      if (!(await nameFirst())) { btn.disabled = false; return; }
       const p = await post({ waiver_id: waiver.id });
       renderCheckedIn(container, project, p.id, p.checked_in_at, p.attested);
     } catch (e) {

@@ -5,7 +5,7 @@ import {
   fmtDate, emptyState, errMessage, isStandalone, doInstall,
 } from '../ui.js';
 import { refresh, refreshMe } from '../app.js';
-import { convertForm } from './auth.js';
+import { accountCard } from './auth.js';
 import { myRecords } from './records.js';
 import { activityFeed, upcomingSection, followTabs } from './social.js';
 
@@ -189,14 +189,14 @@ function guestMe(me) {
     },
   }));
 
-  // The convert card — the heart of the guest Me screen.
-  const save = el('<div class="card stack"></div>');
-  save.append(el('<h2 style="margin:0">Create an account to save your service</h2>'));
-  save.append(el('<p class="muted" style="margin:0">Your logs, cheers and handle come with you. Already have an account? We’ll sign you in and bring them along.</p>'));
-  save.append(convertForm({ onSuccess: () => { toast('Account saved 🎉'); refresh(); } }));
+  // The account card, the heart of the guest Me screen.
+  // Create account, and a Sign in of its own, right under who they are.
+  const save = accountCard({
+    onSuccess: (_data, mode) => { toast(mode === 'signin' ? 'Signed in' : 'Account saved 🎉'); refresh(); },
+  });
 
   const root = el('<div class="stack"></div>');
-  root.append(summary, followTabs(me), save, appearanceCard(), myLogSection());
+  root.append(summary, save, followTabs(me), appearanceCard(), myLogSection());
   mount(root);
 }
 

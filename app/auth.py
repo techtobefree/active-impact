@@ -119,10 +119,13 @@ class LoginIn(BaseModel):
 
 class ConvertIn(BaseModel):
     """Attach-or-merge a guest into a real account. Reuses RegisterIn's rules:
-    email regex/lowercase/length and password 1-72; display_name is optional."""
+    email regex/lowercase/length and password 1-72; display_name is optional.
+    ``sign_in`` asks for the merge only: an email with no account is refused,
+    never made into a new one."""
     email: str
     password: str
     display_name: str | None = None
+    sign_in: bool = False
 
     @field_validator("email")
     @classmethod
@@ -213,8 +216,8 @@ def guest(authorization: str | None = Header(default=None)):
             return {"token": token, "user": me_shape(row)}
     with db.tx() as c:
         user = c.execute(
-            "INSERT INTO users(email, password_hash, display_name, qr_token) "
-            "VALUES (NULL, NULL, %s, %s) RETURNING *",
+            "INSERT INTO users(email, password_hash, display_name, name_chosen, qr_token) "
+            "VALUES (NULL, NULL, %s, false, %s) RETURNING *",
             (_new_handle(), new_qr_token()),
         ).fetchone()
         new_token = _new_session(c, user["id"])
@@ -231,6 +234,8 @@ def convert(body: ConvertIn, user: dict = Depends(current_user)):
     - email TAKEN -> verify the existing account's password; on match, MERGE
       everything of the guest's into it (one tx, _merge), retire the guest, and
       return a NEW session for the EXISTING account. Mismatch -> 401.
+    - sign_in: only the MERGE. An email with no account -> 401, as a wrong
+      password is, so a mistyped sign-in never makes an account.
     """
     if user["email"] is not None:
         raise api_error(409, "not_a_guest")
@@ -239,6 +244,8 @@ def convert(body: ConvertIn, user: dict = Depends(current_user)):
         "SELECT * FROM users WHERE lower(email) = %s", (body.email,)
     )
 
+    if existing is None and body.sign_in:
+        raise api_error(401, "invalid_credentials")
     if existing is None:
         # ATTACH: this guest row gains credentials and becomes real (same id).
         try:
@@ -246,7 +253,8 @@ def convert(body: ConvertIn, user: dict = Depends(current_user)):
                 if body.display_name:
                     row = c.execute(
                         "UPDATE users SET email = %s, password_hash = %s, "
-                        "display_name = %s, updated_at = now() WHERE id = %s RETURNING *",
+                        "display_name = %s, name_chosen = true, updated_at = now() "
+                        "WHERE id = %s RETURNING *",
                         (body.email, _hash_password(body.password), body.display_name, guest_id),
                     ).fetchone()
                 else:

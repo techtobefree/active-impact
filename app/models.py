@@ -59,6 +59,10 @@ class User(Base):
     email: Mapped[str | None] = mapped_column(Text, nullable=True)  # lowercased, private -- never in public shapes
     password_hash: Mapped[str | None] = mapped_column(Text, nullable=True)  # bcrypt
     display_name: Mapped[str] = mapped_column(Text, nullable=False)  # public identity (1-60 chars, non-unique)
+    # False only for a guest still under the name made up for it: the app asks it
+    # for its own before it acts where others see (public/name.js). Any name put
+    # through PATCH /me, the made-up one kept included, is chosen.
+    name_chosen: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default="true")
     bio: Mapped[str] = mapped_column(Text, nullable=False, server_default="")
     balance: Mapped[int] = mapped_column(Integer, nullable=False, server_default="0")  # cached ledger sum
     # My permanent, opaque, public handle -- the only thing my personal QR carries

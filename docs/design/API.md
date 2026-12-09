@@ -33,7 +33,7 @@
 | `POST /api/auth/register` | `{email, password, display_name}` → **201** `{token, user}` (auto-login; email lowercased/trimmed; `display_name` **required** — the public identity) | 409 `email_taken`; 422 pattern/length |
 | `POST /api/auth/login` | `{email, password}` → `{token, user}` (also deletes this user's expired sessions — D19) | 401 `invalid_credentials` (same code whether the account exists or not) |
 | `POST /api/auth/guest` | — → **201** `{token, user}`. Silently create an anonymous account (`email`/`password_hash` NULL) with an auto "Adjective Animal" handle + session. **No auth required.** Idempotent-ish: if a still-valid token is presented, that same `{token, user}` is returned (no spare guest) | — |
-| `POST /api/auth/convert` | `{email, password, display_name?}` → `{token, user}`. **Authed as the guest** (D7 / §4). `email` **free** → attach email/password(+display_name) to this same guest row (same id, records intact); `email` **taken** → verify the existing account's password, MERGE everything of the guest's into it (the account's own copy wins where both have one), retire the guest, return a session for the **existing** account. Reuses RegisterIn validators | 401 `invalid_credentials` (taken email, wrong password); 409 `not_a_guest` (a real account may not convert); 409 `email_taken` (lost a create race); 422 email/password shape |
+| `POST /api/auth/convert` | `{email, password, display_name?, sign_in?}` → `{token, user}`. **Authed as the guest** (D7 / §4). `email` **free** → attach email/password(+display_name) to this same guest row (same id, records intact); `email` **taken** → verify the existing account's password, MERGE everything of the guest's into it (the account's own copy wins where both have one), retire the guest, return a session for the **existing** account. `sign_in: true` is the merge alone: an email with no account is refused, never attached. Reuses RegisterIn validators | 401 `invalid_credentials` (taken email, wrong password; with `sign_in`, an email with no account too); 409 `not_a_guest` (a real account may not convert); 409 `email_taken` (lost a create race); 422 email/password shape |
 | `POST /api/auth/logout` | — → **204** (deletes the presented session row) | — |
 
 `user` here = `/api/me` shape below (it now also carries `is_guest`). A guest's
@@ -46,8 +46,8 @@ and injects it into every protected handler.
 
 | Endpoint | → Response | Errors |
 |---|---|---|
-| `GET /api/me` | `{id, email, display_name, bio, balance, created_at, is_guest, qr_token}` (email appears **only** here; `is_guest` = `email IS NULL`; a guest's email is JSON `null`; `qr_token` is my permanent opaque handle — private view only, so a code is only ever handed out by its owner — CHECKIN_PROOF.md §3) | — |
-| `PATCH /api/me` | body `{display_name?, bio?}` → updated me (bumps `updated_at`) | 422 |
+| `GET /api/me` | `{id, email, display_name, bio, balance, created_at, is_guest, name_chosen, qr_token}` (email appears **only** here; `is_guest` = `email IS NULL`; `name_chosen` false only for a guest still under the name made up for it, which the app asks for its own before it acts where others see (SERVICE_LOG.md §4, F8); a guest's email is JSON `null`; `qr_token` is my permanent opaque handle — private view only, so a code is only ever handed out by its owner — CHECKIN_PROOF.md §3) | — |
+| `PATCH /api/me` | body `{display_name?, bio?}` → updated me (bumps `updated_at`); a `display_name` put, even the same one, makes `name_chosen` true | 422 |
 | `GET /api/users/{user_id}` | **user_public** (includes stats; NO balance, NO email) | 404 |
 
 ## Projects — `app/projects.py`

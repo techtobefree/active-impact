@@ -111,6 +111,14 @@ exactly like login. From then on the guest is "logged in" and can post/cheer.
 
 **Rename.** Guests (and real users) rename via the existing `PATCH /api/me {display_name}`.
 
+**The name they did not choose (F8).** A guest's made-up name is not one they chose
+(`users.name_chosen` false, set only by `POST /auth/guest`). The first time a guest does
+something others will see as theirs (posts a project, an offer or a need, RSVPs, checks in,
+claims, logs a service), the app says the name it will show and lets them put their own,
+right there, once: `nameFirst()` in `public/name.js`, the one ask each of those places makes.
+Whatever they put goes through `PATCH /me {display_name}`, which marks it chosen, the made-up
+name kept included. Someone who chose a name, and anyone with an account, is never asked.
+
 **Convert (D7).** `POST /api/auth/convert` (authed as the guest) `{email, password, display_name?}`:
 - `email` free → set `email`, `password_hash`, optional `display_name` on the current
   guest row → it is now a real account. Same id, same records. Return a fresh session.
@@ -120,16 +128,18 @@ exactly like login. From then on the guest is "logged in" and can post/cheer.
   + its sessions, and return a session for
   the **existing** account. If it doesn't match → `401 invalid_credentials` (do not reveal
   which case it was beyond "wrong password for that email").
+- `sign_in: true` asks for the merge alone: an email with no account is `401
+  invalid_credentials` as a wrong password is, so a mistyped sign-in never makes an account.
 - Never allow converting a guest that would collide on `display_name` — handles are
   non-unique already, so no constraint issue.
 
-**Login while holding a guest.** The Sign-in screen posts to `convert` (not `login`) when
-a guest token is present, so a returning real user's device-local guest logs merge into
+**Login while holding a guest.** The Sign-in screen posts to `convert` with `sign_in`
+(not `login`) when a guest token is present, so a returning real user's device-local guest logs merge into
 their real account automatically. `POST /api/auth/login` remains for completeness but the
 guest-first UI routes through `convert`.
 
 **`me_shape`** gains `is_guest: (email is None)` so the UI can show the "Create account to
-save your history" nudge. Guests have `balance` 0 and no email; never expose a null email
+save your history" nudge, and `name_chosen` so it knows whether to ask a guest for its name. Guests have `balance` 0 and no email; never expose a null email
 as a string.
 
 ### 4.1 Handle + avatar generation (server-side)

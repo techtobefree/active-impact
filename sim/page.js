@@ -274,8 +274,9 @@
       n.childNodes.forEach((c) => walk(c, struck || /line-through/.test(cs.textDecorationLine)));
       if (block) flush();
     };
-    // A layer over the whole screen (the app's scanner, a code held up) is all a person sees.
-    const cover = [...document.body.children].reverse().find((e) => {
+    // A layer over the whole screen (the app's scanner, a code held up, a dialog over the dimmed
+    // page) is all a person sees.
+    const cover = document.querySelector('dialog:modal') || [...document.body.children].reverse().find((e) => {
       if (getComputedStyle(e).position !== 'fixed' || !seen(e)) return false;
       const r = e.getBoundingClientRect();
       return r.width >= innerWidth * 0.9 && r.height >= innerHeight * 0.9;

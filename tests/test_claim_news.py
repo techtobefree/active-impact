@@ -14,6 +14,7 @@ import time
 import pytest
 
 from app import db, tokens
+from tests.conftest import choose_name
 
 
 def _offer(client, title="Day-old bread", price=0, quantity=None):
@@ -193,6 +194,7 @@ def _guest_claims(phone, item_id, accept=True):
         d.accept() if accept else d.dismiss()
 
     before = _claims_on(item_id)
+    choose_name(phone, "Denise")
     phone.on("dialog", answer)
     phone.goto(f"/#/catalog/{item_id}")
     phone.get_by_role("button", name=re.compile("^Claim")).click()
@@ -259,6 +261,7 @@ def test_a_priced_claim_says_the_same_and_what_it_cost(register, phone):
 def test_a_free_offer_posts_without_typing_a_price(phone):
     from playwright.sync_api import expect
 
+    choose_name(phone, "Hector")
     phone.goto("/#/catalog/new")
     phone.locator("input[name=title]").fill("Day-old bread")
     phone.get_by_role("button", name="Post", exact=True).click()
@@ -270,6 +273,7 @@ def test_a_free_offer_posts_without_typing_a_price(phone):
 def test_the_givers_bell_shows_who_claimed_what(register, phone):
     from playwright.sync_api import expect
 
+    choose_name(phone, "Hector")
     phone.goto("/#/catalog/new")         # the giver, on their phone, posts bread
     phone.locator("input[name=title]").fill("Day-old bread")
     phone.get_by_role("button", name="Post", exact=True).click()
@@ -314,6 +318,7 @@ def _post_bread(phone, price=None):
     """The phone (a guest) posts an offer, as the giver; returns its id."""
     from playwright.sync_api import expect
 
+    choose_name(phone, "Hector")
     phone.goto("/#/catalog/new")
     phone.locator("input[name=title]").fill("Day-old bread")
     if price is not None:

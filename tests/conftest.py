@@ -103,6 +103,21 @@ def check_in(client, path, headers=None):
     return client.post(path, json=body, headers=headers)
 
 
+def choose_name(page, name):
+    """The page's guest puts its own name, as the app asks it the first time it acts
+    where others see (F8, tests/test_known_name.py), so a test about something else
+    starts past that ask. Opens the app if it is not open yet."""
+    if page.url == "about:blank" or not page.evaluate("localStorage.getItem('ai_token')"):
+        page.goto("/#/")
+        page.wait_for_function("localStorage.getItem('ai_token')")
+    page.evaluate("""async (name) => {
+      const r = await fetch('/api/me', { method: 'PATCH', body: JSON.stringify({ display_name: name }),
+        headers: { 'Content-Type': 'application/json',
+                   Authorization: 'Bearer ' + localStorage.getItem('ai_token') } });
+      localStorage.setItem('ai_user', JSON.stringify(await r.json()));
+    }""", name)
+
+
 def soon():
     """A start for an event a test checks in to: ten minutes from now, so check-in is
     open (CHECKIN_OPENS_BEFORE) and the event is not over."""

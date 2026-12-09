@@ -1,88 +1,118 @@
-// "Save your log / Sign in" — a SINGLE convert flow (SERVICE_LOG.md §4, §7).
-// The app is always signed in (guest or real). This screen attaches credentials
-// to the current guest, OR — if the email already exists and the password is
-// right — signs into that account and MERGES the guest's logs into it.
-// POST /auth/convert: 401 = wrong password for an existing email; 409 not_a_guest
-// (already real) -> just go home; 422 = bad shape (surfaced per field by addForm).
+// Create account, or Sign in: one convert flow (SERVICE_LOG.md §4, §7), two forms.
+// The app is always signed in (guest or real), so both post to /auth/convert from
+// the guest you are. Create account attaches credentials to this guest (or, when
+// the email has an account and the password is right, signs into it); Sign in only
+// signs in (sign_in), so a mistyped email never makes an account. Either way what
+// the guest did comes along. No password reset: the app sends no mail.
+// POST /auth/convert: 401 = wrong email or password; 409 not_a_guest (already real)
+// -> just go home; 422 = bad shape (surfaced per field by addForm).
 import { api, setSession, currentUser, getToken, popReturn, peekReturn } from '../api.js';
-import { el, mount, addForm } from '../ui.js';
+import { el, esc, mount, addForm } from '../ui.js';
 import { ensureSession, refreshMe } from '../app.js';
 
 // Live guards for the traps real users hit: stray spaces (often re-inserted by
 // autofill) and phone auto-capitalization in the email field.
 const emailField = {
   name: 'email', label: 'Email', required: true, placeholder: 'you@example.com',
-  attrs: { autocapitalize: 'none', autocorrect: 'off', spellcheck: 'false', inputmode: 'email' },
+  attrs: { autocapitalize: 'none', autocorrect: 'off', spellcheck: 'false', inputmode: 'email', autocomplete: 'email' },
   transform: (v) => v.toLowerCase().replace(/\s+/g, ''),
   validate: (v) => {
     if (v.length > 254) return 'At most 254 characters.';
     if (/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(v)) return null;
-    return "That doesn't look like an email address — e.g. jordan@example.com.";
+    return "That doesn't look like an email address, like jordan@example.com.";
   },
 };
-const displayField = {
-  name: 'display_name', label: 'Display name (optional)', placeholder: 'e.g. Jordan Kay',
-  hint: 'Leave blank to keep your current handle.',
-  validate: (v) => ([...v.trim()].length > 60 ? 'At most 60 characters.' : null),
+const displayField = () => {
+  const me = currentUser();
+  return {
+    name: 'display_name', label: 'Your name (optional)', placeholder: 'e.g. Jordan Kay',
+    hint: me && me.display_name ? `Leave it blank to keep ${me.display_name}.` : 'Leave it blank to keep the name you have.',
+    validate: (v) => ([...v.trim()].length > 60 ? 'At most 60 characters.' : null),
+  };
 };
-const passwordField = {
+const passwordField = (autocomplete) => ({
   name: 'password', label: 'Password', type: 'password', required: true, placeholder: 'your password',
+  attrs: { autocomplete },
   validate: (v) => {
-    const chars = [...v].length; // code points — what the server counts
+    const chars = [...v].length; // code points, what the server counts
     if (chars < 1) return 'Password is required.';
     if (chars > 72) return 'At most 72 characters.';
-    if (v !== v.trim()) return 'Starts or ends with a space — that’s easy to mistype later. Remove it.';
+    if (v !== v.trim()) return 'Starts or ends with a space, which is easy to mistype later. Remove it.';
     return null;
   },
-};
+});
 
-// The convert form node. Reused by #/login|#/register AND the Me "create account"
-// card. `onSuccess(data)` overrides the default (return-to navigation).
-export function convertForm({ title, onSuccess } = {}) {
-  const form = addForm({
-    title,
-    fields: [emailField, displayField, passwordField],
-    submit: 'Create account',
+// One form: mode 'create' or 'signin'. `onSuccess(data, mode)` overrides the
+// default (return-to navigation).
+function convertForm({ mode, onSuccess }) {
+  const signIn = mode === 'signin';
+  return addForm({
+    fields: signIn
+      ? [emailField, passwordField('current-password')]
+      : [emailField, displayField(), passwordField('new-password')],
+    submit: signIn ? 'Sign in' : 'Create account',
     onSubmit: async (body) => {
+      if (signIn) body.sign_in = true;
       try {
         // Convert turns THE GUEST YOU ARE into an account, so it needs a session.
         // On a cold open (or straight after sign-out) the guest mint can still be
-        // in flight while someone submits — wait for it rather than 401ing on a
+        // in flight while someone submits: wait for it rather than 401ing on a
         // filled-in form. Single-flight, so this never mints a spare guest.
         if (!getToken()) await ensureSession();
         const data = await api('/auth/convert', { body, authChallenge: true });
         setSession(data.token, data.user);
         await refreshMe();
-        if (onSuccess) onSuccess(data); else location.hash = popReturn();
+        if (onSuccess) onSuccess(data, mode); else location.hash = popReturn();
       } catch (e) {
-        // Already a real account (a rare race) — nothing to convert; go home.
+        // Already a real account (a rare race): nothing to convert; go home.
         if (e && e.detail === 'not_a_guest') { await refreshMe(); location.hash = '#/'; return; }
+        // Creating, a 401 can only mean the email has an account: say so, there.
+        if (!signIn && e && e.detail === 'invalid_credentials') throw { ...e, detail: 'email_taken' };
         throw e; // let addForm surface invalid_credentials / 422 per field
       }
     },
   });
-  form.querySelector('[name=email]')?.setAttribute('autocomplete', 'email');
-  form.querySelector('[name=password]')?.setAttribute('autocomplete', 'current-password');
-  return form;
 }
 
-// #/login and #/register both render this. A real user is redirected home by the
-// router; a guest stays and sees the form.
+// The account card: Create account or Sign in, each under its own heading, a tap
+// apart. The guest's Me and #/login|#/register show it.
+export function accountCard({ start = 'create', onSuccess } = {}) {
+  const card = el('<div class="card stack"></div>');
+  const SAY = {
+    create: ['Create an account to save your service', 'Your hours, posts and name come with you, on any phone or computer.',
+      'Already have an account?', 'Sign in', 'signin'],
+    signin: ['Sign in', 'With your account’s email and password. What you did here as a guest comes with you.',
+      'New here?', 'Create an account', 'create'],
+  };
+  const show = (mode) => {
+    const [title, line, ask, other, otherMode] = SAY[mode];
+    const swap = el(`<div class="row"><span class="muted grow">${esc(ask)}</span></div>`);
+    const btn = el(`<button class="act">${esc(other)}</button>`);
+    btn.onclick = () => show(otherMode);
+    swap.append(btn);
+    card.replaceChildren(
+      el(`<h2 style="margin:0">${esc(title)}</h2>`),
+      el(`<p class="muted" style="margin:0">${esc(line)}</p>`),
+      swap,
+      convertForm({ mode, onSuccess }),
+    );
+  };
+  show(start);
+  return card;
+}
+
+// #/login opens on Sign in, #/register on Create account. A real user is
+// redirected home by the router; a guest stays and sees the card.
 export async function convertView() {
   const me = currentUser();
   if (getToken() && me && me.is_guest === false) { location.hash = '#/'; return; }
 
-  const intro = el(`<div class="card stack">
-    <h1>Save your log</h1>
-    <p class="muted">New here? We’ll create your account. Already have one? We’ll sign you in and bring your logs with you.</p>
-  </div>`);
+  const root = el('<div class="stack"></div>');
   // Arrived via a scanned check-in QR? Reassure them the scan worked.
   if ((peekReturn() || '').startsWith('#/c/')) {
-    intro.append(el('<p class="banner info">✅ Your check-in code was scanned — save your account and we’ll take you straight to the waiver.</p>'));
+    root.append(el('<p class="banner info">✅ Your check-in code was scanned. Save your account and we’ll take you straight to the waiver.</p>'));
   }
-
-  const root = el('<div class="stack"></div>');
-  root.append(intro, convertForm());
+  root.append(accountCard({ start: location.hash === '#/register' ? 'create' : 'signin' }));
   mount(root);
 }
 

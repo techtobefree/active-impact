@@ -11,7 +11,7 @@ from __future__ import annotations
 import re
 from datetime import datetime, timedelta, timezone
 
-from tests.conftest import check_in
+from tests.conftest import check_in, choose_name
 from tests.test_rsvp import first_event, make_project
 
 
@@ -86,6 +86,7 @@ def test_the_button_says_you_are_going_and_takes_it_back(register, phone):
 
     owner, _o, _ = register("rosa_button")
     eid = first_event(make_project(owner, starts_at=_tomorrow()))["id"]
+    choose_name(phone, "June")
     phone.goto(f"/#/events/{eid}")
     phone.get_by_role("button", name="RSVP", exact=True).click()
 
@@ -104,6 +105,7 @@ def test_once_checkin_opens_you_are_still_going_and_can_check_in(register, phone
 
     owner, _o, _ = register("rosa_open")
     eid = first_event(make_project(owner))["id"]   # check-in open now
+    choose_name(phone, "June")
     phone.goto(f"/#/events/{eid}")
     phone.get_by_role("button", name="RSVP", exact=True).click()
     expect(phone.get_by_role("button", name="Check in", exact=True)).to_be_visible()
