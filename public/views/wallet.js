@@ -98,6 +98,8 @@ export async function walletView() {
     ]);
   } catch (e) {
     if (e && e.detail === 'unauthorized') throw e; // app.js already redirected
+    // Offline: the screen says so (app.js, errorCard), not an empty ledger it does not know.
+    if (e && e.offline) throw e;
     toastErr(e);
   }
 

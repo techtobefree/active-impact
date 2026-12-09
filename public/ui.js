@@ -153,7 +153,10 @@ export function pressed(btn, on) {
 }
 
 // ---- states ----
-export function emptyState(msg) { return el(`<div class="empty">${esc(msg)}</div>`); }
+// Offline (errMessage's words) marked .offline, so a screen says it once (style.css).
+export function emptyState(msg) {
+  return el(`<div class="empty${msg === ERRORS.offline ? ' offline' : ''}">${esc(msg)}</div>`);
+}
 export function spinner() { return el('<div class="spinner">Loading…</div>'); }
 
 // ---- error messages ----
@@ -288,14 +291,15 @@ export function addForm({ title, fields, submit = 'Save', onSubmit }) {
     let input;
     if (f.type === 'textarea') {
       input = el(`<textarea name="${esc(f.name)}" rows="${f.rows || 4}"${f.required ? ' required' : ''} placeholder="${esc(f.placeholder || '')}"></textarea>`);
-      if (f.value != null) input.value = f.value;
+      // As its default too: a field as it came is not typing (formIsDirty, app.js).
+      if (f.value != null) input.value = input.defaultValue = f.value;
     } else if (f.type === 'select') {
       input = el(`<select name="${esc(f.name)}"></select>`);
       input.innerHTML = (f.options || []).map((o) =>
         `<option value="${esc(o.value)}"${String(o.value) === String(f.value) ? ' selected' : ''}>${esc(o.text)}</option>`).join('');
     } else {
       input = el(`<input name="${esc(f.name)}" type="${f.type || 'text'}"${f.required ? ' required' : ''} placeholder="${esc(f.placeholder || '')}" />`);
-      if (f.value != null) input.value = f.value;
+      if (f.value != null) input.value = input.defaultValue = f.value;
       if (f.min != null) input.min = f.min;
       if (f.step != null) input.step = f.step;
     }

@@ -264,6 +264,9 @@ dialog.ask-name label { margin-top: 0; }
    guest's "kept on this phone or browser only" (keptHere, ui.js): once a screen, under the
    first card with a ✓ Going, not again under each one after it. */
 .card:has(.kept-here) ~ .card .kept-here, .card:has(.at-checkin) ~ .card .at-checkin { display: none; }
+/* Offline, each part of a screen that could not load says so (emptyState, ui.js): once a screen,
+   the first, as Me's My service over its My log. */
+#view :is(.offline, :has(.offline)) ~ .offline, #view :is(.offline, :has(.offline)) ~ * .offline { display: none; }
 /* What I did at an event still on (myOutcome, projects.js), in a card that is a link too. */
 .my-outcome { color: var(--ink); }
 .section-label .as-written { text-transform: none; }

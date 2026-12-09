@@ -231,8 +231,10 @@ export function refresh() { return render(); }
 //    never the old cached shell (belt-and-braces with the network-first SW).
 let BUILD = null;    // the build this page loaded with
 let latest = null;   // the build the server last said
+// Typing: a field's value other than what it came with (addForm sets both). Not a switch or a
+// choice, whose value is 'on' whatever it says (Me's Dark mode), and which a reload does not lose.
 function formIsDirty() {
-  return [...document.querySelectorAll('#view input, #view textarea')]
+  return [...document.querySelectorAll('#view input:not([type=checkbox]):not([type=radio]), #view textarea')]
     .some((i) => i.value !== '' && i.value !== i.defaultValue);
 }
 const stale = () => BUILD !== null && latest !== null && latest !== BUILD;
@@ -260,11 +262,19 @@ function listen() {
   stream = token && {
     token,
     stop: watch('/me/stream', (name, data) => {
-      if (name === 'version') sawBuild(data);
+      if (name === 'version') { sawBuild(data); backOnline(); }
       else if (name === 'unread') paintBell(data);
     }),
   };
 }
+
+// Back online, the browser's `online` or the page's stream connecting again (its first word is
+// the build): a screen that said it was offline, wherever its view put the words (errMessage, the
+// one place they are), loads again by itself. Never over typing (formIsDirty), as a new build.
+function backOnline() {
+  if (document.getElementById('view').textContent.includes(errMessage({ offline: true })) && !formIsDirty()) render();
+}
+window.addEventListener('online', backOnline);
 
 window.addEventListener('hashchange', render);
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(() => {});

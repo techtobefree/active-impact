@@ -2,7 +2,7 @@
 // opens offline. Shell assets are NETWORK-FIRST (fresh code always wins when
 // online; cache only serves offline), so clients can never get stuck on a stale
 // bundle. API calls bypass caching entirely.
-const SHELL = 'impact-shell-v43';
+const SHELL = 'impact-shell-v44';
 const ASSETS = [
   '/', '/index.html', '/style.css', '/app.js', '/api.js', '/ui.js', '/scan.js',
   '/views/auth.js', '/views/records.js', '/views/projects.js', '/views/checkin.js', '/views/social.js',
@@ -59,7 +59,9 @@ self.addEventListener('notificationclick', (e) => {
 self.addEventListener('fetch', (e) => {
   const { request } = e;
   if (request.method !== 'GET') return;
-  if (new URL(request.url).pathname.startsWith('/api')) return; // API: always network
+  // API: always network. '/api/', not '/api': the shell's own /api.js is cached like the rest
+  // (as '/api' it went to the network, failed offline, and the app never started: Loading…).
+  if (new URL(request.url).pathname.startsWith('/api/')) return;
   // Network-first: serve fresh code whenever online, refresh the cache as we go,
   // and fall back to the cached shell only when the network fails (offline).
   e.respondWith(

@@ -335,7 +335,7 @@ export async function listView() {
   setActive();
 
   const search = el('<input type="search" placeholder="Search projects" autocomplete="off">');
-  search.value = kept.q || '';
+  search.value = search.defaultValue = kept.q || '';   // kept, not typing (formIsDirty, app.js)
   let timer;
   search.oninput = () => {
     keep();

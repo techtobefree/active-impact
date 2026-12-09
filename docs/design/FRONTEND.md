@@ -179,9 +179,10 @@ execute. Add one regression test-page check to manual verification: register as
   `display: standalone`, `start_url: /`, theme `#2e7d5b`, background `#f6f7f5`,
   icons: `icon.svg` (`any maskable`) + 192/512 PNGs. Icon = hand-written tiny SVG:
   rounded square, green fill, white spark/leaf glyph — placeholder until branding.
-- **sw.js** — copy home-keep's 22-line worker: cache name `impact-shell-v1`,
-  precache `ASSETS` (every file in § Files), cache-first for GET static,
-  `/api` always network, non-GET untouched, `skipWaiting` + `clients.claim`,
+- **sw.js**: copy home-keep's 22-line worker: cache name `impact-shell-v1`,
+  precache `ASSETS` (every file in § Files), network-first for GET static (the
+  cache answers offline), `/api/` always network (with its slash: the shell's own
+  `/api.js` is cached like the rest), non-GET untouched, `skipWaiting` + `clients.claim`,
   old-cache cleanup. **Rule (documented in README): any `public/` change bumps
   the version string** — the reference app is at v33; forgetting is the #1
   staleness bug.
@@ -193,7 +194,10 @@ execute. Add one regression test-page check to manual verification: register as
   there: for a guest the walkthrough, and the bell page's iOS steps, begin with
   "Create an account first" (`HOME_SCREEN_SIGNED_OUT`, ui.js).
 - Offline = shell opens, API calls fail; add ONE catch-level "You're offline"
-  message in `api.js` (`TypeError` on fetch) instead of silent "Loading…".
+  message in `api.js` (`TypeError` on fetch) instead of silent "Loading…". The words are
+  `errMessage`'s (ui.js), said once a screen (`.offline`, style.css); back online (the
+  browser's `online`, or the page's stream connecting again) a screen that said them loads
+  again by itself, never over typing (`formIsDirty`, app.js; tests/test_offline.py).
 
 ## Images
 
