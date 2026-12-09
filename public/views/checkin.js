@@ -171,7 +171,9 @@ function renderAgree(container, event, waiver, project, post, {
     btn.disabled = true;
     try {
       if (!(await nameFirst())) { btn.disabled = false; return; }
-      renderCheckedIn(container, project, event, await post({ waiver_id: waiver.id }));
+      const part = await post({ waiver_id: waiver.id });
+      await refreshMe();   // a check-in left open elsewhere was just checked out and paid
+      renderCheckedIn(container, project, event, part);
     } catch (e) {
       btn.disabled = false;
       // Already in, not open yet, or the waiver changed while they read: re-fetch.

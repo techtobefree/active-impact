@@ -350,3 +350,31 @@ def test_checking_in_elsewhere_after_the_planned_end_credits_the_planned_end_as_
     assert (out["minutes"], [e["amount"] for e in _earned(pid)]) == (175, [3])
     assert _check_outs(pid) == [{"actor_user_id": None, "minutes": 175, "tokens": 3}]
     assert ken.get("/api/me").json()["balance"] == 3
+
+
+def test_his_balance_on_the_phone_counts_what_checking_in_elsewhere_paid(register, phone):
+    """Ken forgot the 9-to-12 cleanup and checks in at the food drive at 2 PM on his phone:
+    the cleanup pays its 3 tokens then, so the app bar and Me say 3 when he is checked in,
+    as after a check-out, not the 0 the page kept from before."""
+    import json
+
+    from tests.test_rsvp import make_project as project
+
+    rosa, _r, _ = register("rosa")
+    ken, k, token = register("ken")
+    cleanup = first_event(project(rosa, title="Creek cleanup", expected_minutes=180))
+    assert check_in(ken, f"/api/events/{cleanup['id']}/checkin").status_code == 200
+    _started(cleanup["id"], 300)
+    drive = first_event(project(rosa, title="Food drive"))
+    phone.goto("/#/")
+    phone.evaluate("([t, u]) => { localStorage.setItem('ai_token', t); localStorage.setItem('ai_user', u); }",
+                   [token, json.dumps(ken.get("/api/me").json())])
+    phone.reload()
+    phone.get_by_text("Creek cleanup").first.wait_for()        # started, as Ken
+    phone.goto(f"/#/events/{drive['id']}/checkin")
+    phone.get_by_role("button", name="I agree, check me in").click()
+    phone.get_by_text("You're checked in").wait_for()
+    assert phone.inner_text("#balance") == "🪙 3"
+    phone.goto("/#/me")
+    phone.get_by_text("Creek cleanup").wait_for()
+    assert "Balance\n🪙 3" in phone.inner_text("#view")
