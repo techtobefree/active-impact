@@ -131,8 +131,9 @@ line says what the sheet says. A sheet with an event's check-in code on it is th
 posted from then on with the code it printed (a code regenerated since no longer checks anyone
 in). Until its leader prints one there is no sign: `scan sign` says `there is no sign posted for
 <project>: no one has printed one. Its leader can show you the code on their phone: scan "Rosa
-Delgado"`, its leaders of the cast named, as at a pavilion with no sign up. The world has no
-printers: a tap on Print prints, wherever the person is.
+Delgado"`, its leaders of the cast named, as at a pavilion with no sign up. A tap on Print prints
+wherever they are: whether their person has a printer to hand is the player's to know from the
+card (run 2's Rosa had none at the park).
 
 **Share.** A phone's Share opens its share sheet, as Safari's and Android's Chrome do (Chrome on
 Linux has no `navigator.share`): a pop-up of the title and the link. `text <person> <words>` sends
@@ -164,9 +165,9 @@ A push that shows nothing (no service worker, a worker that failed) goes to the 
 sim/smoke   # a fresh world (none may be running); about two minutes
 ```
 
-Rosa, a leader on her iPhone, posts a project with an event this morning and a waiver, and texts
-Ken the link from her share sheet; Ken, a guest on his Android phone, opens it and RSVPs; at the park at 10
-she holds up the event's code and his in-app scanner reads it off her screen; he agrees to the
+Rosa, a leader on her iPhone, posts a project with an event this morning and a waiver, and texts Ken
+the link from her share sheet; Ken, a guest on his Android phone, opens it and RSVPs; at the park at
+10 she holds up the event's code and his in-app scanner reads it off her screen; he agrees to the
 waiver, logs a service with a photo, and at noon, the event over, scans her code again from the app
 bar, checks out, and holds 2 tokens for the 2 hours. It drives `sim/world` and `sim/act` as a run
 does and prints each step; it answers yes whenever the browser asks. The first step that goes wrong
@@ -200,29 +201,29 @@ bread.
 sim/run <scenario> [--days 1,6]   # a fresh world, the turns, the interviews, the ranked findings
 ```
 
-`sim/run` stops any running world and starts a fresh one in its own process, at the scenario's
-first time. Then each line in order, when the world's clock reaches its time: a text is sent; an
-event is one turn, the person put where it says. While turns are going the clock runs on in real
-seconds, and a line it reaches starts alongside them, as people live at once (Rosa holds up the
-code while Ken scans it; run 1, one at a time, had her wait for a Ken who could not come till her
-turn was over); with none going, the clock is moved on to it. While every turn going sits waiting
-(`wait 15`), the clock moves at once, as a discrete-event clock does, to the next line or the end
-of the shortest wait, whichever is sooner; their pages stay as they watch them, and the line
-starts alongside (run 2's Rosa, set up at 8:35 for people coming at a quarter to nine, had to end
-her turn before anyone came: the clock ran on in real seconds, a quarter hour off). A person's next turn waits for their
-last. `claude -p` (`SIM_MODEL`,
-Sonnet: Lit's demo found Haiku players repeat themselves) plays that person, given their card, their
-diary so far, what reached their phone since their last turn (texts, and notifications on any of
-their devices), today's date and time and the event. It can run only `./act ...` as that person (at
-most `SIM_MAX_ACTIONS`, 60, a turn), from a folder of its own (`players/<person>/`), with Lit's
-flags: Bash its only tool, `./act` its only command, no MCP servers, no settings, no session kept,
-each turn capped. A refusal stops the rest of its command line, and a pipe of its own cuts nothing
-of a screen. They can text whom their card says they know and whoever they have texted with. The
-turn ends when the event is done or the person would give up on the app for it, with a diary entry
-and out-of-character notes (`- [page: line] what happened`). A turn always ends, and says how: the
-CLI's own ending, cut off at 20 minutes, or crashed (claude ended with no result); a command the CLI
-refused is marked denied, as it never ran, and the player goes on. `--days` plays only those days,
-their texts too; time still passes. The world stops with the run; its folder keeps everything.
+`sim/run` stops any running world and starts a fresh one in its own process, at the scenario's first
+time. Then each line in order, when the world's clock reaches its time: a text is sent; an event is
+one turn, the person put where it says. While turns are going the clock runs on in real seconds, and
+a line it reaches starts alongside them, as people live at once (Rosa holds up the code while Ken
+scans it; run 1, one at a time, had her wait for a Ken who could not come till her turn was over);
+with none going, the clock is moved on to it. While every turn going sits waiting (`wait 15`), the
+clock moves at once, as a discrete-event clock does, to the next line or the end of the shortest
+wait, whichever is sooner; their pages stay as they watch them, and the line starts alongside (run
+2's Rosa, set up at 8:35 for people coming at a quarter to nine, had to end her turn before anyone
+came: the clock ran on in real seconds, a quarter hour off). A person's next turn waits for their
+last. `claude -p` (`SIM_MODEL`, Sonnet: Lit's demo found Haiku players repeat themselves) plays that
+person, given their card, their diary so far, what reached their phone since their last turn (texts,
+and notifications on any of their devices), today's date and time and the event. It can run only
+`./act ...` as that person (at most `SIM_MAX_ACTIONS`, 60, a turn), from a folder of its own
+(`players/<person>/`), with Lit's flags: Bash its only tool, `./act` its only command, no MCP
+servers, no settings, no session kept, each turn capped. A refusal stops the rest of its command
+line, and a pipe of its own cuts nothing of a screen. They can text whom their card says they know
+and whoever they have texted with. The turn ends when the event is done or the person would give up
+on the app for it, with a diary entry and out-of-character notes (`- [page: line] what happened`). A
+turn always ends, and says how: the CLI's own ending, cut off at 20 minutes, or crashed (claude
+ended with no result); a command the CLI refused is marked denied, as it never ran, and the player
+goes on. `--days` plays only those days, their texts too; time still passes. The world stops with
+the run; its folder keeps everything.
 
 ## Interviews
 
@@ -275,18 +276,18 @@ The role-player never sees them.
 defaults read the world's clock; the app's `now()` and each browser's move with `advance`; a world
 begins at `--at`; each person on their card's device; Rosa, on her iPhone, makes a project whose
 event is tomorrow at 9 am, and a day later, at 9:30, the log screen offers it as going on now while
-the evening before reads as past; Android reads a QR in the page and an iPhone cannot; a place
-is a position the page gets once allowed; a copy is pasted into a text; an iPhone's camera
-app opens the link in a code on a screen, an Android scanner reads a screen through its camera and
-a fresh camera shows the room; a photo is picked from the set and read by what it shows; a sign is
-up only once its leader printed it, and a camera app reads it; a phone's Share opens its share
-sheet, texted or copied, and a desktop's copies; a date and time picker reads as a person reads it
-and takes their words; a switch drawn beside its words is one control; `wait 15` is the world's
-minutes, its page kept as time passes; a route held while a page reloads is answered; the push service opens a real send to an endpoint it made, and
-answers 410 once it is unsubscribed; Ken (Android, allowed) follows Rosa, she RSVPs, his `wait`
-wakes, his lock screen shows it and tapping it opens the event, and a run's next turn is told it
-once, while June at her desk said no and got nothing; June's iPhone can't in Safari, and installed,
-signed in afresh and allowed, gets the next one.
+the evening before reads as past; Android reads a QR in the page and an iPhone cannot; a place is a
+position the page gets once allowed; a copy is pasted into a text; an iPhone's camera app opens the
+link in a code on a screen, an Android scanner reads a screen through its camera and a fresh camera
+shows the room; a photo is picked from the set and read by what it shows; a sign is up only once its
+leader printed it, and a camera app reads it; a phone's Share opens its share sheet, texted or
+copied, and a desktop's copies; a date and time picker reads as a person reads it and takes their
+words; a switch drawn beside its words is one control; `wait 15` is the world's minutes, its page
+kept as time passes; a route held while a page reloads is answered; the push service opens a real
+send to an endpoint it made, and answers 410 once it is unsubscribed; Ken (Android, allowed) follows
+Rosa, she RSVPs, his `wait` wakes, his lock screen shows it and tapping it opens the event, and a
+run's next turn is told it once, while June at her desk said no and got nothing; June's iPhone can't
+in Safari, and installed, signed in afresh and allowed, gets the next one.
 
 `tests/test_sim_run.py` (in the suite; a fake player and a fake model, a real world with no
 browser): a scenario's days, events and texts, each at its time on that person's clock; a turn's
