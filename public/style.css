@@ -258,6 +258,9 @@ dialog.ask-name label { margin-top: 0; }
 .banner.info { background: color-mix(in srgb, var(--green) 12%, transparent); }
 .banner.warn { background: color-mix(in srgb, var(--amber) 15%, transparent); }
 .empty { text-align: center; color: var(--muted); padding: 2rem 1rem; }
+/* A guest's "kept on this phone or browser only" (keptHere, ui.js): once a screen, under the
+   first card with a ✓ Going, not again under each one after it. */
+.card:has(.kept-here) ~ .card .kept-here { display: none; }
 .spinner { text-align: center; color: var(--muted); padding: 2rem; }
 .strip { display: flex; gap: .5rem; overflow-x: auto; padding-bottom: .3rem; }
 

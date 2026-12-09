@@ -3,7 +3,8 @@ findings 1, 2, 3, 5, 6, 7 and 8), each said where it bites.
 
 1. A guest is this one browser (SERVICE_LOG D2): its ✓ Going and its check-out say that
    what it did is kept on this phone or browser only, a tap from the account card, which on
-   a guest's Me sits right under the name. Nothing of it for someone signed in.
+   a guest's Me sits right under the name; once a screen, under the first of several ✓ Going.
+   Nothing of it for someone signed in.
 2. The name ask's example is no person's name.
 3. Logging a service says it is a photo and a few words, and My log's empty line is true
    beside My service.
@@ -16,6 +17,7 @@ findings 1, 2, 3, 5, 6, 7 and 8), each said where it bites.
 from __future__ import annotations
 
 import re
+from datetime import datetime, timedelta, timezone
 
 from app import db
 from tests.conftest import choose_name
@@ -82,6 +84,34 @@ def test_a_guests_going_says_it_is_kept_on_this_browser_a_tap_from_the_account_c
     root = phone.locator("#view > .stack")
     expect(root.locator(":scope > :nth-child(1)")).to_contain_text("June Whitaker")
     expect(root.locator(":scope > :nth-child(2)")).to_contain_text("Create an account to save your service")
+
+
+def test_a_guest_going_to_several_is_told_once_a_screen_under_the_first(register, phone):
+    from playwright.sync_api import expect
+
+    rosa, _r, _ = register("rosa", display_name="Rosa Delgado")
+    creek = make_project(rosa, title=CLEANUP, location_text=PAVILION, starts_at=_tomorrow())
+    for days in (7, 14):   # the creek again, the next two weeks
+        r = rosa.post(f"/api/projects/{creek['id']}/events", json={
+            "location_text": PAVILION, "expected_minutes": 120,
+            "starts_at": (datetime.now(timezone.utc) + timedelta(days=1 + days)).isoformat()})
+        assert r.status_code == 201, r.text
+    others = [make_project(rosa, title=t, starts_at=_tomorrow())
+              for t in ("Meals on Wheels packing", "Dog walking at the shelter")]
+    client, _me = _phone_guest(phone)
+    choose_name(phone, "June Whitaker")
+    dates = [e["id"] for e in rosa.get(f"/api/projects/{creek['id']}").json()["events"]]
+    for ev in dates + [first_event(p)["id"] for p in others]:
+        assert client.post(f"/api/events/{ev}/rsvp").status_code == 200
+
+    # Home, three projects she is going to; the creek's page, three dates: the line once each.
+    for path, card in (("/#/", "#view a.card"), (f"/#/projects/{creek['id']}", "#view section.card")):
+        phone.goto(path)
+        phone.reload()
+        going = phone.locator(card, has=phone.get_by_role("button", name="✓ Going"))
+        expect(going).to_have_count(3)
+        expect(phone.locator(".kept-here:visible")).to_have_count(1)
+        expect(_kept(going.first)).to_be_visible()
 
 
 def test_an_account_holders_going_says_nothing_of_it(register, phone):

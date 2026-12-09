@@ -85,8 +85,9 @@ export const TOKEN_RULE = "Each check-in earns 1 🪙 an hour, to the nearest ho
 // ---- a guest is this browser ----
 // A guest is one browser (SERVICE_LOG.md D2): what it does is kept there only, until an
 // account brings it to the person's other phones and computers. Said where that bites, under
-// a guest's ✓ Going and beside a guest's hours and tokens at check-out, a tap from the
-// account card (on Me, right under the name). Nothing for someone signed in.
+// a guest's ✓ Going (once a screen: on a list, the first card with one, style.css) and beside
+// a guest's hours and tokens at check-out, a tap from the account card (on Me, right under the
+// name). Nothing for someone signed in.
 export function keptHere() {
   const me = currentUser();
   if (!me || me.is_guest !== true) return document.createDocumentFragment();
