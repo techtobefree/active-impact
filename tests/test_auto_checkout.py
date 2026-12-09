@@ -370,7 +370,8 @@ def test_his_balance_on_the_phone_counts_what_checking_in_elsewhere_paid(registe
     phone.evaluate("([t, u]) => { localStorage.setItem('ai_token', t); localStorage.setItem('ai_user', u); }",
                    [token, json.dumps(ken.get("/api/me").json())])
     phone.reload()
-    phone.get_by_text("Creek cleanup").first.wait_for()        # started, as Ken
+    phone.wait_for_function("document.querySelector('#view').children.length"   # started, as Ken
+                            " && !document.querySelector('#view .spinner')")
     phone.goto(f"/#/events/{drive['id']}/checkin")
     phone.get_by_role("button", name="I agree, check me in").click()
     phone.get_by_text("You're checked in").wait_for()
