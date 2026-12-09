@@ -9,6 +9,8 @@ the app from Rosa. Each line is one turn, something that happens in that person'
 with the time on their own clock, Austin's; or a text that reaches one of them, a link someone gave
 them. Whether and how they use the app is up to them.
 
+Group text "Boggy Creek Cleanup": rosa, june, and about forty more.
+
 Day 1 is 2026-12-07, a Monday.
 
 ## Day 1

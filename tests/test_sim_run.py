@@ -19,6 +19,8 @@ SCENARIO = """# Two days
 
 Rosa puts her cleanup on Active Impact.
 
+Group text "Creek crew": rosa, ken, and about forty more. A classmate added Ken; he never came.
+
 Day 1 is 2026-12-07, a Monday.
 
 ## Day 1
@@ -73,6 +75,19 @@ def test_a_scenario_is_its_opening_days_events_and_texts(files):
     assert sc.days[0][1][1].text == "It is 8:45 pm. Rosa is on the couch at home."
 
 
+def test_a_scenario_says_once_who_is_on_a_group_text(files):
+    """Rosa's group text of about forty: who of the cast is on it, by key, and the rest in words,
+    said once in the scenario's opening (sim/README.md, "Scenarios")."""
+    sc = S.scenario(files / "two-days.md")
+    assert sc.groups == {"Creek crew": people.Group("Creek crew", ("rosa", "ken"),
+                                                    "about forty more")}
+    assert "A classmate added Ken" in sc.about  # its words are the opening's, for the interviews
+    (files / "x.md").write_text('# X\n\nGroup text "Choir": june, rosa.\n\nDay 1 is 2026-12-07.'
+                                "\n\n## Day 1\n- june: It is 9 am. Hi.\n")
+    assert S.scenario(files / "x.md").groups == {
+        "Choir": people.Group("Choir", ("june", "rosa"), "")}
+
+
 def test_a_scenario_names_its_first_day(tmp_path):
     (tmp_path / "x.md").write_text("# X\n\n## Day 1\n- ken: It is 9 am. Hi.\n")
     with pytest.raises(ValueError, match="Day 1 is"):
@@ -124,6 +139,12 @@ def test_the_system_prompt_is_who_they_play_and_how(files):
     assert "People you can text, by name: no one in this story;" in ken
     june = S.system_prompt(cards["june"], [])
     assert "Your computer is reached" in june and "click it" in june and "./act scan" not in june
+    assert "Group texts" not in june
+    rosa = S.system_prompt(cards["rosa"], ["June Whitaker"],
+                           ['"Creek crew" (Ken Okafor and about forty more)'])
+    assert ('Group texts you are on, by name: "Creek crew" (Ken Okafor and about forty more); '
+            "a text to one reaches everyone on it.") in rosa
+    assert './act text "<name>" "message" text someone, or a group text you are on' in rosa
 
 
 def test_the_turn_prompt_is_their_card_diary_phone_and_today(files):
@@ -150,6 +171,19 @@ def test_whom_they_can_text_is_whom_they_know_and_have_texted_with(files):
     assert S.contacts(cast, "rosa", texts) == ["June Whitaker", "Ken Okafor"]
     assert S.contacts(cast, "ken", texts) == ["Rosa Delgado"]  # Bri is no one of the cast
     assert S.contacts(cast, "june", []) == ["Rosa Delgado"]
+    # a group text: its sender, to those of the cast on it
+    group = {"from": "june", "to": None, "group": "Creek crew", "members": ["ken"]}
+    assert S.contacts(cast, "ken", [group]) == ["June Whitaker"]
+    assert S.contacts(cast, "june", [group]) == ["Rosa Delgado"]
+
+
+def test_the_group_texts_a_player_is_on_are_said_by_who_else_is_on_them(files):
+    groups = {"Creek crew": people.Group("Creek crew", ("rosa", "june", "ken"), "about forty more"),
+              "Choir": people.Group("Choir", ("june", "rosa"), "")}
+    assert S.group_texts(files / "cast", groups, "rosa") == [
+        '"Creek crew" (June Whitaker, Ken Okafor and about forty more)', '"Choir" (June Whitaker)']
+    assert S.group_texts(files / "cast", groups, "ken") == [
+        '"Creek crew" (Rosa Delgado, June Whitaker and about forty more)']
 
 
 def test_a_players_shell_runs_act_and_nothing_else(tmp_path):
@@ -353,6 +387,46 @@ def test_a_run_plays_each_event_at_its_time_where_it_says(files, world):
     assert {"person": "ken", "kind": "new-phone"}.items() <= next(
         x for x in log if x["kind"] == "new-phone").items()
     assert len(out["turns"]) == 4 and not out.get("ended")
+
+
+def test_a_group_text_the_scenario_names_reaches_those_of_the_cast_on_it(files, world):
+    """Run 3's Rosa could send her link to one person at a time, where her group text of about
+    forty takes it to all of them in one tap, and every run ranked that against the app. The
+    run's world has the scenario's group texts: a text into one reaches those of the cast on it,
+    told as from the group, the rest outside the cast are in the side log, and each player is
+    told the group texts they are on."""
+    fakes = Fakes(world)
+
+    def play(home, person, system, user, raw):
+        if person == "rosa" and not fakes.turns:
+            assert world.call(world.people.send("rosa", "Rosa Delgado", "Creek crew",
+                                                "Saturday 9-12! - Rosa")) == \
+                'sent to the group "Creek crew"'
+        return fakes.play(home, person, system, user, raw)
+    a_run(files, world, fakes, play=play)
+    rosa, ken = fakes.turns[0], fakes.turns[1]
+    assert 'Group texts you are on, by name: "Creek crew" (Ken Okafor and about forty more)' \
+        in rosa[1]
+    assert 'Group texts you are on, by name: "Creek crew" (Rosa Delgado and about forty more)' \
+        in ken[1]
+    assert 'Text from Rosa Delgado in "Creek crew" (Dec 07 8:45 PM): "Saturday 9-12! - Rosa"' \
+        in ken[2]
+    assert "Saturday 9-12" not in fakes.turns[3][2]  # Rosa's own, not told back to her
+    assert not [m for m in world.inbox("june") if "Saturday" in m["body"]]  # not on it
+    log = [json.loads(x) for x in (world.dir / "log.jsonl").read_text().splitlines()]
+    sent = next(x for x in log if x["kind"] == "text" and x["to"] == "Creek crew")
+    assert (sent["person"], sent["cast"], sent["outside"]) == ("rosa", ["ken"], "about forty more")
+
+
+def test_a_world_by_hand_has_a_scenarios_group_texts(capsys):
+    """sim/world start --scenario <name>: a world by hand with the group texts that scenario
+    names, as a run's has. Second Saturday's is Rosa's, about forty, June on it; Ken, the
+    stranger of the cast, finds the cleanup himself."""
+    crew = W.groups("second-saturday")["Boggy Creek Cleanup"]
+    assert crew.members == ("rosa", "june") and crew.rest == "about forty more"
+    assert W.groups(None) == {}
+    assert W.main(["start", "--scenario", "no-such"]) == 2
+    assert "no scenario no-such" in capsys.readouterr().err
 
 
 def test_only_the_days_asked_for_are_played_and_their_texts_sent(files, world):

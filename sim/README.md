@@ -19,17 +19,18 @@ installed Chrome) and `cd sim && npm install` (an Android phone's BarcodeDetecto
 ## The world
 
 ```sh
-sim/world start [--at <time>]   # a fresh world; stops any running one first
+sim/world start [--at <time>] [--scenario <name>]   # a fresh world; stops any running one first
 sim/world status                # where it is, its database, its time
 sim/world advance <n>d | <n>h   # time passes, whole days or hours (see Time)
 sim/world stop
 ```
 
-`start` makes a new folder, `/shared/impact/sim/<UTC time>/`: `app.log` (the app's output and its
-migrations), `world.log` (the world's), `log.jsonl` (the side log) and `shots/`. Its database is
+`--scenario` gives a world by hand the group texts that scenario names (below), as a run's world has
+them. `start` makes a new folder, `/shared/impact/sim/<UTC time>/`: `app.log` (the app's output and
+its migrations), `world.log` (the world's), `log.jsonl` (the side log) and `shots/`. Its database is
 `sim_<UTC time>` on the dev Postgres (`localhost:5433`, `SIM_PG`), never `impact`; the real app
-(`uvicorn app.main:app`) serves it on `127.0.0.1` at a free port the system picks. The world runs
-in its own process until stopped, and keeps its folder and its database after;
+(`uvicorn app.main:app`) serves it on `127.0.0.1` at a free port the system picks. The world runs in
+its own process until stopped, and keeps its folder and its database after;
 `/shared/impact/sim/world.json` names the one running.
 
 **Time.** The app reads every "now" from Postgres's `now()`: a check-in's and a check-out's stamp,
@@ -64,8 +65,8 @@ sim/act <person> <command> [args]
 | `back` | the browser's Back |
 | `scan <person>` | point their phone's camera at that person's screen as they left it; `scan sign <project>` at the sign posted for its event going on or next, once its leader printed one. See The camera |
 | `photo <words>` | pick the photo whose description has their words, in the photo picker the app opened |
-| `text <person> <message>` | a text message, as from their phone; `{paste}` in it is what they last copied. With the share sheet open, the link it shares goes with their words, and the sheet closes. Someone outside the cast, by name, gets it too, kept in the side log; they never play |
-| `texts` | their text messages, oldest first, the new ones marked |
+| `text <person> <message>` | a text message, as from their phone, to someone or into a group text they are on, by its name (see Group texts); `{paste}` in it is what they last copied, and with nothing copied it pastes nothing and the rest is sent (the line says so). With the share sheet open, the link it shares goes with their words, and the sheet closes. Someone outside the cast, by name, gets it too, kept in the side log; they never play |
+| `texts` | their text messages, oldest first, the new ones marked, one in a group text with its name (`Rosa Delgado in "Boggy Creek Cleanup"`) |
 | `notifications` | their phone's lock screen: each notification the app's service worker showed, newest first, numbered, with when it came, the new ones marked. See Notifications |
 | `tap <n>` | tap notification n: it goes, and the app opens where it points, as the service worker does |
 | `install` | an iPhone's Share, then Add to Home Screen (the app's own nudge says how), and opening it from there |
@@ -82,13 +83,12 @@ A target is a ref a `look` gave (`e3`) or a control's name (`"Create account"`; 
 words is set aside, so `Me` is `👤 Me`), or else words on the screen, tapped where they are; a name
 that matches more than one control says so. A ref names a control as it was shown, and keeps it
 while it stays so; an action on a ref not on the screen now as it was shown does nothing and says
-what is on screen now. Actions print one short line: `ok`, `now at /#/projects/1`, the browser's
-own bubble on a form it won't send (`showed: "Email: Please fill out this field."`), a line the
-page now shows that it worked (`shows: "Account saved 🎉"`: the app's toast, or a status), a file
-it downloaded, a page it printed (`printed: "<what the sheet says>" (kept as ...)`, below), or a
-pop-up to answer. An action that opens a page answers once that page has
-loaded, and at 30 s says `still loading after 30 s`. After a refusal, the rest of its command line
-(`SIM_LINE`, a player's shell's) is refused too.
+what is on screen now. Actions print one short line: `ok`, `now at /#/projects/1`, the browser's own
+bubble on a form it won't send (`showed: "Email: Please fill out this field."`), a line the page now
+shows that it worked (`shows: "Account saved 🎉"`: the app's toast, or a status), a file it
+downloaded, or a pop-up to answer (a print sheet among them, below). An action that opens a page
+answers once that page has loaded, and at 30 s says `still loading after 30 s`. After a refusal, the
+rest of its command line (`SIM_LINE`, a player's shell's) is refused too.
 
 A person's browser (cookies, the page they are on) lasts as long as the world. Opened, the app makes
 them a guest, as it does anyone; they make an account on the Me page.
@@ -126,19 +126,34 @@ point. A camera opened afresh shows the room, a grey blur, until it is pointed a
 
 **Printing and signs.** Chrome here prints nothing, so the world takes a page that prints
 (`window.print`: the lead screen's Print sign, a record) as it prints, by the app's own print
-styles, at the phone's width: kept in the world's `prints/<person>-<step>.png`, and the action's
-line says what the sheet says. A sheet with an event's check-in code on it is that event's sign,
-posted from then on with the code it printed (a code regenerated since no longer checks anyone
-in). Until its leader prints one there is no sign: `scan sign` says `there is no sign posted for
-<project>: no one has printed one. Its leader can show you the code on their phone: scan "Rosa
-Delgado"`, its leaders of the cast named, as at a pavilion with no sign up. A tap on Print prints
-wherever they are: whether their person has a printer to hand is the player's to know from the
-card (run 2's Rosa had none at the park).
+styles, at the device's width, and opens the print sheet a phone or a computer does: a pop-up of
+what the page will say, `press Enter` to Print on a printer, `click "Save as PDF"` to save it in
+the device's files, Escape to Cancel. Whether their person has a printer to hand is the player's
+to know from the card (run 2's Rosa had none at the park). The line says which happened and where
+it is, as a person knows it (run 3's Ken and Rosa, told only "printed" and a file of the sim's,
+could not tell where their page went): `printed on paper: the page is in your hand`, or `saved as
+a PDF, "Active Impact.pdf", in Files on this iPhone` (Downloads on an Android phone or a
+computer; the next one `Active Impact 2.pdf`). Either is kept in the world's
+`prints/<person>-<step>.png` as it printed. A sheet with an event's check-in code on it, printed
+on paper, is that event's sign, posted from then on with the code it printed (a code regenerated
+since no longer checks anyone in). Until its leader prints one there is no sign: `scan sign` says
+`there is no sign posted for <project>: no one has printed one. Its leader can show you the code
+on their phone: scan "Rosa Delgado"`, its leaders of the cast named, as at a pavilion with no sign
+up.
 
 **Share.** A phone's Share opens its share sheet, as Safari's and Android's Chrome do (Chrome on
-Linux has no `navigator.share`): a pop-up of the title and the link. `text <person> <words>` sends
-the link with their words, Enter copies it (`{paste}`), Escape closes it, the app's share canceled.
-A desktop's Chrome here has none either, so the app copies the link and says so.
+Linux has no `navigator.share`): a pop-up of the title and the link, and the group texts they are
+on, as a phone's sheet offers its conversations. `text <person> <words>` sends the link with their
+words, Enter copies it (`{paste}`), Escape closes it, the app's share canceled. A desktop's Chrome
+here has none either, so the app copies the link and says so.
+
+**Group texts.** A group text the scenario names (below) is one thread, as on a phone: whoever is
+on it texts it by its name (or words of it), from the share sheet too, and those of the cast on it
+get the text, as from the group, the sender not told it back; the rest of it, outside the cast, are
+in the side log with it (`to` the group, `cast` who got it, `outside` the rest), as anyone outside
+the cast is. One they are not on is no one they can text: its name is someone outside the cast.
+Run 3's Rosa, with a group text of about forty, could send her link to one person at a time, and
+every run ranked that against the app.
 
 **Photos.** When the app opens its photo picker, the picker is a pop-up listing the world's photos
 by what each shows; `photo <words>` picks one, Escape closes it. The set is `sim/photos/`: four
@@ -181,10 +196,11 @@ happens.`, the time on that person's own clock, or `- person (phone): ...` / `(d
 on that device and not the card's (`(new phone)`, a fresh one). An event that puts them `at` one of
 the world's places (`at Govalle Park`; `at home`, their own, as `Rosa's house`) puts them there for
 the turn, else at none. They are things that happen in people's lives, never instructions for the
-app. Its cast is the people its events name. A text that reaches one of them, a link someone gave
-them before they first open the app, is a line of its own, sent at its time on their clock as from
-whoever it names, of the cast or not: `- 11:30 pm, Bri texts ken: it tracks ur hours {link}`,
-`{link}` the app's address.
+app. Its cast is the people its events name. A group text is a line of its opening, who of the cast
+is on it by key, then the rest of it in words: `Group text "Boggy Creek Cleanup": rosa, june, and
+about forty more.` A text that reaches one of them, a link someone gave them before they first
+open the app, is a line of its own, sent at its time on their clock as from whoever it names, of the
+cast or not: `- 11:30 pm, Bri texts ken: it tracks ur hours {link}`, `{link}` the app's address.
 
 `second-saturday`: two weeks around one Saturday cleanup. Rosa puts December's on the app with the
 church's waiver and brings her regulars to it, runs the check-in at the park and wants who came and
@@ -223,12 +239,13 @@ servers, no settings, no session kept, each turn capped; a line of theirs runs a
 may, and the CLI moves nothing to the background (run 3's `./act wait 60; ./act wait 55` passed its
 120 s for a Bash call, was moved there, and the player lost the time). A refusal stops the rest of
 its command line, and a pipe of its own cuts nothing of a screen. They can text whom their card says
-they know and whoever they have texted with. The turn ends when the event is done or the person
-would give up on the app for it, with a diary entry and out-of-character notes (`- [page: line] what
-happened`). A turn always ends, and says how: the CLI's own ending, cut off at 20 minutes, or
-crashed (claude ended with no result); a command the CLI refused is marked denied, as it never ran,
-and the player goes on. `--days` plays only those days, their texts too; time still passes. The
-world stops with the run; its folder keeps everything.
+they know, whoever they have texted with, and the group texts they are on, each said with who else
+is on it. The turn ends when the event is done or the person would give up on the app for it, with a
+diary entry and out-of-character notes (`- [page: line] what happened`). A turn always ends, and
+says how: the CLI's own ending, cut off at 20 minutes, or crashed (claude ended with no result); a
+command the CLI refused is marked denied, as it never ran, and the player goes on. `--days` plays
+only those days, their texts too; time still passes. The world stops with the run; its folder keeps
+everything.
 
 ## Interviews
 
@@ -282,21 +299,26 @@ defaults read the world's clock; the app's `now()` and each browser's move with 
 begins at `--at`; each person on their card's device; Rosa, on her iPhone, makes a project whose
 event is tomorrow at 9 am, and a day later, at 9:30, the log screen offers it as going on now while
 the evening before reads as past; Android reads a QR in the page and an iPhone cannot; a place is a
-position the page gets once allowed; a copy is pasted into a text; an iPhone's camera app opens the
-link in a code on a screen, an Android scanner reads a screen through its camera and a fresh camera
-shows the room; a photo is picked from the set and read by what it shows; a sign is up only once its
-leader printed it, a camera app reads it, and its leader is named, a guest too; a phone's Share
-opens its share sheet, texted or copied, and a desktop's copies; a date and time picker reads as a
-person reads it and takes their words; a switch drawn beside its words is one control; `wait 15` is
-the world's minutes, its page kept as time passes, and it ends where the turn's time does; a route
-held while a page reloads is answered; the push service opens a real send to an endpoint it made,
-and answers 410 once it is unsubscribed; Ken (Android, allowed) follows Rosa, she RSVPs, his `wait`
+position the page gets once allowed; a copy is pasted into a text, and with nothing copied the rest
+is sent; an iPhone's camera app opens the link in a code on a screen, an Android scanner reads a
+screen through its camera and a fresh camera shows the room; a photo is picked from the set and read
+by what it shows; a sign is up only once its leader printed it, a camera app reads it, and its
+leader is named, a guest too; a phone's Share opens its share sheet, texted or copied, and a
+desktop's copies; a group text takes one share to those of the cast on it, the rest in the side log,
+and whoever is on it answers into it; Print opens a print sheet, canceled, saved as a PDF (where the
+device keeps it, no sign) or printed on paper (the sign); a date and time picker reads as a person
+reads it and takes their words; a switch drawn beside its words is one control; `wait 15` is the
+world's minutes, its page kept as time passes, and it ends where the turn's time does; a route held
+while a page reloads is answered; the push service opens a real send to an endpoint it made, and
+answers 410 once it is unsubscribed; Ken (Android, allowed) follows Rosa, she RSVPs, his `wait`
 wakes, his lock screen shows it and tapping it opens the event, and a run's next turn is told it
 once, while June at her desk said no and got nothing; June's iPhone can't in Safari, and installed,
 signed in afresh and allowed, gets the next one.
 
 `tests/test_sim_run.py` (in the suite; a fake player and a fake model, a real world with no
-browser): a scenario's days, events and texts, each at its time on that person's clock; a turn's
+browser): a scenario's days, events and texts, each at its time on that person's clock; its group
+texts, a run's world's and a world's by hand (Second Saturday's, June on Rosa's), told to
+whoever is on one, and a text into one heard as from the group; a turn's
 device and place; the prompts and whom they can text; the player's shell runs `./act` and nothing
 else, a line as long as the turn, nothing moved to the background; a refused command is marked and a
 turn always ends; while every turn going waits, time passes to the next line or the end of the wait;

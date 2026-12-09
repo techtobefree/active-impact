@@ -67,6 +67,7 @@ class Scenario:
     about: str  # its opening, before the days
     first: date  # Day 1
     days: list = field(default_factory=list)  # (n, [Event or Text])
+    groups: dict = field(default_factory=dict)  # its group texts, by name (people.Group)
 
     @property
     def cast(self) -> list[str]:
@@ -79,13 +80,18 @@ def scenario(path: Path) -> Scenario:
     headings, each with its lines in order. An event is "- person: It is 7:45 pm. What happens.",
     or "- person (phone): ..." / "(desktop)" for a turn on that device, not the card's, "(new
     phone)" for a fresh one. A text is "- 11:30 pm, Bri texts ken: the words", sent at that time
-    as from whoever it names; {link} in it is the app's address."""
+    as from whoever it names; {link} in it is the app's address. A group text is a line of the
+    opening, 'Group text "Boggy Creek Cleanup": rosa, june, and about forty more.', who of
+    the cast is on it by key, then the rest of it in words."""
     text = path.read_text()
     first = re.search(r"^Day 1 is (\d{4}-\d{2}-\d{2})\b", text, re.M)
     if not first:
         raise ValueError(f"{path}: its opening says which date Day 1 is (Day 1 is YYYY-MM-DD)")
     sc = Scenario(path.stem, re.sub(r"^# .*\n", "", text.split("\n## Day")[0]).strip(),
                   date.fromisoformat(first[1]))
+    for m in re.finditer(r'^Group text "([^"]+)":\s*([a-z][a-z0-9_-]*(?:\s*,\s*[a-z][a-z0-9_-]*)*)'
+                         r"(?:,?\s+and\s+([^.\n]+))?\.", sc.about, re.M):
+        sc.groups[m[1]] = people.Group(m[1], tuple(re.split(r"\s*,\s*", m[2])), m[3] or "")
     for line in text.splitlines():
         if m := re.match(r"##\s+Day\s+(\d+)", line):
             sc.days.append((int(m[1]), []))
@@ -141,7 +147,7 @@ def when(at: float, tz: str) -> str:
     return datetime.fromtimestamp(at, ZoneInfo(tz)).strftime("%A, %B %-d, %Y, %-I:%M %p")
 
 
-def system_prompt(c: people.Card, contacts: list[str]) -> str:
+def system_prompt(c: people.Card, contacts: list[str], groups=()) -> str:
     phone = c.device in people.PHONES
     thing, tap = ("phone", "tap") if phone else ("computer", "click")
     camera = """
@@ -165,9 +171,10 @@ Your {thing} is reached only through ./act, one action per Bash call:
   ./act back                    the Back button
   ./act goto <link>             open a link, from a text (Active Impact as from your home screen: ./act goto /)
   ./act texts                   read your text messages
-  ./act text "<name>" "message" text someone, one person a text; {{paste}} in it pastes what you last copied
+  ./act text "<name>" "message" text someone, or a group text you are on by its name; {{paste}} in it pastes what you last copied
   ./act notifications           your phone's notifications; ./act tap 1 opens the first{camera}{install}
-People you can text, by name: {', '.join(contacts) or 'no one in this story'}; anyone else this person has a number for too.
+People you can text, by name: {', '.join(contacts) or 'no one in this story'}; anyone else this person has a number for too.{groups and f"""
+Group texts you are on, by name: {'; '.join(groups)}; a text to one reaches everyone on it.""" or ""}
 You see only what look shows. Look again after the screen changes: an action on a ref that is no longer on screen as you saw it does nothing and shows you the screen as it is now, and nothing after it on that same command line is done. Today's event happens: what it says this person does, they do, in their own way (in the app, by text, in person or not at all, as they would), and the turn ends when it is done, or when they would give up on the app for it. At most {MAX_ACTIONS} actions this turn.
 
 When the turn is over, reply with exactly these two parts and nothing else:
@@ -178,7 +185,8 @@ NOTES: out of character, for the app's makers: each thing that confused them, fa
 def heard(m: dict) -> str:
     """What reached them, as their phone shows it."""
     if m["kind"] == "text":
-        return f'Text from {m["from"]} ({m["when"]}): "{m["body"]}"'
+        group = f' in "{m["group"]}"' if m.get("group") else ""
+        return f'Text from {m["from"]}{group} ({m["when"]}): "{m["body"]}"'
     return f'Notification on your {m["on"]} ({m["when"]}): "{m["body"]}"'
 
 
@@ -467,9 +475,18 @@ def contacts(cast: Path, person: str, texts: list[dict]) -> list[str]:
     """Whom of the cast they can text: whom their card says they know, and whoever they have
     texted with since."""
     me = people.card(cast, person)
-    keys = [*me.knows, *(t["from"] if t["to"] == person else t["to"] for t in texts
-                         if person in (t["from"], t["to"]))]
+    keys = [*me.knows, *(t["from"] if people.reached(t, person) else t["to"] for t in texts
+                         if t["from"] == person or people.reached(t, person))]
     return [people.card(cast, k).name for k in dict.fromkeys(keys) if k and k != person]
+
+
+def group_texts(cast: Path, groups: dict, person: str) -> list[str]:
+    """The group texts they are on, each by its name and who else is on it."""
+    def others(g):
+        names = [people.card(cast, k).name for k in g.members if k != person]
+        return (", ".join(names) + f" and {g.rest}" if names and g.rest
+                else ", ".join(names) or g.rest)
+    return [f'"{g.name}" ({others(g)})' for g in groups.values() if person in g.members]
 
 
 def first_time(sc: Scenario, cards: dict) -> float:
@@ -490,6 +507,7 @@ def run(sc: Scenario, world, cards: dict, play=play, ask=interview.ask, days=Non
     with none going, the clock is moved on to it. A person's next turn waits for their last, and
     their last goes to it at most: its waits end there (people.ends)."""
     dir = world.dir
+    world.people.groups = sc.groups
     (dir / "turns").mkdir(exist_ok=True)
     out = {"scenario": sc.name, "about": sc.about, "turns": []}
     (dir / "run.json").write_text(json.dumps({"scenario": sc.name, "about": sc.about}))
@@ -570,7 +588,8 @@ def run(sc: Scenario, world, cards: dict, play=play, ask=interview.ask, days=Non
             world.pick_up(x.person)
             inbox, now = world.inbox(x.person), world.clock()
             tag = f"d{n:02d}-{i}-{x.person}"
-            system = system_prompt(c, contacts(world.cast, x.person, world.people.texts))
+            system = system_prompt(c, contacts(world.cast, x.person, world.people.texts),
+                                   group_texts(world.cast, sc.groups, x.person))
             user = user_prompt(c, diaries.get(x.person, []), now, x, inbox)
             print(f"day {n}, {c.name}: {x.text[:80]}"
                   + (f" (alongside {', '.join(going)})" if going else ""), flush=True)

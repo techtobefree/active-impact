@@ -5,9 +5,11 @@ browser's clock is the world's (Playwright's clock: the page's Date moves with `
 timers run in real time). A person is at a place of the world's (sim/places.md), points their
 phone's camera at another's screen or an event's sign (scan), picks a photo of the world's
 (sim/photos) when the app asks for one, and gets the app's notifications on their phone through the
-world's push service (sim/push.py). Their phone's Share opens its share sheet, and what the app
-prints is kept as it printed: an event's sign is up only once its leader printed it. Ported from
-Lit's sim/people.py, cut to what this app has. Everything here runs on the world's event loop."""
+world's push service (sim/push.py). Their phone's Share opens its share sheet, to text the link to
+someone or into a group text they are on, as a scenario names one; Print opens a print sheet, to a
+printer or a PDF in the device's files: an event's sign is up only once its leader printed it on
+paper. Ported from Lit's sim/people.py, cut to what this app has. Everything here runs on the
+world's event loop."""
 import asyncio
 import base64
 import dataclasses
@@ -65,6 +67,20 @@ class Card:
     timezone: str
     about: str  # who they are, for whoever plays them
     knows: tuple = ()  # whom of the cast they have a number for, by key
+
+
+@dataclass(frozen=True)
+class Group:
+    """A group text a scenario names (sim/README.md, "Scenarios"): who of the cast is on it, by
+    key, and the rest of it outside the cast, in words ("about forty more")."""
+    name: str
+    members: tuple
+    rest: str = ""
+
+
+def reached(t: dict, key: str) -> bool:
+    """Whether a text reached them: sent to them, or into a group text they are on."""
+    return t["to"] == key or key in t.get("members", ())
 
 
 def card(cast: Path, key: str) -> Card:
@@ -196,12 +212,13 @@ class Picker:
 
 class ShareSheet:
     """The phone's share sheet the app opened (navigator.share): the title and the link, held as a
-    pop-up until they text it to someone (text, the link with their words), copy it (Enter) or
-    close it (Escape). The app's share is done once it is texted or copied, else canceled."""
+    pop-up until they text it to someone or into a group text they are on (text, the link with
+    their words), copy it (Enter) or close it (Escape). The app's share is done once it is texted
+    or copied, else canceled."""
     type = "share"
 
-    def __init__(self, person, data: dict):
-        self.person, self.title = person, data.get("title") or ""
+    def __init__(self, person, data: dict, groups=()):
+        self.person, self.title, self.groups = person, data.get("title") or "", list(groups)
         self.url = data.get("url") or data.get("text") or ""
         self.shared = asyncio.get_running_loop().create_future()
 
@@ -214,6 +231,30 @@ class ShareSheet:
 
     async def dismiss(self):
         self.shared.done() or self.shared.set_result(False)
+
+    ignore = dismiss
+
+
+class PrintSheet:
+    """The print sheet the app opened (window.print), a phone's or a computer's: the page as it
+    will print, held as a pop-up till it is printed on a printer (Enter, or click Print), saved
+    as a PDF in the device's files (click Save as PDF) or canceled (Escape). Whether a printer
+    is to hand is the player's to know from the card. done(how) does it and says so."""
+    type = "print"
+    FILES = {"iphone": "Files on this iPhone", "android": "Downloads on this phone",
+             "desktop": "Downloads on this computer"}  # where Save as PDF puts it
+
+    def __init__(self, said: str, files: str, done):
+        self.said, self.files, self.done = said, files, done
+
+    async def accept(self):  # Print
+        return self.done("paper")
+
+    async def save(self):  # Save as PDF
+        return self.done("pdf")
+
+    async def dismiss(self):
+        pass  # canceled: nothing printed
 
     ignore = dismiss
 
@@ -231,7 +272,7 @@ class Person:
     inflight: set = field(default_factory=set)
     downloads: list = field(default_factory=list)  # begun since the last action's line
     clipboard: str | None = None
-    prints: list = field(default_factory=list)  # pages it printed, being taken, since the last line
+    prints: list = field(default_factory=list)  # pages it printed, being taken for their sheet
     allowed: dict = field(default_factory=dict)  # what this browser was told: location, camera...
     installed: bool = False  # an iPhone's app opened from the Home Screen, not Safari
     push: dict | None = None  # its push subscription: an endpoint of the world's push service
@@ -246,6 +287,8 @@ class People:
         self.base, self.cast, self.dir, self.now, self.db = base, cast, dir, now, db
         self.places, self.where = places(), {}  # the world's places; where each person is
         self.signs = {}  # each event's sign as its leader printed it, by the event's id
+        self.groups = {}  # the group texts the scenario names, by name (Group)
+        self.pdfs = {}  # by person: how many PDFs they have saved, as their files name them
         self.waiting = {}  # who sits waiting (wait), till the world's time they would
         self.ends = {}  # by person: the world's time their turn goes to at most (a run's)
         self.photo_set = None  # the world's photos, each with its colors (eye, at first need)
@@ -377,23 +420,25 @@ class People:
         close it: whether it was shared."""
         while p.dialog is not None:  # one pop-up at a time
             await asyncio.sleep(0.1)
-        p.dialog = sheet = ShareSheet(p, data)
+        p.dialog = sheet = ShareSheet(p, data, [g.name for g in self.groups.values()
+                                                if p.card.key in g.members])
         self.log(person=p.card.key, step=p.step, kind="share", url=sheet.url)
         return await sheet.shared
 
-    async def print(self, p, page) -> str:
-        """A page printed (window.print), by the app's own print styles: kept in the world's
-        prints/, and its words as the sheet reads. A sheet with an event's check-in code on it is
-        that event's sign, up from then on (scan sign), with the code it printed."""
+    async def print(self, p, page) -> PrintSheet:
+        """A page printed (window.print), by the app's own print styles: its print sheet, with
+        the page's words as it will print. Printed or saved as a PDF, it is kept in the world's
+        prints/ as it printed; printed on paper with an event's check-in code on it, it is that
+        event's sign, up from then on (scan sign), with the code it printed."""
         await page.emulate_media(media="print")
         try:
             shot = await page.screenshot(full_page=True)
             words = (await page.evaluate("() => window.__sim.screen()")).split("\n")[1:]
+            title = await page.title() or "page"
         finally:
             await page.emulate_media(media="null")
-        file = self.dir / "prints" / f"{p.card.key}-{p.step}.png"
-        file.parent.mkdir(parents=True, exist_ok=True)
-        file.write_bytes(shot)
+        key, step, files = p.card.key, p.step, PrintSheet.FILES[p.card.device]
+        file = self.dir / "prints" / f"{key}-{step}.png"
         link = await self.read_code("data:image/png;base64," + base64.b64encode(shot).decode())
         code = re.fullmatch(re.escape(self.base) + r"/#/c/([\w-]+)", link or "")
 
@@ -402,13 +447,22 @@ class People:
                 return c.execute("SELECT id FROM events WHERE checkin_code = %s",
                                  (code[1],)).fetchone()
         row = code and await asyncio.to_thread(event)
-        if row:
-            self.signs[row[0]] = shot
-        self.log(person=p.card.key, step=p.step, kind="printed", file=str(file),
-                 sign=row[0] if row else None)
+        sign = row[0] if row else None
+
+        def done(how):  # paper or pdf: what a person knows of it
+            file.parent.mkdir(parents=True, exist_ok=True)
+            file.write_bytes(shot)
+            if how == "paper" and sign:
+                self.signs[sign] = shot
+            self.log(person=key, step=step, kind="printed", to=how, file=str(file),
+                     sign=sign if how == "paper" else None)
+            if how == "paper":
+                return "printed on paper: the page is in your hand"
+            n = self.pdfs[key] = self.pdfs.get(key, 0) + 1
+            return f'saved as a PDF, "{title}{f" {n}" if n > 1 else ""}.pdf", in {files}'
         # a sheet has words, not controls: a heading's, a link's ("[] link "Govalle Park"")
         said = " / ".join(re.sub(r'^(?:# |\[\] [^"]*"(.*)"(?: \(.*\))?$)', r"\1", w) for w in words)
-        return f'printed: "{said[:297] + "..." if len(said) > 300 else said}" (kept as {file})'
+        return PrintSheet(said[:297] + "..." if len(said) > 300 else said, files, done)
 
     # Notifications: the world is everyone's push service (sim/push.py)
 
@@ -516,7 +570,8 @@ class People:
             if fn is None:
                 raise ActError(f"commands: {COMMANDS}")
             answers = (cmd, rest[0].lower() if rest else "") in (
-                ("press", "enter"), ("press", "escape"), ("click", "ok"))
+                ("press", "enter"), ("press", "escape"), ("click", "ok")) or (
+                cmd == "click" and isinstance(p.dialog, PrintSheet))  # Print, Save as PDF
             if p.dialog and cmd == "look":
                 return shows(p.dialog)
             picking = cmd == "photo" and isinstance(p.dialog, Picker)
@@ -596,6 +651,12 @@ class People:
 
     async def do_click(self, p, args):
         what = " ".join(args)
+        if isinstance(p.dialog, PrintSheet):
+            how = {"print": True, "save as pdf": "pdf", "save as a pdf": "pdf",
+                   "cancel": False}.get(" ".join(what.lower().strip('"').split()))
+            if how is None:
+                raise ActError(f"answer the pop-up first.\n{shows(p.dialog)}")
+            return await self.answer(p, how)
         if p.dialog and what.lower() == "ok":
             return await self.answer(p, True)
         h = await self.target(p, what)
@@ -660,20 +721,24 @@ class People:
         if len(args) < 2:
             raise ActError("text <person> <message>")
         # A name unquoted is its words (./act text Grace Holloway "...", Lit's run 1): the longest
-        # run of them that names someone in the cast, else the first word.
-        n = next((n for n in range(len(args) - 1, 0, -1) if self.whom(" ".join(args[:n]))[0]), 1)
+        # run of them that names someone in the cast or a group text they are on, else the first
+        # word.
+        n = next((n for n in range(len(args) - 1, 0, -1) if self.whom(" ".join(args[:n]))[0]
+                  or self.group(" ".join(args[:n]), p.card.key)), 1)
         body = " ".join(args[n:])
-        if "{paste}" in body:  # what they last copied (the share sheet's Copy)
-            if p.clipboard is None:
-                raise ActError("nothing copied to paste")
-            body = body.replace("{paste}", p.clipboard)
+        pasted = "{paste}" not in body or p.clipboard is not None
+        if "{paste}" in body:  # what they last copied (the share sheet's Copy); nothing, if none
+            body = re.sub(r"[ \t]{2,}", " ", body.replace("{paste}", p.clipboard or "")).strip()
         sheet = p.dialog if isinstance(p.dialog, ShareSheet) else None
         if sheet and sheet.url not in body:  # sent from the share sheet: the link goes with it
             body = f"{body} {sheet.url}".strip()
+        if not body:
+            raise ActError("nothing was sent: the text is empty" + (
+                "" if pasted else ", and nothing was copied to paste"))
         said = await self.send(p.card.key, p.card.name, " ".join(args[:n]), body, p.step)
         if sheet:
             await self.answer(p, "texted")
-        return said
+        return said if pasted else f"{said} (nothing was copied, so nothing was pasted)"
 
     async def do_scan(self, p, args):
         """Points their phone's camera at another person's screen, as that person left it, or at
@@ -806,16 +871,19 @@ class People:
 
     async def do_texts(self, p, _):
         key = p.card.key
-        mine = [t for t in self.texts if key in (t["from"], t["to"])]
+        mine = [t for t in self.texts if t["from"] == key or reached(t, key)]
         if not mine:
             return "no texts"
         out = ["texts, oldest first:"]
         for n, t in enumerate(self.texts):
-            if t["to"] == key:
+            group = f' in "{t["group"]}"' if t.get("group") else ""
+            if reached(t, key):
                 new = "(new) " if n >= self.texts_seen.get(key, 0) else ""
-                out.append(f'- {new}{t["from_name"]}, {self.when(t["at"], p)}: "{t["body"]}"')
+                out.append(f'- {new}{t["from_name"]}{group}, {self.when(t["at"], p)}: '
+                           f'"{t["body"]}"')
             elif t["from"] == key:
-                out.append(f'- you to {t["to_name"]}, {self.when(t["at"], p)}: "{t["body"]}"')
+                out.append(f'- you{group or " to " + t["to_name"]}, {self.when(t["at"], p)}: '
+                           f'"{t["body"]}"')
         self.texts_seen[key] = len(self.texts)
         return "\n".join(out)
 
@@ -939,18 +1007,21 @@ class People:
             p.pending = task
 
     async def answer(self, p, yes):
-        """The pop-up answered: yes (Enter, OK), no (Escape), or "texted" (a share sheet's link
-        sent); the action it held then goes on."""
+        """The pop-up answered: yes (Enter, OK), no (Escape), "texted" (a share sheet's link
+        sent) or "pdf" (a print sheet's Save as PDF); the action it held then goes on. What the
+        answer did, if it says (a print sheet's)."""
         if yes and isinstance(p.dialog, Picker):
             await p.dialog.accept()  # says to pick a photo; the picker stays open
         d, p.dialog = p.dialog, None
-        await (d.texted() if yes == "texted" else d.accept() if yes else d.dismiss())
+        said = await (d.texted() if yes == "texted" else d.save() if yes == "pdf"
+                      else d.accept() if yes else d.dismiss())
         if p.pending:
             task, p.pending = p.pending, None
             try:
                 await asyncio.wait_for(task, 5)
             except (PlaywrightError, asyncio.TimeoutError):
                 pass
+        return said
 
     async def going(self, nav):
         """The browser's own way to a page (goto, back): once it is coming, after() waits for it
@@ -1013,6 +1084,8 @@ class People:
         late = await self.arrive(p)
         if not late:
             await self.settle(p)
+        while p.prints and not p.dialog:  # a page it printed: its print sheet
+            p.dialog = await p.prints.pop(0)
         if p.dialog:
             return shows(p.dialog)
         out = []
@@ -1023,8 +1096,6 @@ class People:
             path = self.dir / "downloads" / p.card.key / d.suggested_filename
             await d.save_as(path)
             out.append(f"downloaded: {d.suggested_filename} (saved as {path})")
-        while p.prints:  # a page it printed
-            out.append(await p.prints.pop(0))
         try:
             out += [f'showed: "{f}"' for f in await p.page.evaluate("() => window.__sim.flashes()")]
             out += [f'shows: "{s}"' for s in await p.page.evaluate("() => window.__sim.said()")]
@@ -1042,10 +1113,30 @@ class People:
                 return c.key, c.name
         return None, said
 
+    def group(self, said, key) -> Group | None:
+        """A group text they are on, by its name, or words of it ("Creek crew" of "Boggy Creek
+        Crew")."""
+        words = said.lower().split()
+        for g in self.groups.values():
+            if key in g.members and words and (
+                    " ".join(words) == g.name.lower() or set(words) <= set(g.name.lower().split())):
+                return g
+        return None
+
     async def send(self, sender, sender_name, to, body, step=None):
-        """A text to someone in the cast, else to someone outside it, as named: kept in the log,
-        and they never play. sender is None for someone outside the cast."""
+        """A text to someone in the cast, else into a group text the sender is on (those of the
+        cast on it get it; the rest, outside the cast, are in the log with it), else to someone
+        outside the cast, as named: kept in the log, and they never play. sender is None for
+        someone outside the cast."""
         key, name = self.whom(to)
+        if not key and (g := self.group(to, sender)):
+            on = [k for k in g.members if k != sender]
+            self.texts.append({"at": self.now(), "from": sender, "from_name": sender_name,
+                               "to": None, "to_name": g.name, "group": g.name, "members": on,
+                               "body": body})
+            self.log(person=sender, step=step, kind="text", to=g.name, cast=on, outside=g.rest,
+                     body=body)
+            return f'sent to the group "{g.name}"'
         self.texts.append({"at": self.now(), "from": sender, "from_name": sender_name,
                            "to": key, "to_name": name, "body": body})
         self.log(person=sender or sender_name, step=step, kind="text", to=key or name, body=body)
@@ -1062,7 +1153,8 @@ class People:
         notifications on each of their devices' lock screens."""
         c, n = card(self.cast, key), self.texts_seen.get(key, 0)
         got = [(t["at"], {"kind": "text", "from": t["from_name"], "when": self.when(t["at"], c),
-                          "body": t["body"]}) for t in self.texts[n:] if t["to"] == key]
+                          **({"group": t["group"]} if t.get("group") else {}),
+                          "body": t["body"]}) for t in self.texts[n:] if reached(t, key)]
         self.texts_seen[key] = len(self.texts)
         for p in self.browsers():
             for m in p.lock if p.card.key == key else []:
@@ -1161,9 +1253,15 @@ def shows(d) -> str:
         return (f'the browser asks:\n"{d.message}"\n'
                 "press Enter to Allow, or Escape for Don't Allow")
     if d.type == "share":
+        groups = ", ".join(f'"{g}"' for g in d.groups)
         return "\n".join(["the share sheet is open:", *([f'"{d.title}"'] if d.title else []), d.url,
-                          'text <name> "<your words>" sends it to them with the link; press Enter '
-                          "to Copy the link, or Escape to close it"])
+                          'text <name> "<your words>" sends it to them with the link'
+                          + (f" (a group text too, by its name: {groups})" if groups else "")
+                          + "; press Enter to Copy the link, or Escape to close it"])
+    if d.type == "print":
+        return (f'the print sheet is open, the page as it will print:\n"{d.said}"\npress Enter to '
+                f'Print on a printer you have to hand, click "Save as PDF" to save it in '
+                f"{d.files}, or press Escape to Cancel")
     if d.type == "picker":
         return "\n".join(["the photo picker is open (Take Photo, Photo Library). Photos on this "
                           "phone:", *(f"- {ph['shows']}" for ph in d.set),

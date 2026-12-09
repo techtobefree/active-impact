@@ -415,8 +415,13 @@ def test_a_person_is_at_a_place_once_they_let_the_page_know(world, monkeypatch, 
 
 @browser
 def test_share_copies_and_paste_texts_what_was_copied(world):
-    with pytest.raises(ActError, match="nothing copied to paste"):
-        act(world, "june", "text", "ken", "look: {paste}")
+    """Run 3's Rosa pasted with nothing copied, and her whole text was refused: a phone pastes
+    nothing and sends the rest."""
+    assert act(world, "june", "text", "ken", "look: {paste} ok?") == (
+        "sent to Ken Okafor (nothing was copied, so nothing was pasted)")
+    assert world.inbox("ken")[-1]["body"] == "look: ok?"
+    with pytest.raises(ActError, match="nothing was sent: the text is empty"):
+        act(world, "june", "text", "ken", "{paste}")
     act(world, "june", "goto", "/#/projects")
     world.evaluate("june", "() => navigator.clipboard.writeText(location.origin + '/#/projects/9')")
     assert act(world, "june", "text", "ken", "look: {paste}") == "sent to Ken Okafor"
@@ -541,10 +546,25 @@ def test_a_sign_is_in_the_world_once_its_leader_printed_it(world):
         "there is no sign posted for Pantry sort: no one has printed one. Its leader can show "
         'you the code on their phone: scan "Rosa Delgado"')
     act(world, "rosa", "goto", f"/#/events/{event}/lead")
-    printed = act(world, "rosa", "click", "Print sign")
-    assert re.fullmatch(r'printed: "Pantry sort / .*Here to help\? Scan this code with your '
-                        r"phone's camera to check in\..*\" \(kept as .*/prints/rosa-\d+\.png\)",
-                        printed), printed
+    sheet = act(world, "rosa", "click", "Print sign")
+    assert re.fullmatch(r'the print sheet is open, the page as it will print:\n"Pantry sort / .*'
+                        r"Here to help\? Scan this code with your phone's camera to check in\..*"
+                        r'"\npress Enter to Print on a printer you have to hand, click "Save as '
+                        r'PDF" to save it in Files on this iPhone, or press Escape to Cancel',
+                        sheet), sheet
+    assert act(world, "rosa", "look") == sheet
+    assert act(world, "rosa", "press", "Escape") == "ok"  # canceled: nothing printed
+    act(world, "rosa", "click", "Print sign")
+    assert act(world, "rosa", "click", "Save as PDF") == (
+        'saved as a PDF, "Active Impact.pdf", in Files on this iPhone')
+    assert act(world, "ken", "scan", "sign", "pantry").startswith("there is no sign posted")
+    act(world, "rosa", "click", "Print sign")
+    assert act(world, "rosa", "click", "Save as PDF") == (
+        'saved as a PDF, "Active Impact 2.pdf", in Files on this iPhone')  # as Files names it
+    act(world, "rosa", "click", "Print sign")
+    assert act(world, "rosa", "press", "Enter") == "printed on paper: the page is in your hand"
+    kept = sorted((world.dir / "prints").glob("rosa-*.png"))
+    assert len(kept) == 3  # each printed or saved, as it printed: no canceled one
     said = act(world, "ken", "scan", "sign", "pantry")
     assert said.startswith(f"the camera app read a link; tapped, it opened\nnow at /#/c/{code}")
     assert "I agree" in act(world, "ken", "look")
@@ -562,6 +582,57 @@ def test_a_guest_leading_is_known_by_the_browser_that_is_them(world):
     assert act(world, "ken", "scan", "sign", "bake") == (
         "there is no sign posted for Bake sale: no one has printed one. Its leader can show "
         'you the code on their phone: scan "June Whitaker"')
+
+
+@browser
+def test_a_print_sheet_saves_a_pdf_where_the_device_keeps_files():
+    """Run 3's Ken "saw only a printed message", and Rosa "couldn't tell how to get that to the
+    church office": the line named a file of the sim's. A print sheet offers a printer or Save as
+    PDF, and says where the PDF goes, as each device does."""
+    for device, files in (("iphone", "Files on this iPhone"), ("android", "Downloads on this "
+                          "phone"), ("desktop", "Downloads on this computer")):
+        sheet = people.PrintSheet("Your service record", people.PrintSheet.FILES[device], None)
+        assert people.shows(sheet) == (
+            'the print sheet is open, the page as it will print:\n"Your service record"\npress '
+            'Enter to Print on a printer you have to hand, click "Save as PDF" to save it in '
+            f"{files}, or press Escape to Cancel")
+
+
+@browser
+def test_a_group_text_takes_one_share_to_everyone_of_the_cast_on_it(world, monkeypatch):
+    """Run 3's Rosa, with a group text of about forty, could text her share sheet's link to one
+    person at a time, and every run ranked it against the app. A group text the scenario names is
+    one a person on it texts and shares into, as on a phone: those of the cast on it get it, as
+    from the group, the rest outside the cast are in the side log; one they are not on is no one
+    they can text."""
+    monkeypatch.setattr(world.people, "groups", {
+        "Creek crew": people.Group("Creek crew", ("rosa", "june", "ken"), "about forty more"),
+        "Book club": people.Group("Book club", ("june", "ken"), "")})
+    link = world.base + leading(world, "Creek day")
+    sheet = act(world, "rosa", "click", "Share")
+    assert sheet.endswith('text <name> "<your words>" sends it to them with the link (a group '
+                          'text too, by its name: "Creek crew"); press Enter to Copy the link, or '
+                          "Escape to close it")
+    assert act(world, "rosa", "text", "Creek", "crew", "Hi all! Saturday 9-12 - Rosa") == (
+        'sent to the group "Creek crew"')
+    assert act(world, "rosa", "look").startswith("page: /#/projects/")  # shared, it closed
+    body = f"Hi all! Saturday 9-12 - Rosa {link}"
+    assert re.search(rf'- \(new\) Rosa Delgado in "Creek crew", \w+ \d+ [\d:]+ [AP]M: '
+                     rf'"{re.escape(body)}"', act(world, "june", "texts"))
+    texted = lambda person: [m for m in world.inbox(person) if m["kind"] == "text"]  # noqa: E731
+    got = texted("ken")[-1]
+    assert (got["from"], got["group"], got["body"]) == ("Rosa Delgado", "Creek crew", body)
+    assert re.search(r'- you in "Creek crew", .*: "Hi all!', act(world, "rosa", "texts"))
+    assert body not in [m["body"] for m in texted("rosa")]  # her own is not told back
+    log = [json.loads(x) for x in (world.dir / "log.jsonl").read_text().splitlines()]
+    sent = [x for x in log if x["kind"] == "text" and x["to"] == "Creek crew"][-1]
+    assert (sent["cast"], sent["outside"], sent["body"]) == (["june", "ken"], "about forty more",
+                                                              body)
+    assert act(world, "june", "text", "Creek crew", "See you there!") == (
+        'sent to the group "Creek crew"')  # whoever is on it answers into it
+    assert texted("rosa")[-1]["body"] == texted("ken")[-1]["body"] == "See you there!"
+    assert act(world, "rosa", "text", "Book club", "hi") == "sent to Book club"  # not on it
+    assert texted("june") == [] and texted("ken") == []
 
 
 @browser

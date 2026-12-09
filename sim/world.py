@@ -34,6 +34,7 @@ from sim.act import request, said, state
 from sim.people import ActError, People
 
 CAST = Path(__file__).parent / "cast"
+SCENARIOS = Path(__file__).parent / "scenarios"
 REPO = Path(__file__).parent.parent
 PG = os.environ.get("SIM_PG") or "postgres://postgres:postgres@localhost:5433"
 DAY, HOUR = 86400, 3600
@@ -345,14 +346,22 @@ def when(at: str) -> float:
     return (t if t.tzinfo else t.replace(tzinfo=ZoneInfo(people.TIMEZONE))).timestamp()
 
 
-def start(at):
+def groups(name: str | None) -> dict:
+    """The group texts a scenario names (sim/scenarios/<name>.md), for a world by hand, as a
+    run's world has them."""
+    from sim.run import scenario  # the scenario's form is the run's
+    return scenario(SCENARIOS / f"{name}.md").groups if name else {}
+
+
+def start(at, scenario=None):
     """A fresh world in a process of its own; any running one stopped first."""
     stop_running()
     dir = new_dir(act.ROOT)
     dir.mkdir(parents=True)
     with open(dir / "world.log", "a") as log:
         child = subprocess.Popen([sys.executable, "-m", "sim.world", "serve", str(dir),
-                                  *(["--at", at] if at else [])], cwd=REPO,
+                                  *(["--at", at] if at else []),
+                                  *(["--scenario", scenario] if scenario else [])], cwd=REPO,
                                  stdout=log, stderr=log, stdin=subprocess.DEVNULL,
                                  start_new_session=True)
     while child.poll() is None:
@@ -366,8 +375,9 @@ def start(at):
     return 1
 
 
-def serve(dir, at):
+def serve(dir, at, scenario=None):
     w = World(start=when(at) if at else None).start(Path(dir))
+    w.people.groups = groups(scenario)
     for sig in (signal.SIGTERM, signal.SIGINT):
         signal.signal(sig, lambda *_: w.stopping.set())
     print(f"world up at {w.base}", flush=True)
@@ -380,15 +390,19 @@ def serve(dir, at):
 def main(argv=None) -> int:
     parser = argparse.ArgumentParser(prog="sim/world")
     sub = parser.add_subparsers(dest="command", required=True)
-    sub.add_parser("start", help="a fresh world").add_argument(
+    starting = sub.add_parser("start", help="a fresh world")
+    starting.add_argument(
         "--at", help="its time to begin: 2026-12-09T08:30 (on America/Chicago's clock unless "
                      "an offset is given); now if none")
+    starting.add_argument(
+        "--scenario", help="the group texts this scenario names (sim/scenarios/<name>.md)")
     sub.add_parser("status")
     sub.add_parser("advance", help="time passes: <n>d or <n>h").add_argument("days")
     sub.add_parser("stop")
     serving = sub.add_parser("serve", help="(the world's own process)")
     serving.add_argument("dir")
     serving.add_argument("--at")
+    serving.add_argument("--scenario")
     args = parser.parse_args(argv)
     if args.command == "start":
         if args.at:
@@ -397,9 +411,14 @@ def main(argv=None) -> int:
             except ValueError:
                 print("--at takes a time as 2026-12-09T08:30", file=sys.stderr)
                 return 2
-        return start(args.at)
+        if args.scenario and not (SCENARIOS / f"{args.scenario}.md").exists():
+            known = ", ".join(sorted(p.stem for p in SCENARIOS.glob("*.md")))
+            print(f"no scenario {args.scenario} ({SCENARIOS}/{args.scenario}.md). Known: {known}",
+                  file=sys.stderr)
+            return 2
+        return start(args.at, args.scenario)
     if args.command == "serve":
-        serve(args.dir, args.at)
+        serve(args.dir, args.at, args.scenario)
         return 0
     if args.command == "stop":
         print("world stopped" if stop_running() else "no world running")
