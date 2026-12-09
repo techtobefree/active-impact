@@ -944,7 +944,8 @@ export async function leadView(eventId) {
     rosterLabel.textContent = t ? `Roster · ${t}` : 'Roster';
     clear(rosterList);
     if (!r.participations.length) {
-      rosterList.append(emptyState('No one has checked in yet. Share the QR to get started.'));
+      // Over, its label says no one checked in, and there is no QR left to share.
+      if (!e.is_over) rosterList.append(emptyState('No one has checked in yet. Share the QR to get started.'));
     } else {
       for (const p of r.participations) rosterList.append(rosterRow(p, update));
       if (r.participations.some((p) => p.checked_out_at)) rosterList.append(el(`<div class="muted small">${esc(TOKEN_RULE)}</div>`));

@@ -170,6 +170,7 @@ def test_the_leaders_screen_of_an_event_over_offers_no_check_in(register, phone)
         expect(code).to_have_count(0)
         expect(yourself).to_have_count(0)
         expect(phone.get_by_role("button", name="Regenerate code")).to_have_count(0)
+        expect(phone.locator("main")).not_to_contain_text("Share the QR")
 
     # Someone still there can check out with the code, so it stays; no check-in with it.
     phone.goto(f"/#/events/{late['id']}/lead")
