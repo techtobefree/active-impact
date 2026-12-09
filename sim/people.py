@@ -224,6 +224,10 @@ class People:
             "Failed to load resource") and note("console", text=m.text))
         ctx.on("weberror", lambda e: note("page-error", text=str(e.error)))
         ctx.on("request", lambda r: p.inflight.add(r))
+        # A page's stream (its own, a lead screen's roster) is open as long as the page:
+        # answered, it is never a request the screen waits on, nor a slow one.
+        stream = lambda res: res.headers.get("content-type", "").startswith("text/event-stream")  # noqa: E731
+        ctx.on("response", lambda res: stream(res) and p.inflight.discard(res.request))
 
         def failed(r):
             p.inflight.discard(r)
@@ -233,10 +237,12 @@ class People:
 
         async def finished(r):
             p.inflight.discard(r)
+            res = await r.response()
+            if res and stream(res):
+                return
             ms = round(r.timing["responseEnd"])
             if ms > self.slow_ms:
                 note("slow", ms=ms, method=r.method, url=r.url)
-            res = await r.response()
             if res and res.status >= 400:
                 html = "text/html" in res.headers.get("content-type", "")  # a page: its words show
                 body = "" if html else (await res.text())[:300]

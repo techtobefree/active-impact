@@ -444,5 +444,5 @@ async def roster_stream(event_id: int, _event: dict = Depends(_lead)):
     the event's participations or RSVPs change (app/live.py). The lead screen then fetches
     the roster; between changes only a keepalive comment goes by."""
     await asyncio.to_thread(live.listen)
-    async for _ in live.changes(event_id):
+    async for _ in live.changes("roster", event_id):
         yield ServerSentEvent(event="roster", data=event_id)

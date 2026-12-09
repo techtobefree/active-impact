@@ -326,10 +326,9 @@ export async function notificationsView() {
   mount(root);
 
   // Opening the bell IS reading it (SOCIAL.md S6): the watermark moves, the
-  // items stay. Detached — the list must not wait on it.
-  api('/notifications/seen', { method: 'POST' })
-    .then(() => import('../app.js').then((m) => m.refreshUnread()))
-    .catch(() => {});
+  // items stay, and the page's stream clears the dot. Detached: the list must
+  // not wait on it.
+  api('/notifications/seen', { method: 'POST' }).catch(() => {});
 }
 
 // Notifications on the PHONE, with the app closed (PUSH.md §6). Shows exactly one
@@ -435,9 +434,8 @@ function prefCard() {
     cb.disabled = true;
     try {
       await api('/me', { method: 'PATCH', body: { notify_activity: next } });
-      const { refreshMe, refreshUnread } = await import('../app.js');
+      const { refreshMe } = await import('../app.js');
       await refreshMe();
-      refreshUnread();
       toast(next ? 'Notifications on' : 'Notifications off');
     } catch (e) { cb.checked = !next; toastErr(e); }
     finally { cb.disabled = false; }

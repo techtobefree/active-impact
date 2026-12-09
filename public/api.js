@@ -84,37 +84,62 @@ export async function apiBlobURL(path) {
 }
 
 // watch(path, onEvent) -> stop(): server-sent events, read over fetch because
-// EventSource cannot send the Bearer header. Calls onEvent(name) for each event
-// the server sends (its keepalive comments are skipped). A dropped connection
-// (a deploy, a phone's network) is opened again after 3 s, and the server's first
-// event on connect catches the screen up; a 4xx (not allowed, no session) stops it.
+// EventSource cannot send the Bearer header. Calls onEvent(name, data) for each event
+// the server sends, its data parsed (its keepalive comments are skipped); the server's
+// first event on connect catches the screen up. Only a page someone is looking at holds
+// one: hidden, it is closed; seen again, it opens at once. One that drops or cannot open
+// (a deploy, a phone's signal dying with no `online` event) is opened again after a
+// random wait under 1 s, doubling with each failure to at most 10 s, and back to 1 s
+// once the server speaks. A 4xx (not allowed, no session) stops it.
+const RETRY_MS = 1000;
+const RETRY_CAP_MS = 10_000;
 export function watch(path, onEvent) {
-  const ctl = new AbortController();
-  (async () => {
-    while (!ctl.signal.aborted) {
-      try {
-        const tok = getToken();
-        const res = await fetch('/api' + path, {
-          headers: tok ? { Authorization: 'Bearer ' + tok } : {}, signal: ctl.signal,
-        });
-        if (res.status >= 400 && res.status < 500) return;
-        if (!res.ok) throw new Error(String(res.status));
-        const reader = res.body.pipeThrough(new TextDecoderStream()).getReader();
-        let buf = '';
-        for (;;) {
-          const { value, done } = await reader.read();
-          if (done) break;
-          buf += value;
-          let end;
-          while ((end = buf.indexOf('\n\n')) >= 0) {
-            const name = buf.slice(0, end).match(/^event: ?(.*)$/m);
-            buf = buf.slice(end + 2);
-            if (name) onEvent(name[1]);
-          }
+  let ctl = null;
+  let retry = null;
+  let failures = 0;
+  const close = () => {
+    clearTimeout(retry); retry = null;
+    if (ctl) { ctl.abort(); ctl = null; }
+  };
+  const open = async () => {
+    close();
+    if (document.hidden) return;
+    const mine = ctl = new AbortController();
+    try {
+      const tok = getToken();
+      const res = await fetch('/api' + path, {
+        headers: tok ? { Authorization: 'Bearer ' + tok } : {}, signal: mine.signal,
+      });
+      if (res.status >= 400 && res.status < 500) { stop(); return; }
+      if (!res.ok) throw new Error(String(res.status));
+      const reader = res.body.pipeThrough(new TextDecoderStream()).getReader();
+      let buf = '';
+      for (;;) {
+        const { value, done } = await reader.read();
+        if (done) break;
+        buf += value;
+        let end;
+        while ((end = buf.indexOf('\n\n')) >= 0) {
+          const block = buf.slice(0, end);
+          buf = buf.slice(end + 2);
+          const name = block.match(/^event: ?(.*)$/m);
+          if (!name) continue;
+          const data = block.match(/^data: ?(.*)$/m);
+          failures = 0;
+          onEvent(name[1], data ? JSON.parse(data[1]) : null);
         }
-      } catch { /* dropped, or stopped: the loop decides */ }
-      if (!ctl.signal.aborted) await new Promise((r) => setTimeout(r, 3000));
-    }
-  })();
-  return () => ctl.abort();
+      }
+    } catch { /* dropped, cut off, or closed: below decides */ }
+    if (ctl !== mine) return;   // closed (hidden, stopped): whoever closed it decides
+    ctl = null;
+    retry = setTimeout(open, Math.random() * Math.min(RETRY_CAP_MS, RETRY_MS * 2 ** failures++));
+  };
+  const seen = () => { if (document.hidden) close(); else if (!ctl) open(); };
+  function stop() {
+    document.removeEventListener('visibilitychange', seen);
+    close();
+  }
+  document.addEventListener('visibilitychange', seen);
+  open();
+  return stop;
 }

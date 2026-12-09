@@ -54,7 +54,7 @@ def _new_session(c, user_id: int) -> str:
     return token
 
 
-def _bearer(authorization: str | None) -> str | None:
+def bearer(authorization: str | None) -> str | None:
     if not authorization or not authorization.lower().startswith("bearer "):
         return None
     return authorization[7:].strip() or None
@@ -150,16 +150,21 @@ class ConvertIn(BaseModel):
         return v
 
 
-def current_user(authorization: str | None = Header(default=None)) -> dict:
-    """Resolve a bearer token -> unexpired session -> user row. Injected everywhere."""
-    token = _bearer(authorization)
-    if not token:
-        raise api_error(401, "auth_required")
-    row = db.query_one(
+def session_user(token: str) -> dict | None:
+    """The user row of an unexpired session's token, else None."""
+    return db.query_one(
         "SELECT u.* FROM sessions s JOIN users u ON u.id = s.user_id "
         "WHERE s.token = %s AND s.expires_at > now()",
         (token,),
     )
+
+
+def current_user(authorization: str | None = Header(default=None)) -> dict:
+    """Resolve a bearer token -> unexpired session -> user row. Injected everywhere."""
+    token = bearer(authorization)
+    if not token:
+        raise api_error(401, "auth_required")
+    row = session_user(token)
     if not row:
         raise api_error(401, "invalid_token")
     return row
@@ -205,13 +210,9 @@ def guest(authorization: str | None = Header(default=None)):
     that same session's {token, user} instead of minting another guest -- so a
     reload/second call never spawns a spare guest.
     """
-    token = _bearer(authorization)
+    token = bearer(authorization)
     if token:
-        row = db.query_one(
-            "SELECT u.* FROM sessions s JOIN users u ON u.id = s.user_id "
-            "WHERE s.token = %s AND s.expires_at > now()",
-            (token,),
-        )
+        row = session_user(token)
         if row:
             return {"token": token, "user": me_shape(row)}
     with db.tx() as c:
@@ -354,7 +355,7 @@ def _merge(c, guest_id: int, account_id: int) -> None:
 
 @router.post("/auth/logout", status_code=204)
 def logout(authorization: str | None = Header(default=None)):
-    token = _bearer(authorization)
+    token = bearer(authorization)
     if token:
         db.query("DELETE FROM sessions WHERE token = %s", (token,))
     return Response(status_code=204)

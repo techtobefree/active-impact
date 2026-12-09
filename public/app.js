@@ -7,7 +7,7 @@ import * as catalog from './views/catalog.js';
 import * as wallet from './views/wallet.js';
 import * as profile from './views/profile.js';
 import * as social from './views/social.js';
-import { api, getToken, currentUser, setSession, stashReturn } from './api.js';
+import { api, getToken, currentUser, setSession, stashReturn, watch } from './api.js';
 import { el, mount, errMessage } from './ui.js';
 
 // Route kinds: AUTH = the convert/"save account" screen (a real user is bounced
@@ -55,16 +55,14 @@ const routes = [
   [/^#\/notifications$/, social.notificationsView],
 ];
 
-// The bell's unread dot. Derived server-side from my watermark (SOCIAL.md S6),
-// so there is nothing to keep in sync here — just ask, and paint.
-export async function refreshUnread() {
+// The bell's unread dot. Derived server-side from my watermark (SOCIAL.md S6), and
+// said by the page's stream each time it changes for me, so there is nothing to keep
+// in sync here: paint what the server says.
+function paintBell(unread) {
   const bell = document.getElementById('bell');
-  if (!bell || !getToken()) return;
-  try {
-    const { unread } = await api('/notifications?limit=1');
-    bell.classList.toggle('has-unread', unread > 0);
-    bell.dataset.count = unread > 99 ? '99+' : String(unread || '');
-  } catch { /* offline — leave the dot as it was */ }
+  if (!bell) return;
+  bell.classList.toggle('has-unread', unread > 0);
+  bell.dataset.count = unread > 99 ? '99+' : String(unread || '');
 }
 
 export function updateBalance(me) {
@@ -179,6 +177,10 @@ async function runView(view, groups) {
 }
 
 export function render() {
+  // A newer build waits for the next screen (rule 1, below): this render replaces
+  // the screen anyway, so the new build draws it instead.
+  if (stale()) return reload();
+  listen();
   const hash = location.hash || '#/';
   hasRendered = true;
   const match = routes.find(([re]) => re.test(hash));
@@ -209,7 +211,6 @@ export function render() {
   // the queue behind a slow fetch.
   window.scrollTo(0, 0);
   updateChrome(hash);
-  refreshUnread();
   const groups = hash.match(re).slice(1);
   queue = queue.then(() => runView(view, groups), () => runView(view, groups));
   return queue;
@@ -219,44 +220,64 @@ export function render() {
 export function refresh() { return render(); }
 
 // Auto-reload an open tab when a new build is deployed, so it never runs stale
-// code. /api/version changes with each deploy (each server start, in dev). Two safety rules:
+// code. The page's stream says the build each time it connects (a deploy restarts the
+// server, so every open page reconnects to the new one). Two safety rules:
 // 1. NEVER reload while the user has typed into a form (a reload would wipe it);
-//    retry on the next check instead.
+//    reload at the next screen instead (render), or the next connect.
 // 2. Purge SW caches before reloading so the reload fetches the NEW bundle,
 //    never the old cached shell (belt-and-braces with the network-first SW).
-let BUILD = null;
+let BUILD = null;    // the build this page loaded with
+let latest = null;   // the build the server last said
 function formIsDirty() {
   return [...document.querySelectorAll('#view input, #view textarea')]
     .some((i) => i.value !== '' && i.value !== i.defaultValue);
 }
-async function checkVersion() {
-  try {
-    const r = await fetch('/api/version', { cache: 'no-store' });
-    if (!r.ok) return;
-    const { version } = await r.json();
-    if (BUILD === null) { BUILD = version; return; }
-    if (version !== BUILD && !formIsDirty()) {
-      if ('caches' in window) {
-        try { const ks = await caches.keys(); await Promise.all(ks.map((k) => caches.delete(k))); } catch { /* ignore */ }
-      }
-      location.reload();
-    }
-  } catch { /* offline — ignore */ }
+const stale = () => BUILD !== null && latest !== null && latest !== BUILD;
+async function reload() {
+  if ('caches' in window) {
+    try { const ks = await caches.keys(); await Promise.all(ks.map((k) => caches.delete(k))); } catch { /* ignore */ }
+  }
+  location.reload();
 }
-document.addEventListener('visibilitychange', () => {
-  if (!document.hidden) { checkVersion(); refreshUnread(); }
-});
-setInterval(() => { checkVersion(); refreshUnread(); }, 20_000);
+function sawBuild(version) {
+  if (BUILD === null) BUILD = version;
+  latest = version;
+  if (stale() && !formIsDirty()) reload();
+}
+
+// The page's stream (GET /me/stream, G7): the build on connect, and the bell's count on
+// connect and each time it changes for me. No timer asks for either. watch() holds it
+// only while the page is seen. One per session: a new token (signing out, signing in)
+// closes the old session's and opens its own.
+let stream = null;
+function listen() {
+  const token = getToken();
+  if (stream && stream.token === token) return;
+  if (stream) stream.stop();
+  stream = token && {
+    token,
+    stop: watch('/me/stream', (name, data) => {
+      if (name === 'version') sawBuild(data);
+      else if (name === 'unread') paintBell(data);
+    }),
+  };
+}
 
 window.addEventListener('hashchange', render);
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(() => {});
 
 (async () => {
-  await checkVersion(); // record the build we loaded with
+  // Record the build we loaded with now: a tab opened hidden has no stream until seen.
+  try {
+    const r = await fetch('/api/version', { cache: 'no-store' });
+    const { version } = r.ok ? await r.json() : {};
+    if (BUILD === null && version) BUILD = version;
+  } catch { /* offline: the stream's first word is it */ }
   // Guarantee a session BEFORE the first render so the app is always signed in.
   // A first visit is no different from any other: the bare address opens Home,
   // the one feed, which asks for no location; a link opens what it names.
   await ensureSession();
+  listen();
   if (!location.hash) {
     location.hash = '#/';
   } else if (!hasRendered) {

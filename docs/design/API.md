@@ -119,7 +119,7 @@ they tapped I agree to. The participation records it (I6). One gate,
 | `POST /api/participations/{id}/checkout` | Self **or** leader of the event's project. Joins participation → event for `expected_minutes`; runs the checkout math from DOMAIN.md (half-up minutes, capped tokens, mint) in one tx → updated participation incl. `minutes`, `tokens_awarded`, `auto_checked_out` (false). Once the event has run to twice its planned time, auto-checkout has already closed it (below): 409 | 403 `not_allowed`; 409 `already_checked_out`; 404 |
 
 **Auto-checkout** (OVERVIEW.md D6b, `tokens.auto_checkout`). Every request to the
-API (all but `/version` and `/health`) first checks out each participation still open
+API (all but `/version`, `/health` and `/me/stream`) first checks out each participation still open
 once its event has run to the mint cap (`starts_at + MINT_CAP × expected_minutes`,
 twice its planned time), as of the planned end (`starts_at + expected_minutes`), by the
 checkout math (DOMAIN.md § Checkout math): `auto_checked_out = true`, its audit row's
@@ -228,6 +228,7 @@ Every activity read composes the one visibility clause in `app/activity.py`:
 | `GET /api/feed/following` 📄 | **activity_card[]** from everyone I follow, never my own. Powers home's Following tab. `?q=` matches the **person** or the **project** — the home screen's one search box searches whichever tab you are on. Applied after the block filter, never instead of it | — |
 | `GET /api/notifications` 📄 | `{unread, items}` from THREE sources merged newest-first (S14, S18): notifiable activity (`rsvp`, `checked_in`) from my followees, **invitations addressed to me** (`kind: "invited"`, carrying `project`), and **claims on my offers** (`kind: "claimed"`, carrying `item {id, title}`). `unread` counts all three after my watermark, and is 0 when `notify_activity` is off | — |
 | `POST /api/notifications/seen` | Moves the watermark to now → `{unread: 0}`. The items stay readable — seen is not a delete | — |
+| `GET /api/me/stream` | Any session, a guest's too: **an open page's stream** (server-sent events, as the roster's). `event: version` (the build, `/version`'s) on connect; `event: unread` (the bell's count, `/notifications`' `unread`) on connect and each time it changes. Triggers on every table the count reads NOTIFY channel `bell` with each person a row could move (migration 0022), wide and unfiltered; the stream counts afresh, its session included, and sends only a count unlike the last it sent. Once the session is gone it ends at that count. The page holds it only while seen (`watch()`); a deploy reloads open pages as they reconnect to the new build | 401 |
 
 `GET /api/users/{id}` additionally carries `is_following`, `is_blocked`,
 `follower_count`, `following_count`; `PATCH /api/me` accepts `notify_activity`.

@@ -1,14 +1,19 @@
-"""Live: a lead screen hears each check-in and check-out as it commits (F4).
+"""Live: the server tells an open screen what changed, as it commits (F4, G7).
 
-Postgres says when an event's participations or RSVPs change: triggers NOTIFY
-channel 'roster' with the event id (migrations 0018, 0019), whatever path made the
-change. One
-thread per process holds one connection that LISTENs, and wakes the streams open
-on that event (GET /events/{id}/roster/stream, server-sent events). Nothing polls:
-a stream sends only when something happened, and a keepalive comment otherwise.
+Postgres says what changed, whatever path made the change: triggers NOTIFY a
+channel with the id of what changed.
 
-A wake carries no data. The screen fetches the roster it already knows how to
-read, so the roster endpoint stays its one source.
+- 'roster', an event id: its participations or RSVPs changed (migrations 0018,
+  0019). The lead screen's stream wakes (GET /events/{id}/roster/stream).
+- 'bell', a user id: a row that person's bell count reads changed (0022). Their
+  open pages' stream wakes (GET /me/stream), counts, and sends the count only if
+  it moved.
+
+One thread per process holds one connection that LISTENs, and wakes the streams
+open on that id. Nothing polls: a stream sends only when something happened, and
+a keepalive comment otherwise; it holds no thread and no connection while it waits.
+
+A wake carries no data. The stream reads what it sends from that thing's one source.
 """
 from __future__ import annotations
 
@@ -23,19 +28,19 @@ from app import db
 
 log = logging.getLogger("live")
 
-CHANNEL = "roster"
+CHANNELS = ("roster", "bell")
 
-# event id -> the streams open on it, each (its loop, its asyncio.Event).
-_streams: dict[int, set[tuple[asyncio.AbstractEventLoop, asyncio.Event]]] = {}
+# (channel, id) -> the streams open on it, each (its loop, its asyncio.Event).
+_streams: dict[tuple[str, int], set[tuple[asyncio.AbstractEventLoop, asyncio.Event]]] = {}
 _lock = threading.Lock()
 _listening = threading.Event()
 _thread: threading.Thread | None = None
 
 
-def _wake(event_id: int | None) -> None:
-    """Wake the streams on one event, or on all of them (None)."""
+def _wake(key: tuple[str, int] | None) -> None:
+    """Wake the streams on one (channel, id), or on all of them (None)."""
     with _lock:
-        streams = [s for eid, ss in _streams.items() if event_id in (None, eid) for s in ss]
+        streams = [s for k, ss in _streams.items() if key in (None, k) for s in ss]
     for loop, changed in streams:
         try:
             loop.call_soon_threadsafe(changed.set)
@@ -47,13 +52,14 @@ def _listen() -> None:
     while True:
         try:
             with psycopg.connect(db.DATABASE_URL, autocommit=True) as conn:
-                conn.execute(f"LISTEN {CHANNEL}")
+                for channel in CHANNELS:
+                    conn.execute(f"LISTEN {channel}")
                 _wake(None)   # whatever changed while nobody was listening
                 _listening.set()
                 for note in conn.notifies():
-                    _wake(int(note.payload))
+                    _wake((note.channel, int(note.payload)))
         except Exception:
-            log.exception("the roster listener lost Postgres; listening again")
+            log.exception("the live listener lost Postgres; listening again")
         time.sleep(1)
 
 
@@ -63,17 +69,17 @@ def listen() -> None:
     global _thread
     with _lock:
         if _thread is None:
-            _thread = threading.Thread(target=_listen, name="roster-listener", daemon=True)
+            _thread = threading.Thread(target=_listen, name="live-listener", daemon=True)
             _thread.start()
     _listening.wait(5)
 
 
-async def changes(event_id: int):
-    """Yield once at once (the screen catches up), then once per change to the
-    event's participations or RSVPs; changes that come together are one."""
+async def changes(channel: str, key: int):
+    """Yield once at once (the screen catches up), then once per change on
+    (channel, key); changes that come together are one."""
     sub = (asyncio.get_running_loop(), asyncio.Event())
     with _lock:
-        _streams.setdefault(event_id, set()).add(sub)
+        _streams.setdefault((channel, key), set()).add(sub)
     try:
         while True:
             yield
@@ -81,7 +87,7 @@ async def changes(event_id: int):
             sub[1].clear()
     finally:
         with _lock:
-            streams = _streams[event_id]
+            streams = _streams[(channel, key)]
             streams.discard(sub)
             if not streams:
-                del _streams[event_id]
+                del _streams[(channel, key)]

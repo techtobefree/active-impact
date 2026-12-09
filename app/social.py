@@ -13,7 +13,7 @@ from __future__ import annotations
 
 from fastapi import APIRouter, Depends, Query, Response
 
-from app import activity, catalog, db, invites, serializers
+from app import activity, auth, catalog, db, invites, serializers
 from app.auth import current_user
 from app.deps import Page, api_error, pagination
 
@@ -278,11 +278,20 @@ def notifications(
         + catalog.news_for(user["id"], page.limit, page.offset),
         key=lambda i: i["created_at"], reverse=True,
     )[: page.limit]
-    return {
-        "unread": activity.unread_count(user) + invites.unread_count(user)
-        + catalog.unread_count(user),
-        "items": items,
-    }
+    return {"unread": unread_count(user), "items": items}
+
+
+def unread_count(user: dict) -> int:
+    """The bell's one number: what is new since my watermark, over its three sources."""
+    return activity.unread_count(user) + invites.unread_count(user) + catalog.unread_count(user)
+
+
+def bell(token: str) -> int | None:
+    """The bell's count for a session's person, read afresh (their watermark, their
+    switch), or None once the session is gone: what an open page's stream sends
+    (main.py). Each table it reads wakes that stream (migration 0022)."""
+    user = auth.session_user(token)
+    return None if user is None else unread_count(user)
 
 
 @router.post("/notifications/seen")

@@ -6,15 +6,18 @@ always wins and every other path falls through to the static shell.
 """
 from __future__ import annotations
 
+import asyncio
 import os
 import time
 from pathlib import Path
 
-from fastapi import APIRouter, Depends, FastAPI
+from fastapi import APIRouter, Depends, FastAPI, Header
 from fastapi.responses import JSONResponse
+from fastapi.sse import EventSourceResponse, ServerSentEvent
 from fastapi.staticfiles import StaticFiles
 
-from app import db
+from app import db, live, social
+from app.auth import bearer, current_user
 from app.tokens import InsufficientBalance, auto_checkout
 from app.auth import router as auth_router
 from app.users import router as users_router
@@ -34,7 +37,7 @@ from app.invites import router as invites_router
 PUBLIC = Path(__file__).resolve().parent.parent / "public"
 
 # The build: the commit deploy.sh shipped (VERSION, docker-compose.prod.yml), else when this process
-# started (dev). The PWA polls it and reloads open tabs on a new build.
+# started (dev). An open page hears it from its stream (/api/me/stream) and reloads on a new one.
 VERSION = os.environ.get("VERSION") or str(int(time.time()))
 
 
@@ -69,6 +72,27 @@ api = APIRouter(prefix="/api")
 def version():
     """Build token — the PWA reloads open tabs when this changes (fresh code)."""
     return {"version": VERSION}
+
+
+@api.get("/me/stream", response_class=EventSourceResponse)
+async def page_stream(
+    user: dict = Depends(current_user), authorization: str | None = Header(default=None)
+):
+    """An open page's stream (G7), for any session, a guest's too: ``version``, the build,
+    on connect; then ``unread``, the bell's count, on connect and each time it changes
+    for me (app/live.py's 'bell'). Between, only a keepalive comment. Once my session is
+    gone it ends, at its next count. The page holds it only while someone looks at it."""
+    token = bearer(authorization)
+    await asyncio.to_thread(live.listen)
+    yield ServerSentEvent(event="version", data=VERSION)
+    sent = None
+    async for _ in live.changes("bell", user["id"]):
+        count = await asyncio.to_thread(social.bell, token)
+        if count is None:
+            return
+        if count != sent:
+            sent = count
+            yield ServerSentEvent(event="unread", data=count)
 
 
 @api.get("/health")

@@ -292,7 +292,7 @@ test.describe('Following people', () => {
     // the request, and the bell below reads a count the server has to have written.
     await expect(ana.getByRole('button', { name: /^check in$/i })).toBeVisible();
 
-    await page.goto('/#/me');                       // any navigation refreshes the bell
+    // The watcher's page sits where it was: its stream lights the bell (G7).
     const bell = page.locator('#bell');
     await expect(bell).toHaveClass(/has-unread/);
     await expect(bell).toHaveAttribute('data-count', '1');

@@ -147,7 +147,7 @@ photo itself rather than a line about a photo.
 | `#/me` | The **Followers / Following card**: two tabs carrying their counts, collapsed by default. Tap one to expand its list **inside the same card** (the first 100); tap the other to switch without closing; tap the open one again to collapse back to two tabs. Past 100, the list ends with **See all N** → the full page above. Each list loads once, on first open. |
 | `#/` **Home** | Tabs become **Upcoming · Following · Past · Mine**. Following renders activity cards: who, what, when, and for a logged service the photo itself. Empty state points at finding people to follow. |
 | `#/notifications` | The bell's screen: notifiable activity newest-first, plus the on/off preference. Opening it marks everything seen. |
-| App bar | Gains a **🔔** with an unread dot (polled with the existing version check, not a new timer). |
+| App bar | Gains a **🔔** with an unread dot (said by the page's stream, `GET /api/me/stream`, on connect and each time it changes; no timer). |
 
 ## 5b. Invites (2026-08-02)
 
