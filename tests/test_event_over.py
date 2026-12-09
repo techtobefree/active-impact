@@ -237,22 +237,41 @@ MAPS = {
 
 
 def test_the_address_opens_the_phones_maps_on_an_iphone_and_an_android_phone(register, live_server):
+    """On the event's page, the project's, the check-in screen and the leader's, the address is
+    a link to the phone's maps. On the feed the whole card is the link to its project, so there
+    the address is its words, and a tap on them opens the project (a sim tap on a card's middle
+    met the address)."""
     from playwright.sync_api import expect
 
-    rosa, _r, _ = register("rosa")
-    ev = first_event(make_project(rosa, title=CLEANUP, location_text=PAVILION))
+    rosa, _r, rosa_token = register("rosa")
+    detail = make_project(rosa, title=CLEANUP, location_text=PAVILION)
+    ev = first_event(detail)
     for device, url in MAPS.items():
         with _chrome_page(live_server, "", device=device) as page:
             opened = []
             page.context.route(re.compile(r"^https://(maps\.apple\.com|www\.google\.com)/"),
                                lambda route: (opened.append(route.request.url), route.abort()))
+            page.goto("/#/")    # its own guest first, then Rosa's session in its place
+            page.wait_for_function("localStorage.getItem('ai_token')")
+            page.evaluate("t => { localStorage.setItem('ai_token', t); localStorage.removeItem('ai_user'); }",
+                          rosa_token)
             address = page.get_by_role("link", name=PAVILION, exact=True)
-            for screen in (f"/#/events/{ev['id']}", f"/#/c/{ev['checkin_code']}", "/#/"):
+            for screen in (f"/#/projects/{detail['id']}", f"/#/events/{ev['id']}/lead",
+                           f"/#/c/{ev['checkin_code']}", f"/#/events/{ev['id']}"):
                 page.goto(screen)
+                page.reload()
                 expect(address).to_have_attribute("href", url)
                 expect(address).to_have_attribute("target", "_blank")
-            # On the feed the address opens the maps, not the project its card opens.
+            # The event's page stays where it is; the maps open beside it.
             address.click()
             page.wait_for_timeout(300)
             assert opened == [url], (device, opened)
-            assert page.url.endswith("/#/"), (device, page.url)
+            assert page.url.endswith(f"/#/events/{ev['id']}"), (device, page.url)
+
+            page.goto("/#/")
+            card = page.locator("a.card", has_text=CLEANUP)
+            expect(card).to_contain_text(PAVILION)
+            expect(address).to_have_count(0)
+            card.get_by_text(PAVILION).click()
+            page.wait_for_url(re.compile(rf"#/projects/{detail['id']}$"))
+            assert opened == [url], (device, opened)

@@ -50,10 +50,11 @@ function turnout(ev) {
 }
 
 // The 📍/🗓/⏱/👥 meta block for one EVENT (occurrence), headed "Happening now"
-// from its start until it is over.
-function eventMeta(ev) {
+// from its start until it is over. Its address links to the phone's maps, but in a
+// card that is itself a link (`maps: false`, the feed's).
+function eventMeta(ev, { maps = true } = {}) {
   const meta = el(`<div class="meta">
-    ${placeTag(ev.location_text)}
+    ${placeTag(ev.location_text, { link: maps })}
     <div class="tag">🗓 ${esc(fmtDateTime(ev.starts_at))}</div>
     <div class="tag">⏱ ${esc(fmtDuration(ev.expected_minutes))}</div>
   </div>`);
@@ -194,7 +195,7 @@ function projectCard(p) {
     const details = el('<div class="grow" style="min-width:0"></div>');
     details.append(el(`<h3 class="grow">${esc(p.title)}</h3>`));
     if (evt) {
-      details.append(eventMeta(evt));
+      details.append(eventMeta(evt, { maps: false }));
       row.append(details);
       const cell = el('<div class="action-cell"></div>');
       cell.append(el(eventPill(evt)));
