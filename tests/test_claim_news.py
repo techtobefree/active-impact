@@ -419,3 +419,34 @@ def test_the_wallet_says_claimed_too(register, phone):
     page = phone.locator("#view").inner_text()
     assert not re.search(r"redeem|request", page, re.I), page
     assert "claimed" in page.lower()
+
+
+def test_every_page_of_the_bell_holds_the_next_of_its_news_none_skipped_none_twice(register):
+    """Hector's bell has 15 claims on his bread and 15 RSVPs of Denise's, whom he
+    follows, one after the other, and 2 invitations. Paged 20 at a time as the bell's
+    Load more asks, every one of the 32 comes once, newest first: each page was each
+    source's own next 20, so the second page skipped the 11th to the 20th of each."""
+    from tests.test_rsvp import first_event, make_project
+
+    hector, h, _ = register("hector")
+    denise, d, _ = register("denise")
+    assert hector.post(f"/api/users/{d['id']}/follow").status_code < 300
+    assert denise.post(f"/api/users/{h['id']}/follow").status_code < 300
+    item = _offer(hector)
+    for i in range(15):
+        ev = first_event(make_project(denise, title=f"Drive {i}"))
+        assert denise.post(f"/api/events/{ev['id']}/rsvp").status_code == 200
+        _claim(denise, item["id"])
+        if i < 2:
+            assert denise.post(f"/api/events/{ev['id']}/invite", json={"user_ids": [h["id"]]}).status_code == 200
+    every = [(n["kind"], n["id"]) for n in hector.get("/api/notifications?limit=100").json()["items"]]
+    assert len(every) == 32
+
+    paged, offset = [], 0
+    while True:
+        items = hector.get(f"/api/notifications?limit=20&offset={offset}").json()["items"]
+        paged += [(n["kind"], n["id"]) for n in items]
+        offset += len(items)
+        if len(items) < 20:
+            break
+    assert paged == every

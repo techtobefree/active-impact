@@ -266,18 +266,19 @@ def notifications(
     list below it -- there is nothing to keep in sync because there is no second
     copy of anything.
     """
-    rows = activity.following(user["id"], page.limit, page.offset, kinds=activity.NOTIFIABLE)
-    items = activity.cards(rows, user["id"])
     # Invitations (S14) and claims on my offers (S18) are addressed to me rather
     # than done by somebody I follow, so they are sources of their own -- merged
     # here, newest first, sharing the one watermark so the badge stays a single
-    # honest number.
+    # honest number. A page of the merge lies within each source's newest
+    # offset + limit, never at each source's own offset (that skipped the rest).
+    n = page.offset + page.limit
+    rows = activity.following(user["id"], n, 0, kinds=activity.NOTIFIABLE)
     items = sorted(
-        items
-        + invites.for_user(user["id"], page.limit, page.offset)
-        + catalog.news_for(user["id"], page.limit, page.offset),
+        activity.cards(rows, user["id"])
+        + invites.for_user(user["id"], n, 0)
+        + catalog.news_for(user["id"], n, 0),
         key=lambda i: i["created_at"], reverse=True,
-    )[: page.limit]
+    )[page.offset:n]
     return {"unread": unread_count(user), "items": items}
 
 
