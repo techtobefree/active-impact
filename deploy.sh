@@ -1,43 +1,41 @@
 #!/usr/bin/env bash
 # Ships a commit of Active Impact to its server (docs/design/DEPLOYMENT.md): ./deploy.sh [commit],
 # origin/main by default, so push first. The commit's source goes up and its image is built there,
-# tagged by it (active-impact-app:<tag>, the newest 5 kept, so an undo builds nothing); the
-# database is backed up, on the box and here; the commit's docker-compose.prod.yml and .env's TAG
-# bring the app up on it, migrating as it boots; its Caddyfile goes into Lit's Caddy, the box's
-# front door, reloaded as Lit's up.sh does; then a live check, which only reads.
+# tagged by it (active-impact-app:<tag>, the newest 5 kept, so an undo builds nothing); its
+# docker-compose.prod.yml and scripts/backup.sh go into place and its backup service backs the
+# database up, then every backup of the box's not yet here comes home (scripts/pull-backups.sh);
+# .env's TAG brings the app up on it, migrating as it boots; its Caddyfile goes into Lit's Caddy, the
+# box's front door, reloaded as Lit's up.sh does; then a live check, which only reads.
 set -euo pipefail
 cd "$(dirname "$0")"
-box() {  # a command on the box, its host key pinned: a box answering with another is refused
-  ssh -o BatchMode=yes -o ConnectTimeout=15 -o StrictHostKeyChecking=yes \
-    -o UserKnownHostsFile=deploy.known_hosts root@192.241.130.180 "$@"
-}
-here=/shared/impact-live/backups  # the backups' copy on the dev box
+box=scripts/box.sh  # a command on the box
 
 git fetch -q origin
 ref=${1:-origin/main}
 tag=$(git rev-parse --short "$ref")
 echo "shipping $tag ($(git log -1 --format=%s "$ref" | cut -c1-70))"
+git show "$ref:docker-compose.prod.yml" | grep -qx '  backup:' || {  # its backup runs in it, below
+  echo "!! $tag has no backup service: an undo reaches only commits with one"; exit 1; }
 
-git archive --format=tar "$ref" | gzip | box "set -e
+git archive --format=tar "$ref" | gzip | $box "set -e
 s=/opt/active-impact/src-$tag; rm -rf \$s; mkdir -p \$s; tar -xz -C \$s
 docker image inspect active-impact-app:$tag >/dev/null 2>&1 || docker build -q -t active-impact-app:$tag \$s >/dev/null"
 echo "  active-impact-app:$tag on the box (built, unless it was there)"
 
-b=$(box 'bash -s' < scripts/backup.sh)
+b=$($box "set -e; cd /opt/active-impact; cp src-$tag/docker-compose.prod.yml src-$tag/scripts/backup.sh .
+  docker compose -f docker-compose.prod.yml run --rm --no-deps -T backup sh /backup.sh" </dev/null)
 : "${b:?the backup named no file}"
-mkdir -p "$here"
-box "cat /opt/active-impact/$b" > "$here/${b#backups/}.part"
-mv "$here/${b#backups/}.part" "$here/${b#backups/}"
-echo "  backed up: /opt/active-impact/$b on the box, $here/${b#backups/} here"
+echo "  backed up: /opt/active-impact/backups/$b"
+bad=0
+scripts/pull-backups.sh || bad=1
 
-box "bash -s $tag" <<'BOX'
+$box "bash -s $tag" <<'BOX'
 # This script is bash's stdin, so each command here that reads stdin reads </dev/null instead.
 set -euo pipefail
 tag=$1
 cd /opt/active-impact
 dc="docker compose -f docker-compose.prod.yml"
 was=$(sed -n 's/^TAG=//p' .env)
-cp "src-$tag/docker-compose.prod.yml" .
 grep -q '^TAG=' .env && sed -i "s/^TAG=.*/TAG=$tag/" .env || echo "TAG=$tag" >> .env
 set -a; . ./.env; set +a
 sed "s|{\$SITE_ADDRESS}|${SITE_ADDRESS:?}|" "src-$tag/Caddyfile" > site.new
@@ -68,8 +66,7 @@ BOX
 
 # Live, reading only: each of the site's names runs the tag over HTTPS, its certificate valid, and
 # Lit's site, behind the same Caddy, still answers.
-{ read -r names; read -r lit; } < <(box 'set -a; . /opt/active-impact/.env; echo "$SITE_ADDRESS" | tr , " "; sed -n "s/^LIT_URL=//p" /root/lit/.env')
-bad=0
+{ read -r names; read -r lit; } < <($box 'set -a; . /opt/active-impact/.env; echo "$SITE_ADDRESS" | tr , " "; sed -n "s/^LIT_URL=//p" /root/lit/.env')
 for name in $names; do
   v=
   for i in $(seq 30); do  # a new name's certificate takes a moment

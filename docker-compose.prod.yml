@@ -1,7 +1,7 @@
 # Active Impact on its server (docs/design/DEPLOYMENT.md), at /opt/active-impact with its .env:
-# app -> Postgres, neither publishing a port. The box's front door is Lit's Caddy (HTTPS), which
-# deploy.sh gives Caddyfile as Active Impact's site. The app's image is built on the box from the
-# commit's source (deploy.sh), so this file names its tag.
+# app -> Postgres, neither publishing a port; backup, a backup a day. The box's front door is Lit's
+# Caddy (HTTPS), which deploy.sh gives Caddyfile as Active Impact's site. The app's image is built on
+# the box from the commit's source (deploy.sh), so this file names its tag.
 name: active-impact
 
 services:
@@ -37,6 +37,27 @@ services:
       interval: 3s
       timeout: 3s
       retries: 20
+    logging: { driver: json-file, options: { max-size: "10m", max-file: "3" } }
+
+  # A backup a day into backups/, the first as it starts (after a reboot too, once Postgres is up), by
+  # scripts/backup.sh, which deploy.sh puts beside this file and runs here before each ship. The
+  # image is Postgres's own, so pg_dump is the server's version.
+  backup:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      PGHOST: postgres
+      PGUSER: postgres
+      PGPASSWORD: ${POSTGRES_PASSWORD}
+      PGDATABASE: impact
+    working_dir: /backups
+    volumes:
+      - ./backups:/backups
+      - ./backup.sh:/backup.sh:ro
+    command: sh -c "while true; do until pg_isready -q; do sleep 5; done; sh /backup.sh daily; sleep 86400; done"
+    depends_on:
+      postgres:
+        condition: service_healthy
     logging: { driver: json-file, options: { max-size: "10m", max-file: "3" } }
 
 volumes:
