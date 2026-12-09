@@ -37,7 +37,7 @@ test.describe('Projects', () => {
     await page.getByRole('button', { name: /i agree/i }).click();
     await expect(page.getByText(/checked in/i)).toBeVisible();
     // Before they need it: forgetting to check out is handled, their time counted to the planned end (D6b).
-    await expect(page.getByText(/^If you forget to check out, your time counts to .+, the event's planned end\.$/)).toBeVisible();
+    await expect(page.getByText(/^Your tokens come when you check out, 1 🪙 an hour\. If you forget to check out, your time counts to .+, the event's planned end\.$/)).toBeVisible();
     await shot(page, testInfo, 'checked-in');
     await expectNoGenericError(page);
 

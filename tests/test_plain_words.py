@@ -193,8 +193,8 @@ def test_hours_beside_tokens_say_how_one_becomes_the_other(register, phone):
     _worked(ken, ev, 162)
 
     phone.goto(f"/#/u/{me['id']}")
-    expect(phone.get_by_text("2.7 hours")).to_be_visible()
-    stats = phone.locator(".card", has_text="2.7 hours").inner_text()
+    expect(phone.get_by_text("⏱ 2h 42m served")).to_be_visible()
+    stats = phone.locator(".card", has_text="2h 42m served").inner_text()
     assert "3 earned" in stats and "nearest hour" in stats, stats
 
     # Rosa's roster, on the same phone: each row's time and tokens, and the rule once.

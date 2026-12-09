@@ -230,7 +230,7 @@ function renderCheckedIn(container, project, event, part) {
     }
   };
   const ends = new Date(new Date(event.starts_at).getTime() + event.expected_minutes * 60000);
-  container.append(out, el(`<p class="muted small center">Your tokens come when you check out, 1 🪙 an hour. If you forget to, your time counts to ${esc(fmtDateTime(ends))}, the event's planned end.</p>`), links(project));
+  container.append(out, el(`<p class="muted small center">Your tokens come when you check out, 1 🪙 an hour. If you forget to check out, your time counts to ${esc(fmtDateTime(ends))}, the event's planned end.</p>`), links(project));
 }
 
 // The event is over, so check-in is closed: what I did there, each check-out (event.my_checkouts)

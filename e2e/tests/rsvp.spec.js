@@ -74,9 +74,11 @@ test.describe('RSVP flow', () => {
     await shot(page, testInfo, 'checked-in');
     await expectNoGenericError(page);
 
-    // Check out while still live → the action returns to "Check in" (RSVP persists).
+    // Check out while still live → the action is "Check in again" (RSVP persists), and
+    // beside it how the check-out went.
     await checkout.click();
-    await expect(page.getByRole('button', { name: /^check in$/i })).toBeVisible();
+    await expect(page.getByRole('button', { name: /^check in again$/i })).toBeVisible();
+    await expect(page.locator('.my-outcome').first()).toContainText(/^You checked out .+: \d+m, ＋0 tokens\.$/);
     await shot(page, testInfo, 'back-to-check-in');
     await expectNoGenericError(page);
 
