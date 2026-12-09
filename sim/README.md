@@ -55,7 +55,7 @@ sim/act <person> <command> [args]
 | command | |
 |---|---|
 | `look` | the screen as text: visible words in reading order, a heading as `# ...`, each control on its own line with a ref (`[e3] button "Create account"`). A text box says what is typed in it (`= "Rosa"`), or that it is empty with the grey placeholder a person sees; a box with no label of its own says `(no label)`, its label's words on the line above, as the page draws them. A date or time box is the picker a person gets, and says what is picked as they read it (`[e8] date and time picker "Starts at" (= "Sat, Dec 12, 2026, 9:00 AM")`). A control hidden under what is drawn for it (a switch, a day's box) is that drawing, once, by the first of its labels a person sees, as a screen reader has it. A toggle says `on`, `off` or `part on`; shapes that move with no words (a spinner) read as `[animation: 3 shapes]`, a photo of the world's set by what it shows (`[photo: a young tree just planted...]`), any other image as its alt. A layer over the whole screen (the app's scanner, a dialog over the dimmed page) is all it shows, as it is all a person sees |
-| `wait [minutes]` | sit and watch the screen up to that many minutes of the world's time, 1 to 60 (1 if not said): the screen as `look` shows it once anything on it changes (or a pop-up opens, or a notification comes), else `nothing on the screen changed in 15 min`. In a run that time passes at once while every turn going waits (see A run); else in real seconds, `SIM_WAIT_S` (60) at most |
+| `wait [minutes]` | sit and watch the screen up to that many minutes of the world's time, 1 to 60 (1 if not said): the screen as `look` shows it once anything on it changes (or a pop-up opens, or a notification comes), else `nothing on the screen changed in 15 min`. In a run that time passes at once while every turn going waits, and a turn's waits end at the person's own next line, where it says the turn ends (see A run); else in real seconds, `SIM_WAIT_S` (60) at most |
 | `goto <url or /path>` | open a page of this world (a link someone sent); any other host is refused |
 | `click <target>` | tap (phone) or click (desktop); on a list to pick from (a select) it picks nothing and says to use `type` |
 | `type <target> <text>` | fill a box, or choose an option by its words; a date and time picker takes them as a person says them (`Saturday, Dec 12 at 9 am`, `12/12/2026 9:30 PM`, `tomorrow at noon`, `2026-12-12 09:00`): a date with no year is the next one, a weekday alone the next such day, a time alone keeps the date picked, a date alone its time |
@@ -211,19 +211,24 @@ clock moves at once, as a discrete-event clock does, to the next line or the end
 wait, whichever is sooner; their pages stay as they watch them, and the line starts alongside (run
 2's Rosa, set up at 8:35 for people coming at a quarter to nine, had to end her turn before anyone
 came: the clock ran on in real seconds, a quarter hour off). A person's next turn waits for their
-last. `claude -p` (`SIM_MODEL`, Sonnet: Lit's demo found Haiku players repeat themselves) plays that
-person, given their card, their diary so far, what reached their phone since their last turn (texts,
-and notifications on any of their devices), today's date and time and the event. It can run only
-`./act ...` as that person (at most `SIM_MAX_ACTIONS`, 60, a turn), from a folder of its own
+last, and their last goes to it at most: the clock is moved on to their next line, their waits end
+there, and the wait says the turn ends (run 3's June, checked in at 8:50, waited out the morning in
+that turn and checked out at 9:22, the time her 10:45 line gives her leaving). `claude -p`
+(`SIM_MODEL`, Sonnet: Lit's demo found Haiku players repeat themselves) plays that person, given
+their card, their diary so far, what reached their phone since their last turn (texts, and
+notifications on any of their devices), today's date and time and the event. It can run only `./act
+...` as that person (at most `SIM_MAX_ACTIONS`, 60, a turn), from a folder of its own
 (`players/<person>/`), with Lit's flags: Bash its only tool, `./act` its only command, no MCP
-servers, no settings, no session kept, each turn capped. A refusal stops the rest of its command
-line, and a pipe of its own cuts nothing of a screen. They can text whom their card says they know
-and whoever they have texted with. The turn ends when the event is done or the person would give up
-on the app for it, with a diary entry and out-of-character notes (`- [page: line] what happened`). A
-turn always ends, and says how: the CLI's own ending, cut off at 20 minutes, or crashed (claude
-ended with no result); a command the CLI refused is marked denied, as it never ran, and the player
-goes on. `--days` plays only those days, their texts too; time still passes. The world stops with
-the run; its folder keeps everything.
+servers, no settings, no session kept, each turn capped; a line of theirs runs as long as the turn
+may, and the CLI moves nothing to the background (run 3's `./act wait 60; ./act wait 55` passed its
+120 s for a Bash call, was moved there, and the player lost the time). A refusal stops the rest of
+its command line, and a pipe of its own cuts nothing of a screen. They can text whom their card says
+they know and whoever they have texted with. The turn ends when the event is done or the person
+would give up on the app for it, with a diary entry and out-of-character notes (`- [page: line] what
+happened`). A turn always ends, and says how: the CLI's own ending, cut off at 20 minutes, or
+crashed (claude ended with no result); a command the CLI refused is marked denied, as it never ran,
+and the player goes on. `--days` plays only those days, their texts too; time still passes. The
+world stops with the run; its folder keeps everything.
 
 ## Interviews
 
@@ -283,16 +288,17 @@ shows the room; a photo is picked from the set and read by what it shows; a sign
 leader printed it, a camera app reads it, and its leader is named, a guest too; a phone's Share
 opens its share sheet, texted or copied, and a desktop's copies; a date and time picker reads as a
 person reads it and takes their words; a switch drawn beside its words is one control; `wait 15` is
-the world's minutes, its page kept as time passes; a route held while a page reloads is answered;
-the push service opens a real send to an endpoint it made, and answers 410 once it is unsubscribed;
-Ken (Android, allowed) follows Rosa, she RSVPs, his `wait` wakes, his lock screen shows it and
-tapping it opens the event, and a run's next turn is told it once, while June at her desk said no
-and got nothing; June's iPhone can't in Safari, and installed, signed in afresh and allowed, gets
-the next one.
+the world's minutes, its page kept as time passes, and it ends where the turn's time does; a route
+held while a page reloads is answered; the push service opens a real send to an endpoint it made,
+and answers 410 once it is unsubscribed; Ken (Android, allowed) follows Rosa, she RSVPs, his `wait`
+wakes, his lock screen shows it and tapping it opens the event, and a run's next turn is told it
+once, while June at her desk said no and got nothing; June's iPhone can't in Safari, and installed,
+signed in afresh and allowed, gets the next one.
 
 `tests/test_sim_run.py` (in the suite; a fake player and a fake model, a real world with no
 browser): a scenario's days, events and texts, each at its time on that person's clock; a turn's
 device and place; the prompts and whom they can text; the player's shell runs `./act` and nothing
-else; a refused command is marked and a turn always ends; while every turn going waits, time passes
-to the next line or the end of the wait; the side log's problems grouped; the
-budget ends the turns before the interviews; the report, the interviews and the ranking.
+else, a line as long as the turn, nothing moved to the background; a refused command is marked and a
+turn always ends; while every turn going waits, time passes to the next line or the end of the wait;
+a turn's waits end at the person's own next line; the side log's problems grouped; the budget ends
+the turns before the interviews; the report, the interviews and the ranking.

@@ -247,6 +247,7 @@ class People:
         self.places, self.where = places(), {}  # the world's places; where each person is
         self.signs = {}  # each event's sign as its leader printed it, by the event's id
         self.waiting = {}  # who sits waiting (wait), till the world's time they would
+        self.ends = {}  # by person: the world's time their turn goes to at most (a run's)
         self.photo_set = None  # the world's photos, each with its colors (eye, at first need)
         self.eye = None  # the world's own page: reads a code, knows a photo
         self.wait_s = float(os.environ.get("SIM_WAIT_S") or 60)
@@ -542,7 +543,9 @@ class People:
         """Sits and watches the screen up to so many minutes of the world's time (1 if not said):
         shown again once anything on it changes or a pop-up opens, else said that nothing did.
         The world knows who waits, till when (waiting), so a run lets that time pass at once while
-        no one else is acting (sim/run.py); else it passes in real seconds, wait_s at most."""
+        no one else is acting (sim/run.py); else it passes in real seconds, wait_s at most. In a
+        run a turn goes to the person's own next line at most (ends): a wait ends there, and says
+        the turn does."""
         said = " ".join(args).strip().strip('"')
         m = re.fullmatch(r"(\d+)\s*(?:m|mins?|minutes?)?", said)
         if said and not (m and 1 <= int(m[1]) <= 60):
@@ -552,6 +555,9 @@ class People:
         loop, began = asyncio.get_running_loop(), self.now()
         was, end = await screen(), loop.time() + self.wait_s
         until = began + int(m[1] if m else 1) * 60
+        last = self.ends.get(p.card.key)
+        if last is not None and last < until:
+            until = last
         known = {n["timestamp"] for n in p.lock}
         self.waiting[p.card.key] = until
         try:
@@ -571,8 +577,11 @@ class People:
         finally:
             self.waiting.pop(p.card.key, None)
         passed = self.now() - began
-        return "nothing on the screen changed in " + (
+        said = "nothing on the screen changed in " + (
             f"{round(passed / 60)} min" if passed >= 60 else f"{passed:.0f} s")
+        if last is not None and self.now() >= last:
+            return said + ". This turn ends here: stop and write your diary."
+        return said
 
     async def do_goto(self, p, args):
         url = args[0] if args else ""

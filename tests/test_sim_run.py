@@ -219,6 +219,19 @@ def test_a_turn_always_ends_and_says_how(tmp_path, monkeypatch, said, then, stop
     assert (f"(the turn ended: {stop}" in (tmp_path / "t.md").read_text()) == (stop != "success")
 
 
+
+def test_no_line_a_player_runs_is_moved_to_the_background(tmp_path, monkeypatch):
+    """Run 3's June and Ken waited out the cleanup, `./act wait 60; ./act wait 55`: the line ran
+    past the CLI's 120 s for a Bash call, it moved the line to the background, and they checked
+    out at 9:22 and 10:45, sure it was nearly noon. A player's line may run as long as its turn,
+    and the CLI backgrounds nothing."""
+    player(tmp_path, monkeypatch, DONE, then=f"env > '{tmp_path / 'env'}'")
+    a_turn(tmp_path)
+    env = dict(x.split("=", 1) for x in (tmp_path / "env").read_text().splitlines() if "=" in x)
+    turn = str(int(S.TURN_MINUTES * 60 * 1000))
+    assert env["BASH_DEFAULT_TIMEOUT_MS"] == env["BASH_MAX_TIMEOUT_MS"] == turn
+    assert env["CLAUDE_CODE_DISABLE_BACKGROUND_TASKS"] == "1"
+
 def test_a_turns_diary_and_notes():
     assert S.parts("DIARY: A long day.\nNOTES:\n- [/: RSVP] nothing happened") == (
         "A long day.", "- [/: RSVP] nothing happened")
@@ -476,3 +489,35 @@ def test_while_every_turn_going_waits_time_passes_to_the_next_line(files, world)
     assert local(ends[0]) == "12-07 13:00"  # her ten minutes, not June's 3:00
     assert [(t["tag"], t["alongside"]) for t in out["turns"]] == [
         ("d01-1-rosa", []), ("d01-2-ken", ["Rosa Delgado"]), ("d01-3-june", [])]
+
+
+def test_a_turns_waits_end_at_the_persons_own_next_line(files, world):
+    """Run 3's June, checked in at 8:50, waited out the morning in that turn, and Ken, at 9:21,
+    did the same: each lived the time the scenario gives their next line (June leaving at 10:45,
+    Ken at noon). A turn goes on to the person's own next line at most: a wait ends there, the
+    clock moved on to it while every turn going waits, and that line starts once the turn is
+    over."""
+    (files / "park.md").write_text("# Park\n\nRosa and Ken.\n\nDay 1 is 2026-12-07.\n\n"
+                                   "## Day 1\n- rosa: It is 12:35 pm. Rosa holds up the code.\n"
+                                   "- ken: It is 12:50 pm. Ken comes up from the bus.\n"
+                                   "- rosa: It is 1:30 pm. Rosa packs up.\n")
+    fakes, told, starts, ends = Fakes(world), [], [], []
+
+    def play(home, person, system, user, raw):
+        last = world.people.ends.get(person)
+        told.append((person, last and local(last)))
+        starts.append(local(world.clock()))
+        if len(told) == 1:  # ./act wait 60, at 12:35: till 1:30, where her next line is
+            until = min(world.clock() + 60 * 60, last)
+            world.people.waiting["rosa"] = until
+            for _ in range(100):
+                if world.clock() >= until:
+                    break
+                time.sleep(0.1)
+            ends.append(world.clock())
+            del world.people.waiting["rosa"]
+        return fakes.play(home, person, system, user, raw)
+    a_run(files, world, fakes, name="park", play=play)
+    assert told == [("rosa", "12-07 13:30"), ("ken", None), ("rosa", None)]
+    assert local(ends[0]) == "12-07 13:30"
+    assert starts == ["12-07 12:35", "12-07 12:50", "12-07 13:30"]

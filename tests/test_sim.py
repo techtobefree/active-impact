@@ -681,6 +681,29 @@ def test_a_wait_is_minutes_of_the_worlds_time_on_a_screen_held_open(world, monke
         act(world, "june", "wait", "a while")
 
 
+
+@browser
+def test_a_wait_ends_where_the_turns_time_does(world, monkeypatch):
+    """A run gives a turn till the person's own next line (sim/run.py): a wait that would sit
+    past it ends there, and says the turn goes no further."""
+    import threading
+    monkeypatch.setattr(world.people, "wait_s", 30)
+    monkeypatch.setitem(world.people.ends, "june", world.clock() + 5 * 60)
+    act(world, "june", "goto", "/#/me")
+    waited = []
+    watching = threading.Thread(target=lambda: waited.append(act(world, "june", "wait", "15")))
+    watching.start()
+    for _ in range(50):
+        if world.waiting(["june"]):
+            break
+        time.sleep(0.1)
+    until = world.waiting(["june"])
+    assert until == world.people.ends["june"]
+    world.advance_to(until, keep=["june"])
+    watching.join(15)
+    assert waited == ["nothing on the screen changed in 5 min. This turn ends here: stop and "
+                      "write your diary."]
+
 # What reaches their phone: the world is everyone's push service
 
 def test_the_push_service_opens_what_is_sent_to_an_endpoint_it_made():

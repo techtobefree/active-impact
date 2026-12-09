@@ -259,6 +259,15 @@ def read(line: bytes, steps: list) -> dict | None:
     return m if m.get("type") == "result" else None
 
 
+def long_lines() -> dict:
+    """A player's line of ./act runs as long as its turn may, and the CLI moves nothing to the
+    background: past its 120 s for a Bash call it did (run 3's `./act wait 60; ./act wait 55`),
+    and the player, without the line's end, lost the time."""
+    turn = str(int(TURN_MINUTES * 60 * 1000))
+    return {"BASH_DEFAULT_TIMEOUT_MS": turn, "BASH_MAX_TIMEOUT_MS": turn,
+            "CLAUDE_CODE_DISABLE_BACKGROUND_TASKS": "1"}
+
+
 def play(home: Path, person: str, system: str, user: str, raw: Path) -> dict:
     """One turn: claude -p as the person, capped at TURN_USD; what it said, did and cost. It
     always ends, and says how (stop): the CLI's own ending ("success", "error_max_budget_usd"),
@@ -273,7 +282,7 @@ def play(home: Path, person: str, system: str, user: str, raw: Path) -> dict:
             ["claude", "-p", "--model", MODEL, "--system-prompt", system, *options,
              "--max-budget-usd", f"{TURN_USD}", "--output-format", "stream-json", "--verbose"],
             cwd=home, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=err,
-            start_new_session=True)
+            start_new_session=True, env={**os.environ, **long_lines()})
         try:
             try:
                 child.stdin.write(user.encode())
@@ -478,7 +487,8 @@ def run(sc: Scenario, world, cards: dict, play=play, ask=interview.ask, days=Non
     A line happens when the world's clock reaches its time. While turns are going the clock runs
     on in real seconds, and a line it reaches starts alongside them, as people live at once (a
     leader holding up a code while a newcomer scans it); while every turn going sits waiting, or
-    with none going, the clock is moved on to it. A person's next turn waits for their last."""
+    with none going, the clock is moved on to it. A person's next turn waits for their last, and
+    their last goes to it at most: its waits end there (people.ends)."""
     dir = world.dir
     (dir / "turns").mkdir(exist_ok=True)
     out = {"scenario": sc.name, "about": sc.about, "turns": []}
@@ -523,6 +533,12 @@ def run(sc: Scenario, world, cards: dict, play=play, ask=interview.ask, days=Non
         if not going and at is not None:
             world.advance_to(at)
 
+    after, later = {}, {}  # by line: the time of its person's next line, which ends its turn
+    for n, items in reversed([d for d in sc.days if not days or d[0] in days]):
+        for x in reversed([x for x in items if not isinstance(x, Text)]):
+            after[id(x)] = later.get(x.person)
+            later[x.person] = instant(sc, n, x.text, cards[x.person].timezone)
+
     for n, items in sc.days:
         if days and n not in days:
             continue
@@ -535,6 +551,7 @@ def run(sc: Scenario, world, cards: dict, play=play, ask=interview.ask, days=Non
             i += 1
             c = cards[x.person]
             c = dataclasses.replace(c, device=device(c, x.tags))
+            reach(instant(sc, n, x.text, c.timezone))  # their last turn's waits end here
             if x.person in going:
                 going[x.person][0].result()
                 finish(x.person)
@@ -544,7 +561,7 @@ def run(sc: Scenario, world, cards: dict, play=play, ask=interview.ask, days=Non
                                 f"turns going, and another turn's cap with the interviews would "
                                 f"pass the budget")
                 break
-            reach(instant(sc, n, x.text, c.timezone))
+            world.people.ends[x.person] = after[id(x)]
             world.use(x.person, c.device)
             if "new phone" in x.tags:
                 world.new_phone(x.person)
