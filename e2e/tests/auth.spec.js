@@ -77,16 +77,17 @@ test.describe('Auth (email + password)', () => {
     await page.getByRole('button', { name: /create account/i }).click();
     await expect(page).toHaveURL(/#\/$/); // convert landed home = it actually completed
 
+    // Signing out lands on #/login, which opens on Sign in (F8): submitted "Sign in".
     await logoutUI(page);
     await page.locator('input[name=email]').fill(em);
     await page.locator('input[name=password]').fill('nope-wrong-pw');
-    await page.getByRole('button', { name: /create account/i }).click();
+    await page.getByRole('button', { name: /^sign in$/i }).click();
     await expect(formError(page)).toContainText(/wrong email or password/i);
     await shot(page, testInfo, 'wrong-password');
 
     // The guest session survives the wrong password, so the right one just works.
     await page.locator('input[name=password]').fill('password123');
-    await page.getByRole('button', { name: /create account/i }).click();
+    await page.getByRole('button', { name: /^sign in$/i }).click();
     await expect(page).toHaveURL(/#\/$/); // convert landed home = it actually completed
     await shot(page, testInfo, 'signed-in');
     await expectNoGenericError(page);

@@ -44,10 +44,12 @@ test.describe('Wallet & profile', () => {
     await page.getByRole('button', { name: /tip/i }).click();
 
     // Proof the token actually MOVED: balance drops by exactly one, and the
-    // ledger shows a 'tip' row with the recipient's DISPLAY NAME (never email).
+    // ledger shows a Tip row to the recipient's DISPLAY NAME (never email); F9's
+    // row says what happened ("Tip") and to whom ("to Ben Carter").
     await expect(page.locator('#balance')).toHaveText('🪙 ' + (before - 1));
-    await expect(page.locator('.pill', { hasText: /^tip$/ }).first()).toBeVisible();
-    await expect(page.getByText('Ben Carter').first()).toBeVisible();
+    const tipRow = page.locator('.card.row', { has: page.locator('.pill', { hasText: /^Tip$/ }) }).first();
+    await expect(tipRow).toBeVisible();
+    await expect(tipRow.getByText('to Ben Carter')).toBeVisible();
     await shot(page, testInfo, 'after-tip');
     await expectNoGenericError(page);
   });
