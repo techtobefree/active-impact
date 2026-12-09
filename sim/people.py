@@ -832,10 +832,9 @@ class People:
                     "AND now() <= e.starts_at + make_interval(mins => e.expected_minutes) "
                     "ORDER BY e.starts_at", (f"%{words.strip()}%",)).fetchall()
                 leads = c.execute(
-                    "SELECT u.email FROM project_leaders l JOIN users u ON u.id = l.user_id "
-                    "WHERE l.project_id = %s ORDER BY l.added_at", (rows[0][2],)).fetchall() \
-                    if rows else []
-                return rows, [e for (e,) in leads]
+                    "SELECT l.user_id FROM project_leaders l WHERE l.project_id = %s "
+                    "ORDER BY l.added_at", (rows[0][2],)).fetchall() if rows else []
+                return rows, [u for (u,) in leads]
         rows, leads = await asyncio.to_thread(find) if words.strip() else ([], [])
         if not rows:
             raise ActError(f'no sign for "{words}": scan sign <the project\'s name>')
@@ -844,12 +843,34 @@ class People:
         title, event, _ = rows[0]
         if event in self.signs:
             return self.signs[event], f"the sign for {title}"
-        cast = [card(self.cast, f.stem) for f in sorted(self.cast.glob("*.md"))]
-        names = [c.name for e in leads for c in cast if c.email and c.email.lower() == e.lower()]
+        who = await self.whose()
+        names = list(dict.fromkeys(who[u] for u in leads if u in who))
         return None, (f"there is no sign posted for {title}: no one has printed one. Its "
                       f"leader{'s' if len(names) > 1 else ''} can show you the code on their "
                       "phone" + (": " + " or ".join(f'scan "{n}"' for n in names) if names
                                  else "."))
+
+    async def whose(self) -> dict:
+        """Who of the cast each user of the app is, by id: the person whose browser is signed in
+        as them, a guest too (run 3's Rosa led as one, with no email), or whose card's email
+        their account has."""
+        tokens = {}
+        for q in self.browsers():
+            for o in (await q.ctx.storage_state())["origins"]:
+                for item in o["localStorage"] if o["origin"] == self.base else ():
+                    if item["name"] == "ai_token":
+                        tokens[item["value"]] = q.card.name
+        emails = {c.email.lower(): c.name for f in sorted(self.cast.glob("*.md"))
+                  if (c := card(self.cast, f.stem)).email}
+
+        def users():
+            with psycopg.connect(self.db) as c:
+                return (c.execute("SELECT user_id, token FROM sessions WHERE token = ANY(%s)",
+                                  (list(tokens),)).fetchall(),
+                        c.execute("SELECT id, lower(email) FROM users WHERE lower(email) = "
+                                  "ANY(%s)", (list(emails),)).fetchall())
+        signed_in, accounts = await asyncio.to_thread(users)
+        return {**{u: emails[e] for u, e in accounts}, **{u: tokens[t] for u, t in signed_in}}
 
     async def read_code(self, src) -> str | None:
         """What a camera app reads from a picture: a QR's text, if there is one."""

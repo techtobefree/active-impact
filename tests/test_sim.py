@@ -511,7 +511,10 @@ def post_project(world, person, title, where, hours_ahead=1) -> str:
     act(world, person, "type", "Location", where)
     act(world, person, "type", "Starts at", at.strftime("%Y-%m-%d %H:%M"))
     said = act(world, person, "click", "Create project")
-    assert re.match(r"now at /#/projects/\d+", said)
+    if said == "ok":  # a guest is asked its name first
+        act(world, person, "type", "Your name", people.card(world.cast, person).name)
+        said = act(world, person, "click", "Use this name")
+    assert re.match(r"now at /#/projects/\d+", said), said
     return said.removeprefix("now at ")
 
 
@@ -545,6 +548,20 @@ def test_a_sign_is_in_the_world_once_its_leader_printed_it(world):
     said = act(world, "ken", "scan", "sign", "pantry")
     assert said.startswith(f"the camera app read a link; tapped, it opened\nnow at /#/c/{code}")
     assert "I agree" in act(world, "ken", "look")
+
+
+@browser
+def test_a_guest_leading_is_known_by_the_browser_that_is_them(world):
+    """Run 3's Rosa led as a guest, with no email, and the sign's lookup knew its leaders by email
+    alone: it crashed, and June, at the pavilion, could not check in. A leader is whoever of the
+    cast a browser is signed in as, a guest too."""
+    assert not sql(world, "SELECT 1 FROM users WHERE email = 'june@example.com'")
+    act(world, "june", "goto", "/")
+    post_project(world, "june", "Bake sale", "the church hall")
+    act(world, "ken", "goto", "/#/projects")
+    assert act(world, "ken", "scan", "sign", "bake") == (
+        "there is no sign posted for Bake sale: no one has printed one. Its leader can show "
+        'you the code on their phone: scan "June Whitaker"')
 
 
 @browser

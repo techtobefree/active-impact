@@ -280,14 +280,15 @@ the evening before reads as past; Android reads a QR in the page and an iPhone c
 position the page gets once allowed; a copy is pasted into a text; an iPhone's camera app opens the
 link in a code on a screen, an Android scanner reads a screen through its camera and a fresh camera
 shows the room; a photo is picked from the set and read by what it shows; a sign is up only once its
-leader printed it, and a camera app reads it; a phone's Share opens its share sheet, texted or
-copied, and a desktop's copies; a date and time picker reads as a person reads it and takes their
-words; a switch drawn beside its words is one control; `wait 15` is the world's minutes, its page
-kept as time passes; a route held while a page reloads is answered; the push service opens a real
-send to an endpoint it made, and answers 410 once it is unsubscribed; Ken (Android, allowed) follows
-Rosa, she RSVPs, his `wait` wakes, his lock screen shows it and tapping it opens the event, and a
-run's next turn is told it once, while June at her desk said no and got nothing; June's iPhone can't
-in Safari, and installed, signed in afresh and allowed, gets the next one.
+leader printed it, a camera app reads it, and its leader is named, a guest too; a phone's Share
+opens its share sheet, texted or copied, and a desktop's copies; a date and time picker reads as a
+person reads it and takes their words; a switch drawn beside its words is one control; `wait 15` is
+the world's minutes, its page kept as time passes; a route held while a page reloads is answered;
+the push service opens a real send to an endpoint it made, and answers 410 once it is unsubscribed;
+Ken (Android, allowed) follows Rosa, she RSVPs, his `wait` wakes, his lock screen shows it and
+tapping it opens the event, and a run's next turn is told it once, while June at her desk said no
+and got nothing; June's iPhone can't in Safari, and installed, signed in afresh and allowed, gets
+the next one.
 
 `tests/test_sim_run.py` (in the suite; a fake player and a fake model, a real world with no
 browser): a scenario's days, events and texts, each at its time on that person's clock; a turn's
