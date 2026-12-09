@@ -437,6 +437,7 @@ function inviteRow(scope, id, person) {
   btn.onclick = async () => {
     btn.disabled = true;
     try {
+      if (!(await nameFirst())) { btn.disabled = false; return; }   // the invite names me to them
       await api(`/${scope}/${id}/invite`, { body: { user_ids: [person.id] } });
       person.invited = true;
       paint();

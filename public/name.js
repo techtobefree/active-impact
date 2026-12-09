@@ -3,10 +3,11 @@
 // A guest starts under a name the app made up for it (auth._new_handle), so it can
 // use everything at once. The first time it does something others will see as its
 // own (posts a project, an offer or a need, RSVPs, checks in, claims, logs a
-// service), nameFirst() says the name that will show and lets them put their own,
-// right there, once. Whatever they put, the made-up name kept included, goes
-// through PATCH /me, which marks the name chosen (/me's name_chosen). Someone who
-// chose a name, and anyone with an account, is never asked.
+// service, invites, tips or follows someone), nameFirst() says the name that will
+// show and lets them put their own, right there, once. Whatever they put, the
+// made-up name kept included, goes through PATCH /me, which marks the name chosen
+// (/me's name_chosen). Someone who chose a name, and anyone with an account, is
+// never asked.
 //
 // await nameFirst() -> true to go on with the action, false if they backed out.
 import { api, currentUser, getToken, setSession } from './api.js';

@@ -5,6 +5,7 @@ import {
   toast, toastErr, fmtDateTime, fmtDuration, TOKEN_RULE, keptThere,
 } from '../ui.js';
 import { refresh, refreshMe } from '../app.js';
+import { nameFirst } from '../name.js';
 
 // What a ledger row's kind is called on screen: what happened, in plain words.
 // ('spend' is only in rows from before T12; it reads as what it was.)
@@ -133,6 +134,7 @@ export async function walletView() {
     onSubmit: async (body) => {
       // Errors propagate to addForm, which attributes them to the exact field
       // (unknown user -> To, insufficient balance -> Amount).
+      if (!(await nameFirst())) return;   // their wallet says who tipped
       await api('/tokens/tip', { body });
       toast(`Tipped ${body.amount} 🪙`);
       await refreshMe();

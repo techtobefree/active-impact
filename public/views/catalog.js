@@ -446,6 +446,7 @@ function needTipCard(id, detail) {
     onSubmit: async (body) => {
       body.to_user_id = detail.poster.id;
       body.catalog_item_id = Number(id);
+      if (!(await nameFirst())) return;   // their wallet says who tipped
       await api('/tokens/tip', { body });
       toast('Tokens tipped!');
       form.reset();

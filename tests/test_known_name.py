@@ -3,7 +3,7 @@
 A guest starts with a name the app made up (auth._new_handle, "Swift Robin"), so
 they can use everything at once. The first time they do something others will
 see as theirs (post a project, an offer or a need, RSVP, check in, claim, log a
-service), the app says the name it will show and lets them put their own, right
+service, invite, tip or follow someone), the app says the name it will show and lets them put their own, right
 there, once: nameFirst() in public/name.js, the one ask every one of those places
 makes. Keeping the made-up name is a choice too, made knowingly. Someone who has
 chosen a name, and anyone with an account, is never asked.
@@ -20,7 +20,7 @@ from pathlib import Path
 
 import pytest
 
-from app import db
+from app import db, tokens
 from tests.test_rsvp import first_event, make_project
 
 PHOTO = Path(__file__).resolve().parent.parent / "sim" / "photos" / "bags.jpg"
@@ -214,6 +214,43 @@ def _count(sql):
     return lambda uid: db.query_one(sql, (uid,))["c"]
 
 
+# Rosa, as the people a guest invites, tips and follows: her id, set by each setup.
+_ROSA = {}
+
+
+def _setup_rosa(path):
+    def setup(rosa):
+        _ROSA["id"] = rosa.get("/api/me").json()["id"]
+        return path(rosa)
+    return setup
+
+
+def _guest_id(phone):
+    return phone.evaluate("JSON.parse(localStorage.getItem('ai_user')).id")
+
+
+def _do_invite(phone):
+    """The guest follows Rosa (so she is someone to invite), then invites her."""
+    phone.evaluate("(id) => fetch(`/api/users/${id}/follow`, {method: 'POST', headers: "
+                   "{Authorization: 'Bearer ' + localStorage.getItem('ai_token')}})", _ROSA["id"])
+    phone.reload()
+    phone.get_by_role("button", name="Invite", exact=True).first.click()
+    phone.locator(".card.row", has_text="rosa_invite").get_by_role("button", name="Invite").click()
+
+
+def _do_tip(phone):
+    with db.tx() as c:
+        tokens.mint(c, _guest_id(phone), 1)
+    phone.reload()
+    phone.get_by_role("button", name="Tip tokens").click()
+    phone.locator("[name=amount]").fill("1")
+    phone.get_by_role("button", name="Tip 🪙").click()
+
+
+def _do_follow(phone):
+    phone.get_by_role("button", name="Follow", exact=True).click()
+
+
 PLACES = {
     "check in": (_setup_event, _do_check_in,
                  _count("SELECT COUNT(*) AS c FROM participations WHERE user_id=%s")),
@@ -227,6 +264,14 @@ PLACES = {
               _count("SELECT COUNT(*) AS c FROM catalog_claims WHERE claimant_id=%s")),
     "log a service": (_setup_log, _do_log,
                       _count("SELECT COUNT(*) AS c FROM service_records WHERE user_id=%s")),
+    # Each names the guest to one person: the invite in her bell and on her phone, the tip
+    # in her wallet, the follow in her followers.
+    "invite": (_setup_rosa(lambda rosa: f"/#/projects/{make_project(rosa)['id']}"), _do_invite,
+               _count("SELECT COUNT(*) AS c FROM invites WHERE inviter_id=%s")),
+    "tip": (_setup_rosa(lambda rosa: f"/#/u/{_ROSA['id']}"), _do_tip,
+            _count("SELECT COUNT(*) AS c FROM token_entries WHERE from_user_id=%s AND kind='tip'")),
+    "follow": (_setup_rosa(lambda rosa: f"/#/u/{_ROSA['id']}"), _do_follow,
+               _count("SELECT COUNT(*) AS c FROM user_follows WHERE follower_id=%s")),
 }
 
 

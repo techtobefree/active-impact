@@ -6,6 +6,7 @@ import {
   printedFrom, keptThere,
 } from '../ui.js';
 import { refresh, refreshMe } from '../app.js';
+import { nameFirst } from '../name.js';
 import { accountCard } from './auth.js';
 import { myRecords } from './records.js';
 import { activityFeed, upcomingSection, followTabs } from './social.js';
@@ -153,6 +154,7 @@ function followButton(user) {
   btn.onclick = async () => {
     btn.disabled = true;
     try {
+      if (!user.is_following && !(await nameFirst())) return;   // they see me among their followers
       const r = await api(`/users/${user.id}/follow`, { method: user.is_following ? 'DELETE' : 'POST' });
       user.is_following = r.is_following;
       user.follower_count = r.follower_count;
@@ -176,6 +178,7 @@ function tipSection(user) {
       ],
       submit: 'Tip 🪙',
       onSubmit: async (body) => {
+        if (!(await nameFirst())) return;   // their wallet says who tipped
         await api('/tokens/tip', {
           body: { to_user_id: user.id, amount: body.amount, note: body.note },
         });
