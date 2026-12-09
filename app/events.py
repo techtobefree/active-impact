@@ -29,7 +29,7 @@ from app import activity, audit, db, live, locations, matching, push, serializer
 from app.auth import current_user
 from app.deps import api_error
 from app.projects import Agreement, agreed_waiver_id, current_waiver, is_leader, new_code
-from app.scan import has_attestation
+from app.scan import attested_user_ids, has_attestation
 from app.tokens import do_checkout
 
 router = APIRouter()
@@ -84,38 +84,37 @@ def _get_event(event_id: int) -> dict | None:
 
 
 def _event_rsvps(event_id: int) -> list[dict]:
-    """Everyone who RSVP'd to this event, oldest first, with check-in state."""
+    """Everyone who RSVP'd to this event, oldest first, with check-in state: three queries
+    however many, as the lead screen asks for it at each check-in."""
     rows = db.query(
-        "SELECT user_id, is_leader, created_at FROM rsvps WHERE event_id = %s "
-        "ORDER BY created_at, user_id",
+        "SELECT r.user_id, u.display_name, r.is_leader, r.created_at FROM rsvps r "
+        "JOIN users u ON u.id = r.user_id WHERE r.event_id = %s "
+        "ORDER BY r.created_at, r.user_id",
         (event_id,),
     )
-    out = []
-    for r in rows:
-        uid = r["user_id"]
-        is_checked_in = db.query_one(
-            "SELECT 1 FROM participations WHERE event_id = %s AND user_id = %s "
-            "AND checked_out_at IS NULL",
-            (event_id, uid),
-        ) is not None
-        has_participated = db.query_one(
-            "SELECT 1 FROM participations WHERE event_id = %s AND user_id = %s",
-            (event_id, uid),
-        ) is not None
-        out.append(
-            {
-                "user": serializers.user_brief(uid),
-                "is_leader": r["is_leader"],
-                "is_checked_in": is_checked_in,
-                "has_participated": has_participated,
-                # Somebody's scan puts them at this event — true even before they
-                # check in themselves, so the organizer can see who is actually
-                # here (CHECKIN_PROOF.md §6).
-                "is_attested": has_attestation(event_id, uid),
-                "created_at": r["created_at"],
-            }
+    # Who came ({user: still here}), by any participation here, open or closed.
+    came = {
+        r["user_id"]: r["here"]
+        for r in db.query(
+            "SELECT user_id, bool_or(checked_out_at IS NULL) AS here FROM participations "
+            "WHERE event_id = %s GROUP BY user_id",
+            (event_id,),
         )
-    return out
+    }
+    seen = attested_user_ids(event_id)
+    return [
+        {
+            "user": {"id": r["user_id"], "display_name": r["display_name"]},  # user_brief's shape
+            "is_leader": r["is_leader"],
+            "is_checked_in": came.get(r["user_id"], False),
+            "has_participated": r["user_id"] in came,
+            # Somebody's scan puts them at this event, true even before they check in
+            # themselves, so the organizer can see who is actually here (CHECKIN_PROOF.md §6).
+            "is_attested": r["user_id"] in seen,
+            "created_at": r["created_at"],
+        }
+        for r in rows
+    ]
 
 
 def _event_response(event_id: int, user_id: int) -> dict:

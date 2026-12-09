@@ -355,6 +355,38 @@ def test_a_hundred_and_twenty_people_are_all_on_the_screen_and_the_paper_whose_t
     assert total.removeprefix("Total: ") == label.inner_text().removeprefix("Roster · "), (total, label.inner_text())
 
 
+def test_the_lead_screens_lists_ask_the_database_as_often_for_a_hundred_and_twenty_as_for_one(register, monkeypatch):
+    """The roster and Who's coming, which the lead screen asks for again at each check-in: their
+    queries do not grow with the people (a check-in makes an RSVP too)."""
+    rosa, _r, _ = register("rosa", display_name="Rosa Delgado")
+    sizes = {}
+    for n in (1, 120):
+        creek = make_project(rosa, title=f"{CLEANUP} {n}", location_text=PAVILION)
+        ev = first_event(creek)
+        db.query("UPDATE users SET qr_token = qr_token || '-was' WHERE qr_token LIKE 'qr-forty-%%'")
+        _forty(ev["id"], creek["id"], n)
+        db.query("INSERT INTO rsvps(event_id, user_id) SELECT event_id, user_id FROM participations "
+                 "WHERE event_id = %s", (ev["id"],))
+        sizes[n] = ev["id"]
+
+    calls = []
+    for f in ("query", "query_one"):
+        real = getattr(db, f)
+        monkeypatch.setattr(db, f, lambda *a, _real=real, **k: calls.append(a[0]) or _real(*a, **k))
+
+    def count(path):
+        calls.clear()
+        r = rosa.get(path)
+        assert r.status_code == 200, r.text
+        body = r.json()
+        return len(body["participations"] if "participations" in body else body), len(calls)
+
+    for what in ("roster", "rsvps"):
+        (one, one_calls), (many, many_calls) = (count(f"/api/events/{sizes[n]}/{what}") for n in (1, 120))
+        assert (one, many) == (1, 120), (what, one, many)
+        assert many_calls == one_calls, (what, one_calls, many_calls)
+
+
 # ---- 8. Show my code says what it is for -----------------------------------------------
 
 def test_show_my_code_says_what_it_is_for_before_it_is_opened(register, phone):

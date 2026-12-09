@@ -65,6 +65,16 @@ def has_attestation(event_id: int, user_id: int) -> bool:
     ) is not None
 
 
+def attested_user_ids(event_id: int) -> set[int]:
+    """Everyone *seen* at this event, in either direction (has_attestation's rule), at once:
+    Who's coming flags each of them without a query a person."""
+    return {r["u"] for r in db.query(
+        "SELECT subject_user_id AS u FROM attestations WHERE event_id = %s "
+        "UNION SELECT scanner_user_id FROM attestations WHERE event_id = %s",
+        (event_id, event_id),
+    )}
+
+
 def _mark_open_attested(c, event_id: int, user_id: int) -> None:
     """Flip a still-OPEN participation to attested. A closed one is left alone —
     today's sighting must not vouch for a shift that ended last week (I15)."""
