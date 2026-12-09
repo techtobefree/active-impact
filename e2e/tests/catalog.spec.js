@@ -110,17 +110,17 @@ test.describe('Catalog', () => {
     // The burn is irreversible, so the app says so before doing it.
     await page.goto(itemUrl);
     page.once('dialog', (d) => {
-      expect(d.message()).toMatch(/retired straight away|cannot be undone/i);
+      expect(d.message()).toMatch(/spent straight away|cannot be undone/i);
       d.accept();
     });
     await page.getByRole('button', { name: /claim for 1/i }).click();
     await expect(page.getByText(/yours to collect/i)).toBeVisible();
     await shot(page, testInfo, 'priced-claim-redeemed');
 
-    // The claimant paid, and the ledger names no recipient — because there isn't one.
+    // The claimant paid, and the ledger names the item, no recipient: there isn't one.
     await expect(page.locator('#balance')).toHaveText('🪙 ' + (before - 1));
     await page.goto('/#/wallet');
-    await expect(page.getByText(/retired, out of circulation/i).first()).toBeVisible();
+    await expect(page.locator('.card.row', { hasText: 'Spent' }).first()).toContainText(/^Spent\s+on /m);
     await shot(page, testInfo, 'ledger-burn-row');
     await expectNoGenericError(page);
 
@@ -131,7 +131,7 @@ test.describe('Catalog', () => {
     await expect(page.getByText(/your balance/i)).toBeVisible();
     expect(await balanceOf(page)).toBe(0);
     await page.goto(itemUrl);
-    await expect(page.getByText(/1 🪙 retired/i).first()).toBeVisible();
+    await expect(page.getByText(/1 🪙 spent/i).first()).toBeVisible();
     await expect(page.getByRole('button', { name: /^(accept|decline)$/i })).toHaveCount(0);
     await shot(page, testInfo, 'poster-sees-the-record-not-the-tokens');
     await expectNoGenericError(page);

@@ -70,13 +70,13 @@ export async function scanView(qrToken, eventId) {
   if (isSelf) {
     renderOwnCode(action, project);
   } else if (mine && (mine.attested || event.is_over)) {
-    // Already verified here, nothing to gain from confirming again; or the event
+    // Already checked in with someone here, nothing to gain from confirming again; or the event
     // is over and all that is left is to check out.
     renderCheckedIn(action, project, mine.id, mine.checked_in_at, mine.attested);
   } else {
     renderAgree(action, event, waiver, project, async (body) => {
       const res = await api(path + '/confirm', { method: 'POST', body });
-      toast('✅ Verified');
+      toast(`🤝 Checked in with ${person.display_name}`);
       return res.participation;
     }, {
       intro: `${esc(person.display_name)} is here with you. Confirming records you both as present, and signs the waiver above for you.`,
@@ -100,7 +100,7 @@ function withWhoCard(project, event, person, isSelf) {
 
 function renderOwnCode(container, project) {
   container.replaceChildren();
-  container.append(el('<p class="muted center">Hold it up so somebody else can scan it — a code only counts when another person reads it.</p>'));
+  container.append(el('<p class="muted center">Hold it up so somebody else can scan it. A code only counts when another person reads it.</p>'));
   container.append(links(project));
 }
 
@@ -198,7 +198,7 @@ export async function eventCheckinView(eventId) {
 function renderCheckedIn(container, project, participationId, checkedInAt, attested = false) {
   container.replaceChildren();
   container.append(el(
-    `<div class="banner info center"><strong>${attested ? '✅ Verified — you\'re checked in' : "✅ You're checked in"}</strong>${checkedInAt ? ' — ' + esc(fmtDateTime(checkedInAt)) : ''}</div>`,
+    `<div class="banner info center"><strong>✅ You're checked in</strong>${checkedInAt ? ', ' + esc(fmtDateTime(checkedInAt)) : ''}</div>`,
   ));
   container.append(el(attested
     ? '<p class="muted center">Somebody here confirmed it. You\'re all set.</p>'
@@ -210,7 +210,7 @@ function renderCheckedIn(container, project, participationId, checkedInAt, attes
     try {
       const row = await api('/participations/' + participationId + '/checkout', { method: 'POST' });
       const n = (row && row.tokens_awarded) || 0;
-      toast(n > 0 ? `＋${n} tokens` : 'Checked out — thanks!');
+      toast(n > 0 ? `＋${n} tokens` : 'Checked out. Thanks!');
       await refreshMe();
       renderDone(container, project, n);
     } catch (e) {
@@ -224,10 +224,10 @@ function renderCheckedIn(container, project, participationId, checkedInAt, attes
 
 function renderDone(container, project, tokens) {
   container.replaceChildren();
-  container.append(el('<div class="banner info center"><strong>🎉 Checked out — thanks for showing up!</strong></div>'));
+  container.append(el('<div class="banner info center"><strong>🎉 Checked out. Thanks for showing up!</strong></div>'));
   container.append(tokens > 0
     ? el(`<p class="center"><span class="tokens">＋${esc(tokens)} tokens</span> added to your wallet.</p>`)
-    : el('<p class="center muted">Every minute counts — thanks for volunteering.</p>'));
+    : el('<p class="center muted">Every minute counts. Thanks for volunteering.</p>'));
   container.append(links(project));
 }
 
@@ -313,7 +313,7 @@ function noScannerCard() {
   const root = el('<div class="stack"></div>');
   const c = el('<div class="card stack center"></div>');
   c.append(el('<h2>Use your camera app</h2>'));
-  c.append(el('<p class="muted">This browser can\'t scan inside the app — but our codes are ordinary links, so your phone\'s own camera works. Point it at the code and Active Impact will open right here.</p>'));
+  c.append(el('<p class="muted">This browser can\'t scan inside the app, but our codes are ordinary links, so your phone\'s own camera works. Point it at the code and Active Impact will open right here.</p>'));
   c.append(el('<p class="muted small">On the event page you can also tap <strong>Check in</strong> directly.</p>'));
   root.append(c, el('<a class="act primary block" href="#/">Home</a>'));
   return root;

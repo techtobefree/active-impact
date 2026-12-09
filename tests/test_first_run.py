@@ -35,7 +35,7 @@ def test_a_first_visit_to_a_link_opens_what_it_names(register, phone):
 
     for link, shows in [
         (f"/#/projects/{pid}", "Open event"),
-        (f"/#/events/{ev['id']}", "Log to this event"),
+        (f"/#/events/{ev['id']}", "Post a photo here"),
         (f"/#/c/{code}", "Wear gloves at the creek."),
     ]:
         phone.goto("/#/")

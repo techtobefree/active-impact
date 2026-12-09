@@ -6,7 +6,7 @@
 import { api, apiBlobURL, currentUser, watch } from '../api.js';
 import {
   el, esc, mount, clear, addForm, avatarEl, statusPill, emptyState, spinner,
-  toast, toastErr, errMessage, fmtDateTime, fmtDuration, imagesStrip, locationControl,
+  toast, toastErr, errMessage, fmtDateTime, fmtDuration, imagesStrip, locationControl, TOKEN_RULE,
 } from '../ui.js';
 import { recordStrip, recordFeed } from './records.js';
 import { activityCard } from './social.js';
@@ -61,12 +61,12 @@ function eventMeta(ev) {
   return meta;
 }
 
-// Asserted vs attested presence, wherever a check-in is shown. Neutral both
-// ways: self-reported is a legitimate outcome, not a failure (CHECKIN_PROOF.md §7.3).
+// Asserted vs attested presence, wherever a check-in is shown, each named by what
+// happened so neither reads as doubt (CHECKIN_PROOF.md §7.3).
 function attestPill(attested) {
   return el(attested
-    ? '<span class="pill verified" title="Confirmed by someone else at the event">✅ Verified</span>'
-    : '<span class="pill selfreported" title="Nobody has confirmed this yet">● Self-reported</span>');
+    ? '<span class="pill attested" title="A code was scanned between them and someone else here">🤝 Peer check-in</span>'
+    : '<span class="pill asserted" title="Checked in on their own phone, with the button or the event\'s code">📱 Self check-in</span>');
 }
 
 // The Check in button is SCANNER-FIRST (CHECKIN_PROOF.md §7.1): try the camera so
@@ -106,7 +106,7 @@ function actionEl(evt, onDone, { stopNav = false } = {}) {
       try {
         const row = await api(`/participations/${evt.my_open_participation.id}/checkout`, { method: 'POST' });
         const n = row && row.tokens_awarded != null ? row.tokens_awarded : 0;
-        toast(n > 0 ? `🎉 ＋${n} tokens` : 'Checked out — thanks!');
+        toast(n > 0 ? `🎉 ＋${n} tokens` : 'Checked out. Thanks!');
         onDone();
       } catch (err) { btn.disabled = false; toastErr(err); }
     };
@@ -356,7 +356,7 @@ function inviteRow(scope, id, person) {
 // ---- create -----------------------------------------------------------------
 
 export async function newView() {
-  const banner = el('<div class="banner warn">Leaving the waiver blank uses our standard template — not legal advice. Edit it to fit your project.</div>');
+  const banner = el('<div class="banner warn">Leaving the waiver blank uses our standard template, which is not legal advice. Edit it to fit your project.</div>');
 
   let coords = null; // optional: pins the first event for photo matching (F5)
   const form = addForm({
@@ -365,12 +365,12 @@ export async function newView() {
     fields: [
       { name: 'title', label: 'Title', required: true },
       { name: 'description', label: 'Description', type: 'textarea', placeholder: 'What are you doing, and what should volunteers bring?' },
-      { name: 'location_text', label: 'Location', required: true, placeholder: 'Where to meet', suggest: suggestLocations, hint: 'The first event is created here — you can add more events later.' },
+      { name: 'location_text', label: 'Location', required: true, placeholder: 'Where to meet', suggest: suggestLocations, hint: 'The first event is created here. You can add more events later.' },
       { name: 'starts_at', label: 'Starts at', type: 'datetime-local', required: true, hint: 'When the first event begins.',
         // A finger-slip on the date wheels (wrong year / AM-PM) would create a
         // first event that never shows under "Upcoming" — flag it before submit.
         validate: (v) => (new Date(v).getTime() < Date.now() - 12 * 3600e3
-          ? 'This start time is in the past — double-check the date.' : null) },
+          ? 'This start time is in the past. Double-check the date.' : null) },
       { name: 'expected_minutes', label: 'Expected minutes', type: 'number', required: true, min: 1, step: 1, value: 120, placeholder: '120' },
       { name: 'waiver_text', label: 'Waiver', type: 'textarea', rows: 6, placeholder: 'Leave blank to use the standard template.' },
     ],
@@ -605,7 +605,7 @@ function addEventControl(id) {
       fields: [
         { name: 'starts_at', label: 'Starts at', type: 'datetime-local', required: true,
           validate: (v) => (new Date(v).getTime() < Date.now() - 12 * 3600e3
-            ? 'This start time is in the past — double-check the date.' : null) },
+            ? 'This start time is in the past. Double-check the date.' : null) },
         { name: 'location_text', label: 'Location', required: true, placeholder: 'Where to meet', suggest: suggestLocations },
         { name: 'expected_minutes', label: 'Expected minutes', type: 'number', required: true, min: 1, step: 1, value: 120, placeholder: '120' },
       ],
@@ -790,8 +790,8 @@ export async function eventDetailView(eventId) {
   }
 
   // …and underneath all of it, what people actually did here (FEED.md F9).
-  root.append(el(`<div class="section-label">Logged here${ev.record_count ? ` (${esc(ev.record_count)})` : ''}</div>`));
-  root.append(el(`<a class="act primary block" href="#/log/${esc(eventId)}">＋ Log to this event</a>`));
+  root.append(el(`<div class="section-label">Photos posted here${ev.record_count ? ` (${esc(ev.record_count)})` : ''}</div>`));
+  root.append(el(`<a class="act primary block" href="#/log/${esc(eventId)}">＋ Post a photo here</a>`));
   root.append(recordFeed(eventId));
   mount(root);
 }
@@ -808,7 +808,7 @@ function myCodeCard(eventId) {
   box.append(img);
   body.append(box);
   if (me.display_name) body.append(el(`<div><strong>${esc(me.display_name)}</strong></div>`));
-  body.append(el('<p class="muted small center">Hold this up for someone arriving — scanning it checks you both in. You can print it and pin it up instead.</p>'));
+  body.append(el('<p class="muted small center">Hold this up for someone arriving: scanning it checks you both in. You can print it and pin it up instead.</p>'));
   det.append(body);
   // Authed fetch → blob (a Bearer header can't ride on <img src>), and only once
   // the card is actually opened.
@@ -912,6 +912,7 @@ export async function leadView(eventId) {
       rosterList.append(emptyState('No one has checked in yet. Share the QR to get started.'));
     } else {
       for (const p of r.participations) rosterList.append(rosterRow(p, update));
+      if (r.participations.some((p) => p.checked_out_at)) rosterList.append(el(`<div class="muted small">${esc(TOKEN_RULE)}</div>`));
     }
   };
 
@@ -983,7 +984,7 @@ function rsvpRow(eventId, r) {
   if (r.is_checked_in) row.append(el('<span class="pill green">checked in</span>'));
   // Somebody scanned them — true even before they check in themselves, which is
   // exactly when an organizer wants to know it.
-  else if (r.is_attested) row.append(el('<span class="pill verified" title="Someone here scanned their code">✅ seen</span>'));
+  else if (r.is_attested) row.append(el('<span class="pill attested" title="Someone here scanned their code">✅ seen</span>'));
 
   const toggle = el('<label class="switch" title="Event leader"></label>');
   toggle.append(el('<span class="small muted">Leader</span>'));
@@ -1010,7 +1011,7 @@ function rosterRow(r, onDone) {
   const row = el('<div class="card row" style="align-items:flex-start"></div>');
   row.append(avatarEl(r.user));
   const mid = el('<div class="grow"></div>');
-  const name = el('<div class="row" style="gap:.4rem; align-items:center"></div>');
+  const name = el('<div class="row wrap" style="gap:.2rem .4rem; align-items:center"></div>');
   name.append(el(`<a href="#/u/${esc(r.user.id)}">${esc(r.user.display_name)}</a>`));
   name.append(attestPill(r.attested));
   mid.append(name);

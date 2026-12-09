@@ -392,7 +392,7 @@ def test_roster_exposes_attested(register):
     assert by_user[ben_u["id"]]["attested"] is True
 
 
-def test_roster_shows_self_reported_as_not_attested(register):
+def test_roster_shows_a_self_check_in_as_not_attested(register):
     owner, _d, ev, (ana, ana_u), _ben = _setup(register)
     check_in(ana, f"/api/events/{ev['id']}/checkin")
     roster = owner.get(f"/api/events/{ev['id']}/roster").json()

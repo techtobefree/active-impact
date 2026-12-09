@@ -1,9 +1,9 @@
 // Peer check-in — the ATTESTED layer, driven as a user (CHECKIN_PROOF.md).
 //
 // The claim under test is the whole point of the feature: ONE scan records TWO
-// people. Ana checks in with the button (self-reported), Ben opens her personal
-// code and confirms, and Ana — who never touched her phone again — becomes
-// verified. Both halves are asserted through the UI, not the API.
+// people. Ana checks in with the button (a self check-in), Ben opens her personal
+// code and confirms, and Ana, who never touched her phone again, becomes a peer
+// check-in. Both halves are asserted through the UI, not the API.
 //
 // Headless Chrome has no BarcodeDetector, so the Check in button here also
 // exercises the documented FALLBACK: no scanner → the event's own check-in screen,
@@ -45,14 +45,14 @@ test.describe('Peer check-in', () => {
     await page.getByRole('button', { name: /^rsvp$/i }).click();
 
     // Check in with the BUTTON. No scanner in headless Chrome → the fallback: the
-    // waiver and I agree, and she is recorded as self-reported (§7.1).
+    // waiver and I agree, and she is recorded as a self check-in (§7.1).
     await page.getByRole('button', { name: /^check in$/i }).click();
     await page.getByRole('button', { name: /i agree/i }).click();
     await expect(page.getByText(/you're checked in/i)).toBeVisible();
     await page.goto(`/#/events/${eventId}`);
-    await expect(page.getByText(/self-reported/i)).toBeVisible();
+    await expect(page.getByText(/self check-in/i)).toBeVisible();
     await expectNoGenericError(page);
-    await shot(page, testInfo, 'ana-self-reported');
+    await shot(page, testInfo, 'ana-self-check-in');
 
     // Her personal code for this event: the thing other people scan.
     await page.getByText(/show my code/i).click();
@@ -76,20 +76,20 @@ test.describe('Peer check-in', () => {
     await shot(ben, testInfo, 'ben-scanned-anas-code');
 
     await ben.getByRole('button', { name: /confirm/i }).click();
-    await expect(ben.getByText(/verified/i).first()).toBeVisible();
+    await expect(ben.getByText(/checked in with ana organizer/i).first()).toBeVisible();
     await expectNoGenericError(ben);
-    await shot(ben, testInfo, 'ben-verified');
+    await shot(ben, testInfo, 'ben-checked-in-with-ana');
 
-    // ---- The payoff: Ana is now verified too, without touching her phone ----
+    // ---- The payoff: Ana is now a peer check-in too, without touching her phone ----
     await page.reload();
-    await expect(page.getByText(/✅ Verified/i).first()).toBeVisible();
-    await expect(page.getByText(/self-reported/i)).toHaveCount(0);
-    await shot(page, testInfo, 'ana-now-verified');
+    await expect(page.getByText(/peer check-in/i).first()).toBeVisible();
+    await expect(page.getByText(/self check-in/i)).toHaveCount(0);
+    await shot(page, testInfo, 'ana-now-peer-check-in');
 
     // The organizer's roster tells the two apart at a glance.
     await page.goto(`/#/events/${eventId}/lead`);
-    await expect(page.getByText(/✅ Verified/i).first()).toBeVisible();
-    await shot(page, testInfo, 'roster-verified');
+    await expect(page.getByText(/peer check-in/i).first()).toBeVisible();
+    await shot(page, testInfo, 'roster-peer-check-in');
 
     await benCtx.close();
   });

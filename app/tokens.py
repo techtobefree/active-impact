@@ -163,7 +163,9 @@ def do_checkout(c, participation: dict, actor_user_id: int | None = None) -> dic
 # ---- API ----
 
 def entry_out(entry: dict, me_id: int) -> dict:
-    """Ledger row from a viewer's perspective (direction + resolved counterparty).
+    """Ledger row from a viewer's perspective (direction + resolved counterparty),
+    with what it was for: the event an earning was at and its minutes, or the
+    catalog item a burn or a tip was for (``entries``).
 
     A burn falls out correctly without a special case: no recipient means it is
     never "in", and the counterparty resolves to null because there genuinely
@@ -182,7 +184,27 @@ def entry_out(entry: dict, me_id: int) -> dict:
         "participation_id": entry["participation_id"],
         "catalog_item_id": entry["catalog_item_id"],
         "claim_id": entry["claim_id"],
+        "event": ({"id": entry["event_id"], "project_title": entry["project_title"]}
+                  if entry["event_id"] is not None else None),
+        "minutes": entry["minutes"],
+        "item": ({"id": entry["catalog_item_id"], "title": entry["item_title"]}
+                 if entry["item_title"] is not None else None),
     }
+
+
+def entries(where: str, params: tuple, page: Page | None = None) -> list[dict]:
+    """Ledger rows, newest first, each joined to what it was for (entry_out)."""
+    limit = " LIMIT %s OFFSET %s" if page else ""
+    return db.query(
+        "SELECT t.*, pa.event_id, pa.minutes, pr.title AS project_title, ci.title AS item_title "
+        "FROM token_entries t "
+        "LEFT JOIN participations pa ON pa.id = t.participation_id "
+        "LEFT JOIN events e ON e.id = pa.event_id "
+        "LEFT JOIN projects pr ON pr.id = e.project_id "
+        "LEFT JOIN catalog_items ci ON ci.id = t.catalog_item_id "
+        f"WHERE {where} ORDER BY t.id DESC{limit}",
+        params + ((page.limit, page.offset) if page else ()),
+    )
 
 
 class TipIn(BaseModel):
@@ -215,11 +237,7 @@ class TipIn(BaseModel):
 
 @router.get("/tokens/ledger")
 def ledger(page: Page = Depends(pagination), user: dict = Depends(current_user)):
-    rows = db.query(
-        "SELECT * FROM token_entries WHERE from_user_id = %s OR to_user_id = %s "
-        "ORDER BY id DESC LIMIT %s OFFSET %s",
-        (user["id"], user["id"], page.limit, page.offset),
-    )
+    rows = entries("t.from_user_id = %s OR t.to_user_id = %s", (user["id"], user["id"]), page)
     return [entry_out(e, user["id"]) for e in rows]
 
 
@@ -242,4 +260,4 @@ def tip(body: TipIn, user: dict = Depends(current_user)):
             c, user["id"], to["id"], body.amount, "tip",
             catalog_item_id=body.catalog_item_id, note=body.note,
         )
-    return entry_out(entry, user["id"])
+    return entry_out(entries("t.id = %s", (entry["id"],))[0], user["id"])

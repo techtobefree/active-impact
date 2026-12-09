@@ -84,7 +84,7 @@ def offer(poster, title, price, quantity=None):
         c.execute(
             "INSERT INTO catalog_items(poster_id, kind, title, description, price_tokens, quantity) "
             "VALUES (%s, 'offer', %s, %s, %s, %s)",
-            (poster["id"], title, f"{title} — available now.", price, quantity),
+            (poster["id"], title, f"{title}, available now.", price, quantity),
         )
 
 

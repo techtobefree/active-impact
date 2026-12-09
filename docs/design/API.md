@@ -142,7 +142,7 @@ do check in (CHECKIN_PROOF.md P8 / §5.4).
 
 | Endpoint | Notes | Errors |
 |---|---|---|
-| `GET /api/tokens/ledger` 📄 | Entries where I'm `from` or `to`, newest-first, with counterparty `{id, display_name}` resolved, `direction: in\|out`. A `burn` has **no counterparty** (`null`) — the tokens went nowhere; the client names the item instead | — |
+| `GET /api/tokens/ledger` 📄 | Entries where I'm `from` or `to`, newest-first, with counterparty `{id, display_name}` resolved, `direction: in\|out`, and what it was for: `event` `{id, project_title}` and `minutes` for an earning (its participation), `item` `{id, title}` for a burn or a tip on a catalog item, each `null` otherwise. A `burn` has **no counterparty** (`null`) — the tokens went nowhere; the client names the item instead | — |
 | `POST /api/tokens/tip` | `{to_user_id \| to_email (exactly one), amount, note?, catalog_item_id?}` → **201** entry. UI buttons (profile/need pages) use `to_user_id`; the wallet's free-form send uses `to_email`. Responses never echo an email. `transfer(kind='tip')` — covers tipping AND donating to a need | 404 `user_not_found`; 409 `insufficient_balance`; 409 `cannot_tip_self`; 422 amount < 1 or not-exactly-one recipient |
 
 ## Catalog — `app/catalog.py`

@@ -153,9 +153,9 @@ IS NULL`, in the same transaction.
 | `#/` **Home** | Was the record feed → **is the projects feed** (`projects.listView`, tabs Upcoming/Past/Mine). Each card: cover, title, event meta, action button, then ≤2 record photos with caption + author + 🙌. |
 | `#/projects` | Redirects to `#/` — the same screen; the nav's duplicate **Projects** tab is removed (4 tabs + the ＋ Log FAB). |
 | `#/log` | Captures GPS (best-effort, never blocking), shows **"Posting to …"** with a change link or a picker (F8). |
-| `#/log/:eventId` | **New.** Log straight to a named event ("＋ Log to this event" from the event page). |
+| `#/log/:eventId` | **New.** Log straight to a named event ("＋ Post a photo here" from the event page). |
 | `#/projects/:id` | Events: **upcoming ascending at the top with the next one highlighted**, past descending below; each row shows ≤2 of its records. |
-| `#/events/:id` | Details + leader QR, then **the event's full record feed** underneath, and a **＋ Log to this event** button. |
+| `#/events/:id` | Details + leader QR, then **the event's full record feed** underneath, and a **＋ Post a photo here** button (it posts a photo and a caption, not hours: sim finding 27). |
 | `#/r/:id` | Record detail gains the event line ("at *Riverside Cleanup* · Sat 10:00") and, for the author of an unattached record, **Attach to an event**. |
 | `#/me` | Gains **My log** — my records, including unattached ones (F7). |
 

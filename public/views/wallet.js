@@ -2,32 +2,47 @@
 import { api, currentUser } from '../api.js';
 import {
   el, esc, mount, addForm, statusPill, emptyState, spinner,
-  toast, toastErr, fmtDateTime,
+  toast, toastErr, fmtDateTime, fmtDuration, TOKEN_RULE,
 } from '../ui.js';
 import { refresh, refreshMe } from '../app.js';
 
-// A small kind chip for a ledger row (earn/tip/burn), colored like a pill.
+// What a ledger row's kind is called on screen: what happened, in plain words.
+// ('spend' is only in rows from before T12; it reads as what it was.)
+const KIND_WORDS = { earn: 'Earned', tip: 'Tip', burn: 'Spent', spend: 'Spent' };
+
+// A small kind chip for a ledger row, colored like a pill.
 function kindChip(kind) {
   const cls = kind === 'earn' ? 'green' : kind === 'tip' ? 'amber' : 'muted';
-  return `<span class="pill ${cls}">${esc(kind)}</span>`;
+  return `<span class="pill ${cls}">${esc(KIND_WORDS[kind] || kind)}</span>`;
 }
 
-// One ledger row: direction arrow + amount, kind chip, counterparty, note, time.
-// A burn has no counterparty at all — the tokens went out of existence, so the
-// row says that rather than naming an innocent bystander as the recipient.
+// Where a row's tokens came from or went: the event they were earned at, the
+// person a tip went to or came from, the item they were spent or tipped on. A
+// burn has no person at all: the tokens went out of existence, so the row names
+// the item rather than an innocent bystander as the recipient.
+function whatFor(e) {
+  const inbound = e.direction === 'in';
+  const parts = [];
+  if (e.event) parts.push(`at <a href="#/events/${esc(e.event.id)}">${esc(e.event.project_title)}</a>`);
+  else if (e.kind === 'earn') parts.push('for service');
+  if (e.counterparty) {
+    parts.push(`${inbound ? 'from' : 'to'} <a href="#/u/${esc(e.counterparty.id)}">${esc(e.counterparty.display_name)}</a>`);
+  }
+  if (e.item) parts.push(`${e.kind === 'tip' ? 'for' : 'on'} <a href="#/catalog/${esc(e.item.id)}">${esc(e.item.title)}</a>`);
+  return parts.join(' ');
+}
+
+// One ledger row: direction arrow + amount, what happened and where, the time
+// served for an earning, note, time.
 function ledgerRow(e) {
   const inbound = e.direction === 'in';
-  const cp = e.counterparty;
-  const who = cp
-    ? `<a href="#/u/${esc(cp.id)}">${esc(cp.display_name)}</a>`
-    : e.kind === 'burn'
-      ? '<span class="muted">retired, out of circulation</span>'
-      : '<span class="muted">system</span>';
+  const served = e.minutes != null ? `<div class="muted small">${esc(fmtDuration(e.minutes))} of service</div>` : '';
   const note = e.note ? `<div class="muted small">${esc(e.note)}</div>` : '';
   const amtColor = inbound ? 'var(--green)' : 'var(--red)';
   return el(`<div class="card row" style="align-items:flex-start">
     <div class="grow">
-      <div class="row wrap" style="gap:.4rem">${kindChip(e.kind)}<span>${who}</span></div>
+      <div class="row wrap" style="gap:.4rem">${kindChip(e.kind)}<span>${whatFor(e)}</span></div>
+      ${served}
       ${note}
       <div class="muted small">${esc(fmtDateTime(e.created_at))}</div>
     </div>
@@ -42,7 +57,7 @@ function myClaimRow(c) {
   return el(`<div class="card row" style="align-items:flex-start">
     <div class="grow">
       <div><a href="#/catalog/${esc(item.id)}">${esc(item.title || 'Item')}</a></div>
-      <div class="muted small">${c.price_tokens === 0 ? 'free' : esc(c.price_tokens) + ' 🪙 retired'}${c.decided_at ? ' · ' + esc(fmtDateTime(c.decided_at)) : ''}</div>
+      <div class="muted small">${c.price_tokens === 0 ? 'free' : esc(c.price_tokens) + ' 🪙 spent'}${c.decided_at ? ' · ' + esc(fmtDateTime(c.decided_at)) : ''}</div>
     </div>
     ${c.status === 'redeemed' ? '' : `<div class="stack center" style="gap:.4rem">${statusPill(c.status)}</div>`}
   </div>`);
@@ -60,7 +75,7 @@ function incomingRow(c) {
   return el(`<div class="card row" style="align-items:flex-start">
     <div class="grow">
       <div><a href="#/catalog/${esc(item.id)}">${esc(item.title || 'Item')}</a></div>
-      <div class="muted small">${who} · ${c.price_tokens === 0 ? 'free' : esc(c.price_tokens) + ' 🪙 retired'}${c.decided_at ? ' · ' + esc(fmtDateTime(c.decided_at)) : ''}</div>
+      <div class="muted small">${who} · ${c.price_tokens === 0 ? 'free' : esc(c.price_tokens) + ' 🪙 spent'}${c.decided_at ? ' · ' + esc(fmtDateTime(c.decided_at)) : ''}</div>
     </div>
     ${c.status === 'redeemed' ? '' : `<div class="stack center" style="gap:.4rem">${statusPill(c.status)}</div>`}
   </div>`);
@@ -90,7 +105,7 @@ export async function walletView() {
   const hero = el(`<section class="card center stack">
     <div class="section-label" style="margin-top:0">Your balance</div>
     <div style="font-size:2.6rem;font-weight:800;color:var(--green);line-height:1">🪙 ${esc(balance)}</div>
-    <div class="muted small">impact tokens</div>
+    <p class="muted small" style="margin:0">An impact token is a token of appreciation: you earn 1 for each hour of service. It is not money. Spend tokens in the catalog, or tip them to someone.</p>
   </section>`);
 
   // ---- tip tokens ----
@@ -134,6 +149,7 @@ export async function walletView() {
     hero,
     tipForm,
     label('Ledger'),
+    ...(ledger.some((e) => e.minutes != null) ? [el(`<div class="muted small">${esc(TOKEN_RULE)}</div>`)] : []),
     ...ledgerNodes,
     label('What I claimed'),
     ...mineNodes,

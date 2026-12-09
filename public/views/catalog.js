@@ -149,7 +149,7 @@ export async function newView() {
     offerBtn.classList.toggle('primary', kind === 'offer');
     needBtn.classList.toggle('primary', kind === 'need');
     helper.textContent = kind === 'offer'
-      ? 'Free unless you set a price. Claiming is instant, and any tokens spent are retired: you receive the record, not the tokens.'
+      ? 'Free unless you set a price. Claiming is instant. Any tokens spent on it are used up, not paid to you.'
       : 'People can tip you tokens from your post.';
 
     // Toggling offer/need rebuilds the form — carry the user's text across.
@@ -246,8 +246,8 @@ export async function detailView(id) {
     wrap.append(el('<div class="section-label">Claimed</div>'));
     if (detail.burned_tokens) {
       wrap.append(el(
-        `<div class="card"><strong>${esc(detail.burned_tokens)} 🪙 retired</strong>`
-        + '<div class="small muted">Tokens claimants earned through service, spent here and taken out of circulation.</div></div>'
+        `<div class="card"><strong>${esc(detail.burned_tokens)} 🪙 spent here</strong>`
+        + '<div class="small muted">Tokens people earned through service, spent here and used up.</div></div>'
       ));
     }
     const claimsBox = el('<div class="stack"></div>');
@@ -336,7 +336,7 @@ function claimRow(claim) {
   const info = el('<div class="grow"></div>');
   info.append(el(`<div><a href="#/u/${esc(c.id)}">${esc(c.display_name)}</a></div>`));
   info.append(el(`<div class="small muted">${esc(
-    claim.price_tokens > 0 ? `claimed this, ${claim.price_tokens} 🪙 retired` : 'claimed this'
+    claim.price_tokens > 0 ? `claimed this, ${claim.price_tokens} 🪙 spent` : 'claimed this'
   )}</div>`));
   row.append(info);
   row.append(el(`<div class="small muted">${esc(fmtDateTime(claim.decided_at || claim.created_at))}</div>`));
@@ -355,7 +355,7 @@ function offerViewerCard(id, detail) {
     card.append(el(`<p>${esc(giver)} has been told. Show this screen when you pick it up.</p>`));
     const when = fmtDate(mc.decided_at || mc.created_at);
     card.append(el(`<p class="small muted">${esc(
-      mc.price_tokens > 0 ? `Claimed ${when}, ${mc.price_tokens} 🪙 retired` : `Claimed ${when}`,
+      mc.price_tokens > 0 ? `Claimed ${when}, ${mc.price_tokens} 🪙 spent` : `Claimed ${when}`,
     )}</p>`));
   } else if (mc) {
     // Pre-T11 history: a claim someone declined or the claimant called off.
@@ -378,7 +378,7 @@ function offerViewerCard(id, detail) {
     const told = `${giver} will be told it's yours to collect.`;
     const ask = free
       ? `Claim this for free?\n\n${told}`
-      : `Claim this for ${detail.price_tokens} 🪙?\n\nThe tokens are retired straight away, and this cannot be undone. ${told}`;
+      : `Claim this for ${detail.price_tokens} 🪙?\n\nThe tokens are spent straight away, and this cannot be undone. ${told}`;
     if (!confirm(ask)) return;
     claim.disabled = true;
     try {
@@ -397,7 +397,7 @@ function offerViewerCard(id, detail) {
 function needTipCard(id, detail) {
   const card = el('<div class="card stack"></div>');
   card.append(el('<h3>Tip tokens</h3>'));
-  card.append(el('<p class="muted small">Support this need — tokens go straight to the poster.</p>'));
+  card.append(el('<p class="muted small">Support this need: tokens go straight to the poster.</p>'));
 
   const form = addForm({
     fields: [

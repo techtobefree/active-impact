@@ -54,25 +54,30 @@ export function statusPill(status) {
   return `<span class="pill ${PILL[status] || 'muted'}">${esc(status)}</span>`;
 }
 
+// ---- tokens ----
+// How hours become tokens (app/tokens.py tokens_for), said wherever the two show
+// side by side, so 2.7 hours beside 3 tokens is not a puzzle.
+export const TOKEN_RULE = "Each check-in earns 1 🪙 an hour, to the nearest hour, up to twice the event's planned time.";
+
 // ---- states ----
 export function emptyState(msg) { return el(`<div class="empty">${esc(msg)}</div>`); }
 export function spinner() { return el('<div class="spinner">Loading…</div>'); }
 
 // ---- error messages ----
 const ERRORS = {
-  offline: "You're offline — check your connection.",
-  unauthorized: 'Your session expired — sign in again.',
+  offline: "You're offline. Check your connection.",
+  unauthorized: 'Your session expired. Sign in again.',
   email_taken: 'That email already has an account. Sign in instead.',
   invalid_credentials: 'Wrong email or password.',
   auth_required: 'Please sign in.',
-  invalid_token: 'Your session expired — sign in again.',
+  invalid_token: 'Your session expired. Sign in again.',
   insufficient_balance: 'Not enough tokens.',
   cannot_tip_self: "You can't tip yourself.",
   user_not_found: 'No account with that email.',
   not_found: 'Not found.',
   invalid_code: 'That check-in code is invalid or the project has ended.',
-  invalid_qr: "That code didn't work — ask them to open their code again.",
-  self_scan: "That's your own code — scan somebody else's.",
+  invalid_qr: "That code didn't work. Ask them to open their code again.",
+  self_scan: "That's your own code. Scan somebody else's.",
   not_attending: 'RSVP or check in first, then you can show your code.',
   event_over: 'This event has ended.',
   checkin_not_open: "Check-in isn't open yet. It opens shortly before the event starts.",
@@ -97,7 +102,7 @@ const ERRORS = {
   price_on_need: "Needs don't have a price.",
   image_too_large: 'Image is too large (max 10 MB).',
   bad_content_type: 'Only JPEG, PNG or WebP images.',
-  rate_limited: 'You’re posting a bit fast — take a short break and try again.',
+  rate_limited: 'You’re posting a bit fast. Take a short break and try again.',
   not_a_guest: 'You already have an account.',
 };
 export function errMessage(e) {
@@ -332,7 +337,7 @@ export function getPosition({ timeout = 8000 } = {}) {
 // so photos logged there can find it by distance. onSet({lat, lon}) on success.
 export function locationControl(onSet, { pinned = false } = {}) {
   const wrap = el('<div class="stack"></div>');
-  const btn = el(`<button type="button" class="act ghost block">${pinned ? '📍 Location pinned — update' : '📍 Use my location'}</button>`);
+  const btn = el(`<button type="button" class="act ghost block">${pinned ? '📍 Location pinned, tap to update' : '📍 Use my location'}</button>`);
   const note = el(`<div class="small muted">${pinned
     ? 'Photos logged nearby will attach to this event automatically.'
     : 'Optional. Pins where this event is, so photos logged there find it.'}</div>`);
@@ -344,7 +349,7 @@ export function locationControl(onSet, { pinned = false } = {}) {
     btn.disabled = false;
     if (!pos) {
       btn.textContent = label;
-      note.textContent = "Couldn't get your location — you can still save without it.";
+      note.textContent = "Couldn't get your location. You can still save without it.";
       return;
     }
     onSet(pos);
@@ -421,7 +426,7 @@ export function imagesStrip(entity, entityId, imageIds, { canEdit = false, onCha
         onChange && onChange();
       } catch (ex) {
         if (ex && ex.message === 'bad image') {
-          toast("That file isn't a supported image — use a JPEG, PNG or WebP photo.");
+          toast("That file isn't a supported image. Use a JPEG, PNG or WebP photo.");
         } else {
           toastErr(ex);
         }

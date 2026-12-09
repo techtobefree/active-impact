@@ -320,7 +320,7 @@ export async function notificationsView() {
   root.append(prefCard());
   root.append(phoneCard());
   root.append(activityFeed('/notifications', {
-    empty: 'Nothing yet — follow people to hear when they RSVP or check in.',
+    empty: 'Nothing yet. Follow people to hear when they RSVP or check in.',
     pick: (d) => d.items,          // this endpoint carries the count alongside
   }));
   mount(root);
@@ -353,7 +353,7 @@ export function phoneCard({ askOnly = false, offText } = {}) {
       // all, so "Add to Home Screen" IS the on-switch — say so, with the steps.
       card.append(el(
         '<p class="muted" style="margin:0">To get notifications on an iPhone or iPad, ' +
-        'add Active Impact to your Home Screen first — Apple only allows them for ' +
+        'add Active Impact to your Home Screen first. Apple only allows them for ' +
         'installed apps.</p>',
       ));
       const steps = el('<ol class="steps muted"></ol>');
@@ -372,7 +372,7 @@ export function phoneCard({ askOnly = false, offText } = {}) {
 
     if (state === 'denied') {
       card.append(el('<p class="muted" style="margin:0">Notifications are blocked for ' +
-        'this site. Your browser won\'t let us ask again — turn them back on in its ' +
+        'this site. Your browser won\'t let us ask again. Turn them back on in its ' +
         'site settings for this page, then reload.</p>'));
       return;
     }

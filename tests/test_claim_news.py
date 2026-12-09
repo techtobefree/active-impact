@@ -254,7 +254,7 @@ def test_a_priced_claim_says_the_same_and_what_it_cost(register, phone):
     card = phone.locator(".card", has_text="yours to collect")
     expect(card).to_be_visible()
     text = card.inner_text()
-    assert "Hector has been told" in text and "2 🪙 retired" in text
+    assert "Hector has been told" in text and "2 🪙 spent" in text
     assert not re.search(r"redeem", text, re.I), text
 
 
@@ -368,9 +368,9 @@ def test_the_givers_page_names_tokens_where_some_were_spent(register, phone):
     _fund(du["id"], 5)
     _claim(denise, item_id)
     phone.reload()
-    expect(phone.get_by_text("claimed this, 2 🪙 retired")).to_be_visible()
+    expect(phone.get_by_text("claimed this, 2 🪙 spent")).to_be_visible()
     text = _section(phone, "Claimed")
-    assert "2 🪙 retired" in text and not re.search(r"redeem", text, re.I), text
+    assert "2 🪙 spent" in text and not re.search(r"redeem", text, re.I), text
 
 
 def test_the_givers_page_offers_to_buzz_this_phone_until_it_does(phone):

@@ -84,7 +84,7 @@ function recordMenu(rec, card, onDeleted) {
     e.stopPropagation(); menu.classList.add('hidden');
     try {
       await api(`/service_records/${rec.id}/report`, { method: 'POST', body: {} });
-      toast('Reported — thanks for keeping the feed kind.');
+      toast('Reported. Thanks for keeping the feed kind.');
     } catch (err) { toastErr(err); }
   };
   menu.append(report);
@@ -205,8 +205,8 @@ export function recordFeed(eventId) {
       if (initial) clear(list);
       if (initial && (!rows || !rows.length)) {
         const empty = el('<div class="empty stack center"></div>');
-        empty.append(el('<p>Nothing logged here yet. Be the first.</p>'));
-        empty.append(el(`<a class="act primary" href="#/log/${esc(eventId)}">＋ Log a service</a>`));
+        empty.append(el('<p>No photos posted here yet. Be the first.</p>'));
+        empty.append(el(`<a class="act primary" href="#/log/${esc(eventId)}">＋ Post a photo</a>`));
         list.append(empty);
         done = true;
         return;
@@ -300,7 +300,7 @@ export async function logView(eventId) {
 
   const intro = el(`<div class="card stack">
     <h1>Log a service</h1>
-    <p class="muted">Snap a photo of an act of service and add a caption — it goes straight to the event's feed.</p>
+    <p class="muted">Snap a photo of an act of service and add a caption. It goes straight to the event's feed.</p>
   </div>`);
 
   // Photo picker: NO 'capture' attr (mobile then offers camera AND library — the
@@ -371,7 +371,7 @@ export async function logView(eventId) {
       pick.querySelector('.pick-label').textContent = 'Change photo';
       refreshPost();
     } catch (ex) {
-      if (ex && ex.message === 'bad image') toast("That file isn't a supported image — use a JPEG, PNG or WebP photo.");
+      if (ex && ex.message === 'bad image') toast("That file isn't a supported image. Use a JPEG, PNG or WebP photo.");
       else toastErr(ex);
     }
   };
@@ -389,7 +389,7 @@ export async function logView(eventId) {
       // When the ROUTE named the event, that is the truth — never the resolved
       // target. Its lookup is only there to print the project's name, and on a
       // slow connection a quick photo + Post beats it, which would otherwise post
-      // "unattached" from a screen that says "Log to this event".
+      // "unattached" from a screen that says "Post a photo here".
       if (locked) body.event_id = Number(eventId);
       else if (target) body.event_id = target.event_id;
       if (pos) { body.lat = pos.lat; body.lon = pos.lon; }

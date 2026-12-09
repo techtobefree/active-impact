@@ -307,7 +307,7 @@ the unavailable state is a screen a person can actually read.
 
 | Route | Screen |
 |---|---|
-| `#/s/:qr_token/:event_id` | **Peer check-in landing.** "You're checking in with **Ana**" + the event summary + the full waiver + one big confirm. Post-confirm: a ✅ verified state with Check out, mirroring `#/c/{code}` |
+| `#/s/:qr_token/:event_id` | **Peer check-in landing.** "You're checking in with **Ana**" + the event summary + the full waiver + one big confirm. Post-confirm: "🤝 Checked in with **Ana**", then the checked-in state with Check out, mirroring `#/c/{code}` |
 | `#/scan` | **Scan a code** (§7.1b). Opens the camera immediately; explains itself when there is no scanner |
 | `#/events/:id/checkin` | **The event's own check-in** (§7.1's fallback): the event summary + the full waiver + `[ I agree, check me in ]` |
 | `#/events/:id` | Gains **Show my code** for any attendee — a card with the QR (`/my-qr.svg`), the person's name under it, and a "print or hold this up" hint |
@@ -322,13 +322,17 @@ event QR and the event page's **Show my code**.
 ### 7.3 Showing the difference
 
 A checked-in state is now one of two pills, everywhere it appears (event detail,
-roster row, lead hub):
+roster row, lead hub), each named by what happened, so neither reads as doubt:
 
-- `✅ Verified` — `attested = true`, with "confirmed by someone at the event"
-- `● Self-reported` — `attested = false`
+- `🤝 Peer check-in`: `attested = true`; a code was scanned between them and
+  someone else here
+- `📱 Self check-in`: `attested = false`; checked in on their own phone, with the
+  button or the event's code
 
-Neutral, non-punitive wording: self-reported is a legitimate outcome, not a
-failure. The organizer's roster is where the distinction earns its keep.
+A self check-in is a legitimate outcome, not a failure, and the words must not
+suggest otherwise: a church or a school reading the roster should see two ways of
+checking in, not one trusted and one doubted (sim finding 17, F9). The organizer's
+roster is where the distinction earns its keep.
 
 ---
 

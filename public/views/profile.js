@@ -2,7 +2,7 @@
 import { api, currentUser, getToken, setSession, clearSession, clearReturn } from '../api.js';
 import {
   el, esc, mount, addForm, avatarEl, spinner, toast, toastErr,
-  fmtDate, emptyState, errMessage, isStandalone, doInstall,
+  fmtDate, emptyState, errMessage, isStandalone, doInstall, TOKEN_RULE,
 } from '../ui.js';
 import { refresh, refreshMe } from '../app.js';
 import { accountCard } from './auth.js';
@@ -50,6 +50,7 @@ export async function userView(id) {
     `<div class="row wrap muted">⏱ ${esc(user.hours_volunteered)} hours · ` +
     `🪙 ${esc(user.tokens_earned)} earned · 📋 ${esc(user.projects_joined)} projects</div>`,
   ));
+  card.append(el(`<div class="muted small">${esc(TOKEN_RULE)}</div>`));
 
   // Follower / following counts, tappable through to the lists.
   card.append(el(

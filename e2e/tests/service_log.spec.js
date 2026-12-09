@@ -43,9 +43,9 @@ test.describe('Service log on events (the one feed)', () => {
     const title = 'Live Cleanup ' + uname('proj');
     const { eventId } = await liveProject(page, title);
 
-    // "＋ Log to this event" from the event page states the target outright.
+    // "＋ Post a photo here" from the event page states the target outright.
     await page.goto(`/#/events/${eventId}`);
-    await page.getByRole('link', { name: /log to this event/i }).click();
+    await page.getByRole('link', { name: /post a photo here/i }).click();
     await expect(page).toHaveURL(new RegExp(`#/log/${eventId}$`));
     await expect(page.locator('.target')).toContainText(title);  // "Posting to <project>"
     await shot(page, testInfo, 'posting-to-event');

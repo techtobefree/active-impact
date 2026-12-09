@@ -130,7 +130,7 @@ main { max-width: 640px; margin: 0 auto; padding: 1rem; }
 .thumb-add .big { font-size: 1.4rem; line-height: 1; }
 
 /* ---- pills / tags ---- */
-.pill { display: inline-block; padding: .1rem .55rem; border-radius: 999px; font-size: .78rem; font-weight: 600; }
+.pill { display: inline-block; white-space: nowrap; padding: .1rem .55rem; border-radius: 999px; font-size: .78rem; font-weight: 600; }
 .pill.green { background: color-mix(in srgb, var(--green) 18%, transparent); color: var(--green); }
 .pill.amber { background: color-mix(in srgb, var(--amber) 20%, transparent); color: var(--amber); }
 .pill.red { background: color-mix(in srgb, var(--red) 18%, transparent); color: var(--red); }
@@ -222,8 +222,8 @@ dialog.ask-name label { margin-top: 0; }
 
 /* Asserted vs attested presence. Neutral wording both ways — self-reported is a
    legitimate outcome, not a failure (CHECKIN_PROOF.md §7.3). */
-.pill.verified { background: color-mix(in srgb, var(--green) 18%, transparent); color: var(--green); }
-.pill.selfreported { background: color-mix(in srgb, var(--muted) 15%, transparent); color: var(--muted); }
+.pill.attested { background: color-mix(in srgb, var(--green) 18%, transparent); color: var(--green); }
+.pill.asserted { background: color-mix(in srgb, var(--muted) 15%, transparent); color: var(--muted); }
 
 /* ---- bottom nav ---- */
 #nav {
