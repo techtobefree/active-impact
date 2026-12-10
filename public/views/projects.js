@@ -1057,7 +1057,7 @@ export async function leadView(eventId, part) {
       // Over, its label says no one checked in, and there is no QR left to share.
       if (!e.is_over) rosterList.append(emptyState('No one has checked in yet. Share the QR to get started.'));
     } else {
-      for (const p of r.participations) rosterList.append(rosterRow(p, update));
+      for (const p of r.participations) rosterList.append(rosterRow(p, fmtDate(e.starts_at), update));
       if (r.participations.some((p) => p.checked_out_at)) rosterList.append(el(`<div class="muted small">${esc(TOKEN_RULE)}</div>`));
     }
   };
@@ -1195,8 +1195,9 @@ function rosterSheet(sheet, e, r) {
 
 // One roster row: who, the waiver they agreed to (which version) as they checked
 // in and when, then checked out with their hours, or still here; and a per-row
-// Check out while they are. `onDone` redraws the roster in place.
-function rosterRow(r, onDone) {
+// Check out while they are. A time on the event's `day` says no date, as the printed
+// roster's (fmtAt), so the line fits a phone. `onDone` redraws the roster in place.
+function rosterRow(r, day, onDone) {
   const row = el('<div class="card row" style="align-items:flex-start"></div>');
   row.append(avatarEl(r.user));
   const mid = el('<div class="grow"></div>');
@@ -1204,11 +1205,11 @@ function rosterRow(r, onDone) {
   name.append(el(`<a href="#/u/${esc(r.user.id)}">${esc(r.user.display_name)}</a>`));
   name.append(attestPill(r.attested));
   mid.append(name);
-  mid.append(el(`<div class="muted small">✍️ Agreed to waiver v${esc(r.waiver_version)}, checked in ${esc(fmtDateTime(r.checked_in_at))}</div>`));
+  mid.append(el(`<div class="muted small">✍️ Agreed to waiver v${esc(r.waiver_version)}, checked in ${esc(fmtAt(r.checked_in_at, day))}</div>`));
   if (r.checked_out_at) {
     // Out at the planned end by the app when they never tapped Check out (tokens.auto_checkout).
     const how = r.auto_checked_out ? ', at the planned end, by the app' : '';
-    mid.append(el(`<div class="muted small">Checked out ${esc(fmtDateTime(r.checked_out_at))}${how} · ${esc(fmtDuration(r.minutes))} · ＋${esc(r.tokens_awarded)} 🪙</div>`));
+    mid.append(el(`<div class="muted small">Checked out ${esc(fmtAt(r.checked_out_at, day))}${how} · ${esc(fmtDuration(r.minutes))} · ＋${esc(r.tokens_awarded)} 🪙</div>`));
   } else {
     mid.append(el('<div class="small" style="color:var(--green)">● Still here</div>'));
   }

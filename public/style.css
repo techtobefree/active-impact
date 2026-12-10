@@ -424,6 +424,8 @@ dialog.ask-name label { margin-top: 0; }
   .roster-sheet table { width: 100%; border-collapse: collapse; font-size: 10pt; margin-top: 10pt; }
   .roster-sheet th, .roster-sheet td { text-align: left; padding: 3pt 6pt 3pt 0; border-bottom: .5pt solid #000; vertical-align: top; }
   .roster-sheet tr { break-inside: avoid; }
+  /* The Total, and where it comes from, never on a page of their own: the last rows go with them. */
+  .roster-total, .roster-sheet .printed-from { break-before: avoid; }
   .roster-total { margin-top: 8pt; }
   .printed-from { margin-top: 14pt; }
 }
