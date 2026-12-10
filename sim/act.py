@@ -17,15 +17,15 @@ COMMANDS = ("look, wait, goto, click, type, press, scroll, back, scan, photo, te
 BY_HAND = ("use", "shot", "place")  # what a run does for a turn, from the shell
 
 
-def state(root=None):
+def state():
     try:
-        return json.loads(((root or ROOT) / "world.json").read_text())
+        return json.loads((ROOT / "world.json").read_text())
     except FileNotFoundError:
         return None
 
 
-def request(op, root=None, **body) -> dict:
-    w = state(root)
+def request(op, **body) -> dict:
+    w = state()
     if w is None:
         return {"ok": False, "error": "no world running: sim/world start"}
     try:

@@ -10,7 +10,7 @@ from app import db
 from app.locations import normalize
 
 from tests.test_events import make_project, _future
-from tests.test_feed_matching import HERE, NEAR, _now_event, _set_coords
+from tests.test_feed_matching import HERE, NEAR, _now_event
 from tests.conftest import check_in
 
 

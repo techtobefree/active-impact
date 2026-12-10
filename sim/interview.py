@@ -7,15 +7,14 @@ turns/<tag>.json), then, out of character, sets each answer beside what their ca
 scenario's opening assumed of them. One claude -p per player, no tools, at once. The answers are
 interviews.md, the assumed wrong and the not foreseen first. Ported from Lit's sim/interview.py."""
 import json
-import os
 import re
 import subprocess
 import sys
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
-MODEL = os.environ.get("SIM_MODEL") or "sonnet"  # plays the people (sim/run.py) and answers here
-INTERVIEW_USD = float(os.environ.get("SIM_INTERVIEW_USD") or 0.10)  # each interview's cap
+MODEL = "sonnet"  # plays the people (sim/run.py) and answers here
+INTERVIEW_USD = 0.10  # each interview's cap
 ABOUT = ("an app that brings together service projects and the people who volunteer for them: "
          "projects with events at a time and a place, check-in by QR code and a waiver, an hour "
          "of service one impact token, and a catalog of offers paid in tokens and of needs")
@@ -27,14 +26,22 @@ QUESTIONS = [
     "What would make you stop using it?",
 ]
 DASHES = {0x2013: "-", 0x2014: "-"}  # written as plain hyphens (prime's style)
+# nothing of this box's own: no settings, no MCP servers, no slash commands, no session kept
+BARE = ("--setting-sources", "", "--strict-mcp-config", "--disable-slash-commands",
+        "--no-session-persistence")
+
+
+def claude(system: str, options, cap: float) -> list[str]:
+    """claude -p as MODEL with this system prompt and options, capped at `cap` USD (sim/run.py's
+    turns too)."""
+    return ["claude", "-p", "--model", MODEL, "--system-prompt", system, *options,
+            "--max-budget-usd", f"{cap}"]
 
 
 def ask(system: str, user: str, cap: float, cwd: Path) -> tuple[str, float]:
     """One answer from the model with no tools, capped at `cap` USD: (text, cost)."""
     out = subprocess.run(
-        ["claude", "-p", "--model", MODEL, "--system-prompt", system, "--tools", "",
-         "--setting-sources", "", "--strict-mcp-config", "--disable-slash-commands",
-         "--no-session-persistence", "--max-budget-usd", f"{cap}", "--output-format", "json"],
+        [*claude(system, ["--tools", "", *BARE], cap), "--output-format", "json"],
         input=user, capture_output=True, text=True, cwd=cwd, timeout=600)
     try:
         r = json.loads(out.stdout)
@@ -92,10 +99,6 @@ def answers(said: str) -> list[dict] | None:
     return out if all(a and a["answer"] for a in out) else None
 
 
-def short(q: str) -> str:
-    return q.split("?")[0].lower()
-
-
 def interviews(dir: Path, about: str, ask=ask) -> dict:
     """Interviews every player of the run in dir, at once; writes interviews.md. Returns its
     cost, the summary (the assumed wrong and the not foreseen) as Markdown lines, and who
@@ -114,7 +117,7 @@ def interviews(dir: Path, about: str, ask=ask) -> dict:
              enumerate(r.get("got") or [])]
     summary = []
     for head, kind in (("Assumed wrong", "wrong"), ("Not foreseen", "not foreseen")):
-        items = [f"- **{name}**, {short(q)}: {a['why']}" for name, q, a in found
+        items = [f"- **{name}**, {q.split('?')[0].lower()}: {a['why']}" for name, q, a in found
                  if a["verdict"] == kind]
         summary += [f"### {head}", "", *(items or ["None."]), ""]
     cost = sum(r["cost"] for r in results)

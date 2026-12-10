@@ -1,10 +1,11 @@
-"""sim/smoke: the check-in path, end to end, in a fresh world (sim/README.md, "Smoke"). Rosa, a leader
-on an iPhone, posts a project with an event and a waiver and shares it by text; Ken, a guest on an
-Android phone, opens the link, RSVPs under the name he puts when the app asks, at the park at the
-time scans Rosa's code, agrees to the waiver, logs a service with a photo, checks out after the
-event's time has passed, and holds the tokens for the hours. It drives sim/world and sim/act as a
-run does, printing each step and what came back. The first step that goes wrong stops it, loudly,
-and leaves its world up to look at; when all pass it stops the world (its folder and database stay)."""
+"""sim/smoke: the check-in path, end to end, in a fresh world (sim/README.md, "The check-in path:
+`sim/smoke`"). Rosa, a leader on an iPhone, posts a project with an event and a waiver and shares it
+by text; Ken, a guest on an Android phone, opens the link, RSVPs under the name he puts when the app
+asks, at the park at the time scans Rosa's code, agrees to the waiver, logs a service with a photo,
+checks out after the event's time has passed, and holds the tokens for the hours. It drives
+sim/world and sim/act as a run does, printing each step and what came back. The first step that goes
+wrong stops it, loudly, and leaves its world up to look at; when all pass it stops the world (its
+folder and database stay)."""
 import datetime as dt
 import re
 import subprocess
@@ -13,8 +14,9 @@ from pathlib import Path
 from textwrap import indent
 from zoneinfo import ZoneInfo
 
+from sim.act import state
+
 SIM = Path(__file__).parent
-ROOT = Path("/shared/impact/sim")
 ASKED = "the browser asks"  # a pop-up asking leave to know where they are, or use the camera
 
 
@@ -143,7 +145,7 @@ def smoke(day: dt.date):
     act("ken", "look", expect=r'link "🪙 2"')
 
 def main():
-    if (ROOT / "world.json").exists():
+    if state() is not None:
         sys.exit("smoke: a world is running. It starts a fresh one: sim/world stop first.")
     day = dt.datetime.now(ZoneInfo("America/Chicago")).date() + dt.timedelta(days=1)
     try:

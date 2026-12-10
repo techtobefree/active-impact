@@ -137,12 +137,9 @@ const pastStart = (v) => (new Date(v).getTime() < Date.now() - 12 * 3600e3
 
 // The Check in button is SCANNER-FIRST (CHECKIN_PROOF.md §7.1): try the camera so
 // the check-in can be corroborated. With no scanner here, it goes to the event's
-// own check-in screen: the waiver, and I agree. Before check-in opens it goes
-// there without the camera, and the screen says when. Cancelling is NOT the same
+// own check-in screen: the waiver, and I agree. Cancelling is NOT the same
 // as unavailable: backing out is a decision, so it does nothing.
 async function scannerFirstCheckin(evt) {
-  const screen = `#/events/${evt.id}/checkin`;
-  if (Date.now() < new Date(evt.checkin_opens_at)) { location.hash = screen; return; }
   const res = await scanQR();
   if (res.text) {
     const hash = parseScan(res.text);
@@ -151,7 +148,7 @@ async function scannerFirstCheckin(evt) {
     return;
   }
   if (res.cancelled) return;
-  location.hash = screen;
+  location.hash = `#/events/${evt.id}/checkin`;
 }
 
 // A compact action node reflecting one EVENT's is_over / participation / rsvp
@@ -286,13 +283,12 @@ function projectCard(p) {
         renderBody(fresh);
       }, { stopNav: true }));
       row.append(cell);
-      body.append(row, myOutcome(evt), goingNote(cell));
+      body.append(row, myOutcome(evt), goingNote(cell), eventRecords(evt));
     } else {
       details.append(el('<div class="muted small">No upcoming events</div>'));
       row.append(details);
       body.append(row);
     }
-    if (evt) body.append(eventRecords(evt));
   };
   renderBody(p.event);
   return card;
@@ -950,7 +946,7 @@ export async function leadView(eventId, part) {
     return;
   }
 
-  let roster = { participations: [], checked_in_count: 0 };
+  let roster = { participations: [] };
   try {
     roster = await api(`/events/${eventId}/roster`);
   } catch (e) {

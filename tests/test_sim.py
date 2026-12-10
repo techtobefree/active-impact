@@ -5,7 +5,6 @@ skipped where there is none. Ported from Lit's tests/test_sim.py."""
 import asyncio
 import json
 import re
-import shutil
 import time
 from datetime import datetime
 from zoneinfo import ZoneInfo
@@ -15,8 +14,9 @@ import pytest
 
 from sim import people, world as W
 from sim.people import ActError
+from sim.world import DAY
+from tests.conftest import CHROME
 
-CHROME = shutil.which("google-chrome")
 browser = pytest.mark.skipif(not CHROME, reason="no Chrome here")
 CARDS = {
     "rosa": "---\nname: Rosa Delgado\nemail: rosa@example.com\ndevice: iphone\n---\nRosa organizes.",
@@ -24,7 +24,6 @@ CARDS = {
            "timezone: America/New_York\n---\nKen volunteers.",
     "june": "---\nname: June Whitaker\nemail: june@example.com\ndevice: desktop\n---\nJune reads.",
 }
-DAY = 86400
 
 
 def cast_in(path):

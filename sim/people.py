@@ -16,6 +16,7 @@ import dataclasses
 import json
 import os
 import re
+import shutil
 from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
@@ -40,7 +41,7 @@ LITTLE = {"a", "an", "the", "and", "of", "by", "in", "on", "at", "with", "one", 
           "photo", "picture"}  # words that name no one photo
 PLACES = Path(__file__).parent / "places.md"
 PHOTOS = Path(__file__).parent / "photos"
-CHROME = "/usr/bin/google-chrome"
+CHROME = shutil.which("google-chrome")
 # 390 wide with touch; 412 wide with touch; 1280 by 720
 DEVICES = {"iphone": "iPhone 14", "android": "Pixel 7", "desktop": "Desktop Chrome"}
 PHONES = ("iphone", "android")
@@ -100,6 +101,11 @@ def card(cast: Path, key: str) -> Card:
     return Card(key, front.get("name") or key, front.get("email"), device,
                 front.get("timezone") or TIMEZONE, text[head.end() if head else 0:].strip(),
                 tuple(k for k in re.split(r"[,\s]+", front.get("knows", "")) if k))
+
+
+def phone_of(c: Card) -> str:
+    """Their phone: the card's device, an iPhone for someone whose card is a desktop."""
+    return c.device if c.device in PHONES else "iphone"
 
 
 def places(file: Path = PLACES) -> dict[str, tuple[float, float]]:
@@ -207,8 +213,6 @@ class Picker:
     async def dismiss(self):
         pass  # closed with nothing picked: the page is as it was
 
-    ignore = dismiss
-
 
 class ShareSheet:
     """The phone's share sheet the app opened (navigator.share): the title and the link, held as a
@@ -232,8 +236,6 @@ class ShareSheet:
     async def dismiss(self):
         self.shared.done() or self.shared.set_result(False)
 
-    ignore = dismiss
-
 
 class PrintSheet:
     """The print sheet the app opened (window.print), a phone's or a computer's: the page as it
@@ -255,8 +257,6 @@ class PrintSheet:
 
     async def dismiss(self):
         pass  # canceled: nothing printed
-
-    ignore = dismiss
 
 
 @dataclass(eq=False)
@@ -294,7 +294,7 @@ class People:
         self.photo_set = None  # the world's photos, each with its colors (eye, at first need)
         self.eye = None  # the world's own page: reads a code, knows a photo
         self.wait_s = float(os.environ.get("SIM_WAIT_S") or 60)
-        self.slow_ms = float(os.environ.get("SIM_SLOW_MS") or 2000)
+        self.slow_ms = 2000
         self.load_s = 30  # the longest an action waits for the page it opened to load
         self.all, self.locks, self.texts = {}, {}, []
         self.texts_seen = {}  # by person: how many texts they have seen, kept across a new phone
@@ -309,14 +309,18 @@ class People:
         with open(self.dir / "log.jsonl", "a") as f:
             f.write(json.dumps({"at": at, **entry}) + "\n")
 
+    async def launch(self):
+        """Playwright and Chrome, at their first need."""
+        if self.browser is None:
+            self.pw = await async_playwright().start()
+            self.browser = await self.pw.chromium.launch(executable_path=CHROME, headless=True)
+
     async def open(self, key: str) -> Person:
         if key in self.all:
             return self.all[key]
         c = card(self.cast, key)
         c = dataclasses.replace(c, device=self.devices.get(key, c.device))
-        if self.browser is None:
-            self.pw = await async_playwright().start()
-            self.browser = await self.pw.chromium.launch(executable_path=CHROME, headless=True)
+        await self.launch()
         device = {k: v for k, v in self.pw.devices[DEVICES[c.device]].items()
                   if k != "default_browser_type"}
         ctx = await self.browser.new_context(**device, locale="en-US", timezone_id=c.timezone)
@@ -879,10 +883,10 @@ class People:
             group = f' in "{t["group"]}"' if t.get("group") else ""
             if reached(t, key):
                 new = "(new) " if n >= self.texts_seen.get(key, 0) else ""
-                out.append(f'- {new}{t["from_name"]}{group}, {self.when(t["at"], p)}: '
+                out.append(f'- {new}{t["from_name"]}{group}, {self.when(t["at"], p.card)}: '
                            f'"{t["body"]}"')
             elif t["from"] == key:
-                out.append(f'- you{group or " to " + t["to_name"]}, {self.when(t["at"], p)}: '
+                out.append(f'- you{group or " to " + t["to_name"]}, {self.when(t["at"], p.card)}: '
                            f'"{t["body"]}"')
         self.texts_seen[key] = len(self.texts)
         return "\n".join(out)
@@ -960,9 +964,7 @@ class People:
 
     async def open_eye(self):
         if self.eye is None:
-            if self.browser is None:
-                self.pw = await async_playwright().start()
-                self.browser = await self.pw.chromium.launch(executable_path=CHROME, headless=True)
+            await self.launch()
             ctx = await self.browser.new_context(viewport={"width": 800, "height": 900})
             await self.barcode_detector(ctx)
             await ctx.add_init_script(PAGE_JS)
@@ -1142,9 +1144,8 @@ class People:
         self.log(person=sender or sender_name, step=step, kind="text", to=key or name, body=body)
         return f"sent to {name}"
 
-    def when(self, at, who):
-        tz = who.timezone if isinstance(who, Card) else who.card.timezone
-        return datetime.fromtimestamp(at, ZoneInfo(tz)).strftime("%b %d %-I:%M %p")
+    def when(self, at, c: Card):
+        return datetime.fromtimestamp(at, ZoneInfo(c.timezone)).strftime("%b %d %-I:%M %p")
 
     # For the world, and a run's turns
 
@@ -1231,7 +1232,7 @@ class People:
                 continue
             if p.dialog:
                 d, p.dialog, p.pending = p.dialog, None, None
-                await (d.ignore() if isinstance(d, (Prompt, Picker, ShareSheet)) else d.dismiss())
+                await (d.ignore() if isinstance(d, Prompt) else d.dismiss())
             for pg in p.ctx.pages:
                 if pg.url != "about:blank":
                     try:

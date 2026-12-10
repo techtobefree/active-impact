@@ -28,7 +28,7 @@ sim/world stop
 `--scenario` gives a world by hand the group texts that scenario names (below), as a run's world has
 them. `start` makes a new folder, `/shared/impact/sim/<UTC time>/`: `app.log` (the app's output and
 its migrations), `world.log` (the world's), `log.jsonl` (the side log) and `shots/`. Its database is
-`sim_<UTC time>` on the dev Postgres (`localhost:5433`, `SIM_PG`), never `impact`; the real app
+`sim_<UTC time>` on the dev Postgres (`localhost:5433`), never `impact`; the real app
 (`uvicorn app.main:app`) serves it on `127.0.0.1` at a free port the system picks. The world runs in
 its own process until stopped, and keeps its folder and its database after;
 `/shared/impact/sim/world.json` names the one running.
@@ -233,10 +233,10 @@ came: the clock ran on in real seconds, a quarter hour off). A person's next tur
 last, and their last goes to it at most: the clock is moved on to their next line, their waits end
 there, and the wait says the turn ends (run 3's June, checked in at 8:50, waited out the morning in
 that turn and checked out at 9:22, the time her 10:45 line gives her leaving). `claude -p`
-(`SIM_MODEL`, Sonnet: Lit's demo found Haiku players repeat themselves) plays that person, given
+(Sonnet: Lit's demo found Haiku players repeat themselves) plays that person, given
 their card, their diary so far, what reached their phone since their last turn (texts, and
 notifications on any of their devices), today's date and time and the event. It can run only `./act
-...` as that person (at most `SIM_MAX_ACTIONS`, 60, a turn), from a folder of its own
+...` as that person (at most 60 a turn), from a folder of its own
 (`players/<person>/`), with Lit's flags: Bash its only tool, `./act` its only command, no MCP
 servers, no settings, no session kept, each turn capped; a line of theirs runs as long as the turn
 may, and the CLI moves nothing to the background (run 3's `./act wait 60; ./act wait 55` passed its
@@ -276,23 +276,24 @@ screen at its end, the whole page, `shots/<tag>.png`.
 
 ## Budget
 
-A whole run costs at most $5 (`SIM_BUDGET_USD`): the players' turns, the interviews and the
+A whole run costs at most $5: the players' turns, the interviews and the
 ranking. The app has no AI, so nothing else.
 
-- **Each call is capped.** Every player turn is `claude -p --max-budget-usd 0.40`
-  (`SIM_TURN_USD`), every interview `--max-budget-usd 0.10` (`SIM_INTERVIEW_USD`), the ranking
+- **Each call is capped.** Every player turn is `claude -p --max-budget-usd 0.40`,
+  every interview `--max-budget-usd 0.10`, the ranking
   `0.20`. The CLI checks its cap between calls to the model, so a call can carry it past by that
   call alone.
 - **A running total ends the run.** Before every turn the run adds up what it has spent (each
-  call's `total_cost_usd`). The turn is played only if the total, its cap, every player's
-  interview cap, the ranking's and a margin of $0.50 (a call past its cap) fit in the budget; else
-  the turns end there and the interviews and the ranking follow, so they always fit. The report
-  says where it ended and why.
+  call's `total_cost_usd`) and holds back the cap of each turn still going, which may cost that
+  yet. The turn is played only if the total, its cap, every player's interview cap, the
+  ranking's and a margin of $0.50 (a call past its cap) fit in the budget; else the turns end
+  there and the interviews and the ranking follow, so they always fit. The report says where it
+  ended and why.
 
 ## What goes wrong underneath
 
 Console errors, page errors, failed requests (not one the browser cancels itself as a page reloads),
-HTTP errors (with the reply) and responses slower than `SIM_SLOW_MS` (2000 ms) go to `log.jsonl` with each person's commands and texts, by person and step.
+HTTP errors (with the reply) and responses slower than 2000 ms go to `log.jsonl` with each person's commands and texts, by person and step.
 The role-player never sees them.
 
 ## Check

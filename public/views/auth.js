@@ -121,7 +121,3 @@ export async function convertView() {
   root.append(accountCard({ start: location.hash === '#/register' ? 'create' : 'signin' }));
   mount(root);
 }
-
-// Back-compat aliases (the router imports convertView directly).
-export const loginView = convertView;
-export const registerView = convertView;

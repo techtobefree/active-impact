@@ -32,9 +32,9 @@ from sim import interview, people
 SIM = Path(__file__).parent
 REPO = SIM.parent
 MODEL = interview.MODEL
-MAX_ACTIONS = int(os.environ.get("SIM_MAX_ACTIONS") or 60)
-BUDGET = float(os.environ.get("SIM_BUDGET_USD") or 5)  # a whole run, everything in it
-TURN_USD = float(os.environ.get("SIM_TURN_USD") or 0.40)  # each turn's claude -p cap
+MAX_ACTIONS = 60
+BUDGET = 5.0  # a whole run, everything in it
+TURN_USD = 0.40  # each turn's claude -p cap
 RANK_USD = 0.20  # the findings' ranking
 MARGIN = 0.50  # a call past its cap
 TURN_MINUTES = 20
@@ -119,12 +119,12 @@ def instant(sc: Scenario, day: int, said: str, tz: str) -> float | None:
 
 
 def device(c: people.Card, tags: list) -> str:
-    """The turn's device: the card's, unless the event says phone (theirs, an iPhone for someone
-    whose card is a desktop) or desktop."""
+    """The turn's device: the card's, unless the event says phone (theirs, people.phone_of) or
+    desktop."""
     if "desktop" in tags:
         return "desktop"
     if "phone" in tags or "new phone" in tags:
-        return c.device if c.device in people.PHONES else "iphone"
+        return people.phone_of(c)
     return c.device
 
 
@@ -223,8 +223,7 @@ if [ $n -gt {MAX_ACTIONS} ]; then echo "You are out of time for now: that was no
 cd '{REPO}' && SIM_LINE=$line exec .venv/bin/python -m sim.act {person} "$@"
 """)
     act.chmod(0o755)
-    return count, ["--tools", "Bash", "--allowedTools", "Bash(./act:*)", "--setting-sources", "",
-                   "--strict-mcp-config", "--disable-slash-commands", "--no-session-persistence",
+    return count, ["--tools", "Bash", "--allowedTools", "Bash(./act:*)", *interview.BARE,
                    "--permission-mode", "default"]
 
 
@@ -287,8 +286,8 @@ def play(home: Path, person: str, system: str, user: str, raw: Path) -> dict:
     started, steps, result, stop = time.monotonic(), [], None, None
     with open(home / "stderr.log", "w") as err, open(raw, "a") as out:
         child = subprocess.Popen(
-            ["claude", "-p", "--model", MODEL, "--system-prompt", system, *options,
-             "--max-budget-usd", f"{TURN_USD}", "--output-format", "stream-json", "--verbose"],
+            [*interview.claude(system, options, TURN_USD), "--output-format", "stream-json",
+             "--verbose"],
             cwd=home, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=err,
             start_new_session=True, env={**os.environ, **long_lines()})
         try:
@@ -430,7 +429,7 @@ def report(dir: Path, run: dict):
             out += [f"## Day {day}, {t['date'].split(',')[0]}", ""]
         out += [f"### {t['name']}: {t['event']}", "",
                 f"{t['actions']} actions, {t['minutes']:.1f} min, ${t['cost']:.3f}, "
-                f"{ON.get(t.get('device'), 'on a phone')}"
+                f"{ON[t['device']]}"
                 + (f", at {t['place']}" if t.get("place") else "")
                 + (f", alongside {', '.join(t['alongside'])}" if t.get("alongside") else "")
                 + f". [Transcript](turns/{t['tag']}.md)"
@@ -563,7 +562,7 @@ def run(sc: Scenario, world, cards: dict, play=play, ask=interview.ask, days=Non
         i = 0
         for x in items:
             if isinstance(x, Text):
-                reach(instant(sc, n, x.time, people.card(world.cast, x.to).timezone))
+                reach(instant(sc, n, x.time, cards[x.to].timezone))
                 world.text(x.sender, x.to, x.body.replace("{link}", f"{world.base}/"))
                 continue
             i += 1
@@ -571,7 +570,6 @@ def run(sc: Scenario, world, cards: dict, play=play, ask=interview.ask, days=Non
             c = dataclasses.replace(c, device=device(c, x.tags))
             reach(instant(sc, n, x.text, c.timezone))  # their last turn's waits end here
             if x.person in going:
-                going[x.person][0].result()
                 finish(x.person)
             spent = costs(out)["total"] + len(going) * TURN_USD  # a turn going may cost its cap
             if not fits(spent, len(sc.cast)):
@@ -620,7 +618,7 @@ def main(argv=None) -> int:
     parser.add_argument("scenario")
     parser.add_argument("--days", help="only these days, as 1,6 (time still passes)")
     args = parser.parse_args(argv)
-    sc = scenario(SIM / "scenarios" / f"{args.scenario}.md")
+    sc = scenario(W.SCENARIOS / f"{args.scenario}.md")
     cards = {k: people.card(W.CAST, k) for k in
              {*sc.cast, *(x.to for _, items in sc.days for x in items if isinstance(x, Text))}}
     W.stop_running()

@@ -31,7 +31,7 @@ const routes = [
   // Lead/QR/roster/close/who's-coming are PER-EVENT (a project has many events).
   [/^#\/events\/(\d+)\/lead(?:\/(coming))?$/, projects.leadView],   // …opened at Who's coming
   // The event's own check-in: the Check in button's screen when there is no
-  // camera to scan with, or before check-in opens (CHECKIN_PROOF.md §7.1).
+  // camera to scan with (CHECKIN_PROOF.md §7.1).
   [/^#\/events\/(\d+)\/checkin$/, checkin.eventCheckinView],
   [/^#\/events\/(\d+)$/, projects.eventDetailView],
   // Deliberately loose: a mangled QR/URL code must reach the check-in view's

@@ -10,7 +10,7 @@ path after public and before pg_catalog, and clock.now() there is the real now()
 offset (clock.ahead). It is set up before the migrations, so the column defaults bind to it too and
 the tables still land in public. The browsers' clocks are moved with it (sim/people.py).
 
-Usage: sim/world start [--at <time>] | status | advance <n>d|<n>h|<time> | stop
+Usage: sim/world start [--at <time>] [--scenario <name>] | status | advance <n>d|<n>h|<time> | stop
 """
 import argparse
 import asyncio
@@ -36,7 +36,7 @@ from sim.people import ActError, People
 CAST = Path(__file__).parent / "cast"
 SCENARIOS = Path(__file__).parent / "scenarios"
 REPO = Path(__file__).parent.parent
-PG = os.environ.get("SIM_PG") or "postgres://postgres:postgres@localhost:5433"
+PG = "postgres://postgres:postgres@localhost:5433"
 DAY, HOUR = 86400, 3600
 
 CLOCK = """
@@ -231,9 +231,7 @@ class World:
         if op == "use":
             if args not in (["phone"], ["desktop"]):
                 raise ActError("use phone or use desktop")
-            # their phone: the card's, an iPhone for someone whose card is a desktop
-            device = "desktop" if args == ["desktop"] else (
-                c.device if c.device in people.PHONES else "iphone")
+            device = "desktop" if args == ["desktop"] else people.phone_of(c)
             await self.people.use(person, device)
             self.people.log(person=person, kind="use", device=device)
             p = self.people.all.get(person)

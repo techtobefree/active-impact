@@ -213,7 +213,7 @@ dialog.ask-name label { margin-top: 0; }
 .code { font-family: ui-monospace, monospace; font-size: 1.1rem; letter-spacing: .1em; }
 /* A link set as code (host/#/c/code): one line inside a phone's card, broken only if a host is longer still.
    One box, so it takes a line of its own whole: a hyphen in the code is no place to break it. */
-.code.url { display: inline-block; font-size: 1rem; letter-spacing: .02em; overflow-wrap: anywhere; }
+.code.url { display: inline-block; font-size: 1rem; letter-spacing: .02em; }
 
 /* ---- in-app QR scanner (CHECKIN_PROOF.md §7) ----
    Full-viewport takeover: the camera IS the screen while it is up. */

@@ -5,7 +5,6 @@ Owns catalog invariants I7 (a claim is born settled and never transitions), I8
 in-quantity offers claim; quantity 0 -> closed). Touches I1 (balance == ledger
 sum) and I1b (supply = mints - burns).
 """
-import pytest
 
 from app import db, main, tokens
 

@@ -11,7 +11,7 @@ fan-out table and the badge cannot disagree with the list it opens.
 """
 from __future__ import annotations
 
-from fastapi import APIRouter, Depends, Query, Response
+from fastapi import APIRouter, Depends, Query
 
 from app import activity, auth, catalog, db, invites, serializers
 from app.auth import current_user
