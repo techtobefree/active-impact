@@ -1,6 +1,6 @@
 # API Contract
 
-> The complete HTTP surface — 52 endpoints. JSON only, same-origin, no CORS
+> The complete HTTP surface — 80 endpoints. JSON only, same-origin, no CORS
 > middleware. Conventions first, then every endpoint. Field constraints live in
 > OVERVIEW.md § Constants; read shapes in DOMAIN.md § Standard read shapes.
 > A **project** is the durable service project; an **event** is one occurrence of
@@ -12,7 +12,7 @@
   create returns **201** with the created resource; delete/logout return **204**.
 - **Auth**: `Authorization: Bearer <token>` on every endpoint **except**
   `POST /api/auth/register`, `POST /api/auth/login`, `POST /api/auth/guest`,
-  `GET /api/health`. Missing/invalid/expired token → **401**
+  `POST /api/auth/logout`, `GET /api/health`, `GET /api/version`. Missing/invalid/expired token → **401**
   `{"detail": "auth_required" | "invalid_token"}`. Everyone (even a first-time
   visitor) holds a token: a **guest** is a `users` row with `email IS NULL`
   (SERVICE_LOG.md §4), minted by `POST /api/auth/guest`, reusing the whole session
@@ -48,7 +48,7 @@ and injects it into every protected handler.
 
 | Endpoint | → Response | Errors |
 |---|---|---|
-| `GET /api/me` | `{id, email, display_name, bio, balance, created_at, is_guest, name_chosen, qr_token}` (email appears **only** here; `is_guest` = `email IS NULL`; `name_chosen` false only for a guest still under the name made up for it, which the app asks for its own before it acts where others see (SERVICE_LOG.md §4, F8); a guest's email is JSON `null`; `qr_token` is my permanent opaque handle — private view only, so a code is only ever handed out by its owner — CHECKIN_PROOF.md §3) | — |
+| `GET /api/me` | `{id, email, display_name, bio, balance, created_at, is_guest, name_chosen, notify_activity, follower_count, following_count, qr_token}` (email appears **only** here; `is_guest` = `email IS NULL`; `name_chosen` false only for a guest still under the name made up for it, which the app asks for its own before it acts where others see (SERVICE_LOG.md §4, F8); a guest's email is JSON `null`; `qr_token` is my permanent opaque handle — private view only, so a code is only ever handed out by its owner — CHECKIN_PROOF.md §3) | — |
 | `PATCH /api/me` | body `{display_name?, bio?}` → updated me (bumps `updated_at`); a `display_name` put, even the same one, makes `name_chosen` true | 422 |
 | `GET /api/me/participations` | Where I served, newest first (the Me page's **My service**): `[{id, checked_in_at, checked_out_at, minutes, tokens_awarded, auto_checked_out, event: {id, project_id, project_title, starts_at}, leaders: [{id, display_name}]}]`. Each is my participation row as the roster serves it (its times, minutes and tokens, the ones the wallet's earning reads too); `event` the summary a record_card carries; `leaders` the project's organizers, as `GET /projects/:id` names them. Still checked in: `checked_out_at`, `minutes`, `tokens_awarded` null | - |
 | `GET /api/users/{user_id}` | **user_public** (includes stats; NO balance, NO email) | 404 |
@@ -63,13 +63,13 @@ Project endpoints are project-scoped; per-occurrence actions are event-scoped.
 | `GET /api/projects` 📄 | **This is the app's feed** (FEED.md F2). `?scope=upcoming` (default: projects with **≥1 event live for me**: not over, or over while I am still checked in, so whoever stayed late keeps their Check out on Home; card embeds the **soonest** such event; ordered by that event ASC) · `past` (projects with **no** event live for me; card embeds the **most-recent** event, or `null`; ordered by that event DESC) · `mine` (**leaderships ∪ rsvp/participation on any event**; DESC). `&q=` ILIKE on project title/description or any event's location. Returns **project_card[]** (`id, title, cover_image_id, follower_count, event`), the embedded **event_card** carrying the event's own `cover_image_id`, `checkin_opens_at` (§ Check-in), `record_count`, `records` (the **≤2 newest non-hidden record_cards of that event**, the photos the card shows) + the event's turnout (`checked_in_count`: who is here now; `came_count`: everyone who checked in, each person once; `minutes_volunteered`: their finished minutes together, a whole number, as each check-out's `minutes`, so a screen writes a length of time one way) + `going_count` (everyone who RSVPed, Who's coming's count, said before check-in opens) + per-requesting-user state (`is_over, my_rsvp, my_open_participation, my_checkouts, my_minutes_here, am_leader`; `am_leader`: I lead the event's project, so its screens link me to Who's coming; `my_checkouts` `[{id, checked_out_at, minutes, tokens_awarded, auto_checked_out}]`: my check-outs here, oldest first, `auto_checked_out` when auto-checkout closed one at the planned end, § Check-in), all batched by event id, no N+1 | — |
 | `POST /api/projects` | `{title, description?, waiver_text?, location_text, starts_at, expected_minutes, lat?, lon?}` → **201** project detail. In one tx: insert project, owner into `project_leaders`, waiver v1 (`waiver_text` or `DEFAULT_WAIVER` — placeholder marked *not legal advice*), and the **first event** (fresh `checkin_code`, status `open`, optional coordinates) | 422 |
 | `GET /api/projects/{id}` | Detail: `id, title, description, owner {id,display_name}, leaders[] {id,display_name}, image_ids[], cover_image_id, primary_image_id` (cover: primary else first by id, or null)`, waiver {id,version,text}` (current)`, am_leader, is_following, follower_count, events[]`, each an **event_detail** (`id, starts_at, location_text, expected_minutes, status, is_over, checkin_opens_at, cover_image_id, image_ids[], checked_in_count, came_count, minutes_volunteered, going_count, my_rsvp, my_open_participation, my_checkouts, my_minutes_here, am_leader` + `checkin_code` **only when `am_leader`**), ordered not-over ASC then over DESC | 404 |
-| `PATCH /api/projects/{id}` | Leader only. `{title?, description?, waiver_text?}` — a **changed** `waiver_text` INSERTs waiver v(n+1) (I5). Event fields are edited per event, not here | 403 `not_a_leader` |
+| `PATCH /api/projects/{id}` | Leader only. `{title?, description?, waiver_text?}` — a **changed** `waiver_text` INSERTs waiver v(n+1) (I5). Event fields are edited per event, not here | 403 `not_a_leader`; 404; 422 |
 | `POST /api/projects/{id}/events` | Leader. `{location_text, starts_at, expected_minutes, lat?, lon?}` → **201** **event_detail** for the new occurrence (fresh `checkin_code`, status `open`) | 403 `not_a_leader`; 404; 422 |
-| `POST /api/projects/{id}/leaders` | Leader. `{email}` → **201** leaders list (display names only, never the email) | 403; 404 `user_not_found`; 409 `already_leader` |
-| `DELETE /api/projects/{id}/leaders/{user_id}` | Leader. Owner cannot be removed | 403; 409 `cannot_remove_owner`; 404 |
+| `POST /api/projects/{id}/leaders` | Leader. `{email}` → **201** leaders list (display names only, never the email) | 403; 404 `not_found` (project), `user_not_found`; 409 `already_leader` |
+| `DELETE /api/projects/{id}/leaders/{user_id}` | Leader. Owner cannot be removed | 403; 409 `cannot_remove_owner`; 404 `not_found` (project, or not a leader of it), `user_not_found` |
 | `GET /api/projects/{id}/invitable` 📄 | **person_card[]** + `invited` — everyone in my follow graph (both directions) who has not blocked me, alphabetically, each flagged with whether I already invited them here (SOCIAL.md §5b) | 404 |
 | `POST /api/projects/{id}/invite` | `{user_ids: [...]}` → `{invited: n}` — n is how many were actually NEW. Anyone outside my graph, anyone who blocked me, and anyone I already invited is silently skipped: a stale picker must never make the button fail at somebody | 404 |
-| `GET /api/events/{id}/invitable` 📄 · `POST /api/events/{id}/invite` | The same pair, scoped to ONE occurrence: "come on Saturday" rather than "come to this project". Independent of project invitations, and of other events of the same project. An event that is over takes none (`event_over`) | 404, 409 |
+| `GET /api/events/{id}/invitable` 📄 · `POST /api/events/{id}/invite` | The same pair, scoped to ONE occurrence: "come on Saturday" rather than "come to this project". Independent of project invitations, and of other events of the same project. An event that is over takes none (`event_over`) | 404; 409 `event_over` (invite) |
 | `POST /api/projects/{id}/follow` | Follow the project. Idempotent (`ON CONFLICT (user_id,project_id) DO NOTHING`). → `{is_following: true, follower_count}` | 404 |
 | `DELETE /api/projects/{id}/follow` | Unfollow. Idempotent. **200** (not 204 — the frontend needs the fresh count) → `{is_following: false, follower_count}` | 404 |
 
@@ -89,10 +89,10 @@ event's project (resolved event → project_id).
 | `GET /api/events/{id}/rsvps` | Leader only. Everyone who RSVP'd, oldest-first: `[{user: {id, display_name}, is_leader, is_checked_in` (open participation exists)`, has_participated` (any participation)`, is_attested` (a sighting exists for them at this event)`, created_at}]` | 403 `not_a_leader`; 404 |
 | `POST /api/events/{id}/rsvps/{user_id}/leader` | Leader only. `{is_leader: bool}` sets the event-leader **designation** (a flag with no powers yet — NOT `project_leaders`). → updated rsvps list | 403 `not_a_leader`; 404 `not_found` (that user never RSVP'd) |
 | `POST /api/events/{id}/close` | Leader. `open → completed`; checks out ALL open participations, minting (capped math) in the same tx. Also how an event that never happened is ended — zero-minute participations mint 0. → event detail | 403; 404; 409 `event_not_open` |
-| `POST /api/events/{id}/code/regenerate` | Leader. New `checkin_code` (old QR instantly dead) → `{checkin_code}` | 403; 404 |
+| `POST /api/events/{id}/code/regenerate` | Leader. New `checkin_code` (old QR instantly dead) → `{checkin_code}`, while the event is not over: once it is, the code stays | 403; 404; 409 `event_over` |
 | `GET /api/events/{id}/qr.svg` | Leader. `image/svg+xml` QR of `{scheme}://{host}/#/c/{checkin_code}` — **origin = `request.url.scheme` + Host**. Behind Caddy the scheme is https (uvicorn `--proxy-headers`); on the dev LAN it is honestly `http://<ip>:8000` | 403; 404 |
 | `GET /api/events/{id}/my-qr.svg` | **My personal QR for this event** — `image/svg+xml` of `{scheme}://{host}/#/s/{my qr_token}/{id}` (same origin rule). Any **attendee** (an RSVP or a participation), not just leaders: this is the code *I* show other people so they can check in off me. Static and printable (CHECKIN_PROOF.md P5) | 403 `not_attending`; 404 |
-| `GET /api/events/{id}/roster` | Leader. Every participation at the event, not paged (one event's people, as `GET /rsvps`; the lead screen and the printed roster are the whole of who came), newest-first, with `{id` (**participation id — the per-row Check-out button posts it**)`, user: {id, display_name}, checked_in_at, checked_out_at, minutes, tokens_awarded, auto_checked_out` (the app checked them out at the planned end, § Check-in)`, attested, waiver_version}` (the version of the waiver they agreed to; checking in is the agreement, I6, so it was agreed at `checked_in_at`) + `checked_in_count` | 403; 404 |
+| `GET /api/events/{id}/roster` | Leader. `{participations, checked_in_count}`: every participation at the event, not paged (one event's people, as `GET /rsvps`; the lead screen and the printed roster are the whole of who came), newest-first, with `{id` (**participation id — the per-row Check-out button posts it**)`, user: {id, display_name}, checked_in_at, checked_out_at, minutes, tokens_awarded, auto_checked_out` (the app checked them out at the planned end, § Check-in)`, attested, waiver_version}` (the version of the waiver they agreed to; checking in is the agreement, I6, so it was agreed at `checked_in_at`) | 403; 404 |
 | `GET /api/events/{id}/roster/stream` | Leader. **Server-sent events** (`text/event-stream`, FastAPI's `EventSourceResponse`): `event: roster` once on connect, then once each time the event's participations or RSVPs change (a check-in, a check-out, a scan, a close, an RSVP made or taken back: triggers on `participations` and `rsvps` NOTIFY Postgres channel `roster`, migrations 0018 and 0019; `app/live.py` listens, one connection a process). Carries no roster: the lead screen then fetches `GET /roster`. Between changes only a keepalive comment (`: ping`, 15 s). At each change it asks again whether this session leads the event, and ends once it does not (signed out, or taken off the project), as `/me/stream` ends once its session is gone; otherwise it never ends by itself, so uvicorn runs with `--timeout-graceful-shutdown 3` | 403; 404 |
 
 ## Check-in — `app/checkin.py`
@@ -162,7 +162,7 @@ do check in (CHECKIN_PROOF.md P8 / §5.4).
 | Endpoint | Notes | Errors |
 |---|---|---|
 | `GET /api/tokens/ledger` 📄 | Entries where I'm `from` or `to`, newest-first, with counterparty `{id, display_name}` resolved, `direction: in\|out`, and what it was for: `event` `{id, project_title}` and `minutes` for an earning (its participation), `item` `{id, title}` for a burn or a tip on a catalog item, each `null` otherwise. A `burn` has **no counterparty** (`null`) — the tokens went nowhere; the client names the item instead | — |
-| `POST /api/tokens/tip` | `{to_user_id \| to_email (exactly one), amount, note?, catalog_item_id?}` → **201** entry. UI buttons (profile/need pages) use `to_user_id`; the wallet's free-form send uses `to_email`. Responses never echo an email. `transfer(kind='tip')` — covers tipping AND donating to a need | 404 `user_not_found`; 409 `insufficient_balance`; 409 `cannot_tip_self`; 422 amount < 1 or not-exactly-one recipient |
+| `POST /api/tokens/tip` | `{to_user_id \| to_email (exactly one), amount, note?, catalog_item_id?}` → **201** entry. UI buttons (profile/need pages) use `to_user_id`; the wallet's free-form send uses `to_email`. Responses never echo an email. `transfer(kind='tip')` — covers tipping AND donating to a need | 404 `user_not_found`; 404 `not_found` (no such `catalog_item_id`); 409 `insufficient_balance`; 409 `cannot_tip_self`; 422 amount < 1, not-exactly-one recipient, or a note over 10000 characters |
 
 ## Catalog — `app/catalog.py`
 
@@ -171,8 +171,8 @@ do check in (CHECKIN_PROOF.md P8 / §5.4).
 | `GET /api/catalog` 📄 | `?kind=offer\|need` `&q=` `&mine=1` `&status=active` (default) — **item_card[]**, newest-first | — |
 | `POST /api/catalog` | `{kind, title, description?, price_tokens?, quantity?}` → **201** detail. `price_tokens` required (≥0) for offers, forbidden for needs (422 `price_on_need` / `price_required`) | 422 |
 | `GET /api/catalog/{id}` | Detail: card + `description`, `image_ids[]`, `my_claim \| null`, `redeemed_count` + `burned_tokens` (poster only) | 404 |
-| `PATCH /api/catalog/{id}` | Poster. `{title?, description?, price_tokens?, quantity?, status?}` (status `closed` to end it; price changes don't touch existing claims — snapshot rules) | 403 `not_yours` |
-| `POST /api/catalog/{id}/claim` | **Claiming settles.** One tx: lock the item → re-check active → `burn(claimant, price, claim_id)` (price 0 = no entry) → decrement quantity, close at 0 → **201** claim already `redeemed` with `decided_at`. After the commit the poster is told: it is in their notifications (`kind: "claimed"`, SOCIAL.md S18) and buzzes their devices. Active, in-quantity **offers only**; needs 409 `not_claimable`; own item 409 `own_item` | 409 `item_closed`, `insufficient_balance` |
+| `PATCH /api/catalog/{id}` | Poster. `{title?, description?, price_tokens?, quantity?, status?}` (status `closed` to end it; price changes don't touch existing claims — snapshot rules) | 403 `not_yours`; 404; 409 `quantity_exhausted` (left active with a quantity of 0); 422 `price_on_need` / `price_required` |
+| `POST /api/catalog/{id}/claim` | **Claiming settles.** One tx: lock the item → re-check active → `burn(claimant, price, claim_id)` (price 0 = no entry) → decrement quantity, close at 0 → **201** claim already `redeemed` with `decided_at`. After the commit the poster is told: it is in their notifications (`kind: "claimed"`, SOCIAL.md S18) and buzzes their devices. Active, in-quantity **offers only**; needs 409 `not_claimable`; own item 409 `own_item` | 404; 409 `item_closed`, `insufficient_balance` |
 | `GET /api/claims` 📄 | `?role=claimant` (default: what I redeemed) `\|poster` (what was redeemed from me) `&status=` — with item + counterparty summaries | — |
 
 There is no accept, decline or cancel: a listing is binding until the poster
@@ -209,7 +209,7 @@ exposes an email, and the record's `lat`/`lon`/`match_reason` are never served.
 | `DELETE /api/service_records/{id}` | **Author only** → **204**. Cascades cheers/reports (FK); the polymorphic image is removed in the same tx | 403 `not_yours`; 404 |
 | `POST /api/service_records/{id}/cheer` | Add my 🙌. Idempotent (`ON CONFLICT DO NOTHING`) → `{cheered: true, cheer_count}` | 404 |
 | `DELETE /api/service_records/{id}/cheer` | Remove my 🙌. Idempotent → `{cheered: false, cheer_count}` | 404 |
-| `POST /api/service_records/{id}/report` | `{reason?}` → **204**. Idempotent per user (`UNIQUE(record_id,user_id)`). At **3 distinct** reporters the record auto-sets `hidden=true` (dropped from all feeds). Guests may report | 404 |
+| `POST /api/service_records/{id}/report` | `{reason?}` → **204**. Idempotent per user (`UNIQUE(record_id,user_id)`). At **3 distinct** reporters the record auto-sets `hidden=true` (dropped from all feeds). Guests may report | 404; 422 a reason over 1000 characters |
 
 **Moderation is MVP-light (a known gap, §9):** report + `hidden` flag + author
 delete; no admin UI yet (unhide is a manual DB flag). The 10 MB image cap, the
@@ -284,6 +284,9 @@ There is no create/update/delete surface — the list is a side effect.
 | Endpoint | Notes |
 |---|---|
 | `GET /api/health` | No auth. `{ok: true, db: true}` (runs `SELECT 1`; db failure → 503 `{ok: false, db: false}`). Compose healthcheck + smoke probe target |
+| `GET /api/version` | No auth. `{version}`: the build, the commit deploy.sh shipped (`VERSION`), else when the process started (dev). An open page hears it from `/me/stream` and reloads on a new one |
+
+Every other path is the PWA from `public/`, sent with `Cache-Control: no-cache`, and FastAPI's own `/docs`, `/redoc` and `/openapi.json`. A path that is no file and has no dot in its last part, a link with its `#` dropped (`/projects/1`), redirects (307) to the app at that route (`/#/projects/1`); an unknown `/api` path stays 404.
 
 ## Permission model (summary)
 

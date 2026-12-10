@@ -57,7 +57,8 @@ location (no endpoint does yet) must not cascade into events.
 
 1. **prefix matches first** (`norm LIKE 'q%'`) — what you are typing is probably a start
 2. then substring matches (`norm LIKE '%q%'`)
-3. within each, **most-used first**, then most-recently-used
+3. within each, **most-used first**, then the one most recently created or taught
+   its coordinates (`updated_at`)
 
 With no `q`, it returns the most-used locations — so focusing an empty address
 field already offers the venues this community actually uses.
@@ -71,11 +72,12 @@ never hide a suggestion.
 |---|---|
 | `POST /api/projects` (first event) | `location_text` → upsert location → `location_id`; coordinates flow (L4) |
 | `POST /api/projects/{id}/events` | same |
-| `PATCH /api/events/{id}` | a changed `location_text` re-links (and can teach a new location its coordinates) |
+| `PATCH /api/events/{id}` | a changed `location_text` re-links (and can teach a new location its coordinates); coordinates sent without an address teach the event's current location |
 | FEED.md geo bootstrap | when a record's GPS teaches an event its coordinates, the event's location learns them too |
 
-All of it lives in `app/locations.py` — one `resolve()` used by every writer, so
-there is exactly one place that knows the rules.
+All of it lives in `app/locations.py` — one `resolve()` (through `apply_to_event()`)
+used by every event writer, and `teach()` for coordinates alone, so there is exactly
+one place that knows the rules.
 
 ## 5. Screens
 

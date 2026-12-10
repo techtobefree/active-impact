@@ -27,7 +27,7 @@
 | **S5** | **A block covers the activity surfaces, not public project content.** Blocked people stop seeing my activity feed and my profile's activity; my photo on a project card — content *about a public event* — stays. | My activity stream is about *me*; a project's feed is about the project. Filtering public event content per viewer would also mean no cacheable public read anywhere. **Flagged**: if the founder wants a total block, that is a bigger, slower change and should be decided deliberately (§7). |
 | **S6** | **Notifications are DERIVED, not fanned out.** No `notifications` table: unread = activities by people I follow, of notifiable kinds, newer than my `notifications_seen_at` watermark. | One column instead of a row per user per event. Nothing to backfill, nothing to keep in sync, and the badge can never disagree with the list it opens. |
 | **S7** | **Notifiable kinds are `rsvp` and `checked_in`.** A logged service — and organizing — appears in the feed but does not ping. | *"…notified of when your friends are going to RSVP or check into things."* Photos are ambient; someone turning up somewhere is the thing worth a nudge. Per-user on/off (`notify_activity`), default **on**. |
-| **S8** | **In-app notifications only** — a bell with an unread dot and a screen. Web push (permission prompts, VAPID keys, service-worker push handlers) stays deferred. | OVERVIEW.md already defers push. The bell delivers the value; push is a self-contained follow-on that needs its own pass. |
+| **S8** | **The bell first** — a bell with an unread dot and a screen. Web push came after, in its own pass (`app/push.py`, [PUSH.md](./PUSH.md)): followers' RSVPs and check-ins, invites and claims also reach the phones that turned it on. | The bell delivers the value; push was a self-contained follow-on that needed its own pass. |
 | **S9c** | **The search box stays on every tab** and searches what that tab shows — projects by title/description/location, Following by person or project. | It first *hid* on Following, because the search only spoke to the projects endpoint. A control that vanishes under your finger is more disorienting than one that changes what it searches, and the founder said so within a day of using it: teaching the feed to search was the smaller price. |
 | **S9** | **Home gains a `Following` tab** rather than mixing activity into the project cards. | FEED.md F2 collapsed two feeds into one and that must hold. Activity items are a different shape from project cards; giving them a tab keeps one screen and one scroll without re-fragmenting the card. |
 | **S9b** | **The follower lists expand IN PLACE on the profile card**, capped at the first 100, with the full-list page reached only via "See all N". | The founder's shape, and a good one: the common case (a handful of followers) needs no navigation at all, while the page that holds thousands is a real page with real controls. The 100 is the same cap the API already enforces, so the card never asks for more than one request. |
@@ -72,8 +72,8 @@ CREATE TABLE IF NOT EXISTS activities (
   record_id  BIGINT  REFERENCES service_records(id) ON DELETE CASCADE,
   created_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
-CREATE INDEX IF NOT EXISTS idx_activities_user    ON activities(user_id, id DESC);
-CREATE INDEX IF NOT EXISTS idx_activities_created ON activities(created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_activities_user    ON activities(user_id, id);
+CREATE INDEX IF NOT EXISTS idx_activities_created ON activities(created_at);
 
 ALTER TABLE users
   ADD COLUMN notifications_seen_at TIMESTAMPTZ,          -- the unread watermark (S6)
@@ -96,8 +96,8 @@ Two rules keep it honest:
 - an `rsvp` is back-filled only where the person **never checked in**, mirroring
   the live behaviour (a check-in silently ensures an RSVP row and stays quiet
   about it);
-- every existing user's `notifications_seen_at` is stamped to `now()`, so nobody
-  opens the app to a badge counting months of history.
+- every existing user whose `notifications_seen_at` is still empty has it stamped
+  to `now()`, so nobody opens the app to a badge counting months of history.
 
 ## 3. Visibility — one rule, applied everywhere
 
@@ -121,9 +121,9 @@ The viewer always sees **their own** activity (you cannot block yourself — CHE
 | `GET /api/users/{id}/following` 📄 | same shape |
 | `GET /api/users/{id}/activity` 📄 | **activity_card[]**, newest first, filtered by §3 |
 | `GET /api/users/{id}/upcoming` | What they are doing now and next: not-over events they have an RSVP or participation for, soonest first, each with `is_here_now`. Same §3 filter — a blocked viewer gets `[]` |
-| `POST /api/users/{id}/block` · `DELETE …/block` | Mine only, idempotent → `{is_blocked}`. Never touches `user_follows` (S4) |
+| `POST /api/users/{id}/block` · `DELETE …/block` | Mine only, idempotent → `{is_blocked}`. 409 `cannot_block_self`. Never touches `user_follows` (S4) |
 | `GET /api/feed/following` 📄 | **activity_card[]** from everyone I follow, newest first, §3-filtered. Powers the Following tab |
-| `GET /api/notifications` 📄 | `{unread, items: activity_card[]}` — items are notifiable kinds from my followees, §3-filtered; `unread` counts those after my watermark |
+| `GET /api/notifications` 📄 | `{unread, items: activity_card[]}` — items are notifiable kinds from my followees (§3-filtered), invites to me (S14) and claims on my offers (S18), newest first; `unread` counts those after my watermark |
 | `POST /api/notifications/seen` | Sets `notifications_seen_at = now()` → `{unread: 0}` |
 | `PATCH /api/me` | Body gains `notify_activity?: bool` |
 | `GET /api/users/{id}` | Gains `is_following`, `follower_count`, `following_count`, `is_blocked` |
@@ -146,7 +146,7 @@ photo itself rather than a line about a photo.
 | `#/u/:id/followers` · `#/u/:id/following` | **The full-list page**, where the card hands over past 100. Holds the whole list (pages of 100 behind a Load more) and is where **sorting** lives — Recent or Name — because that is what a detail page is for. Each row is a person (tap → their page); on **my own** followers every row carries **Block / Unblock**. |
 | `#/me` | The **Followers / Following card**: two tabs carrying their counts, collapsed by default. Tap one to expand its list **inside the same card** (the first 100); tap the other to switch without closing; tap the open one again to collapse back to two tabs. Past 100, the list ends with **See all N** → the full page above. Each list loads once, on first open. |
 | `#/` **Home** | Tabs become **Upcoming · Following · Past · Mine**. Following renders activity cards: who, what, when, and for a logged service the photo itself. Empty state points at finding people to follow. |
-| `#/notifications` | The bell's screen: notifiable activity newest-first, plus the on/off preference. Opening it marks everything seen. |
+| `#/notifications` | The bell's screen: notifiable activity, invites and claims newest-first, plus the on/off preference and the phone card (PUSH.md). Opening it marks everything seen. |
 | App bar | Gains a **🔔** with an unread dot (said by the page's stream, `GET /api/me/stream`, on connect and each time it changes; no timer). |
 
 ## 5b. Invites (2026-08-02)
@@ -182,7 +182,7 @@ CREATE UNIQUE INDEX IF NOT EXISTS idx_invites_project_unique
   ON invites(project_id, inviter_id, invitee_id) WHERE event_id IS NULL;
 CREATE UNIQUE INDEX IF NOT EXISTS idx_invites_event_unique
   ON invites(event_id, inviter_id, invitee_id) WHERE event_id IS NOT NULL;
-CREATE INDEX IF NOT EXISTS idx_invites_invitee ON invites(invitee_id, id DESC);
+CREATE INDEX IF NOT EXISTS idx_invites_invitee ON invites(invitee_id, id);
 ```
 
 **API**
@@ -190,7 +190,7 @@ CREATE INDEX IF NOT EXISTS idx_invites_invitee ON invites(invitee_id, id DESC);
 | Endpoint | Notes |
 |---|---|
 | `GET /api/projects/{id}/invitable` 📄 · `GET /api/events/{id}/invitable` 📄 | **person_card[]** + `invited` — everyone in my follow graph who has not blocked me, each flagged with whether I have already invited them **to that same thing** |
-| `POST /api/projects/{id}/invite` · `POST /api/events/{id}/invite` | `{user_ids: [...]}` → `{invited: n}`, n being how many were actually new. Silently skips anyone outside the graph, anyone who blocked me, and anyone already invited — an invite button should never error at somebody for a stale list |
+| `POST /api/projects/{id}/invite` · `POST /api/events/{id}/invite` | `{user_ids: [...]}` → `{invited: n}`, n being how many were actually new. Silently skips anyone outside the graph, anyone who blocked me, and anyone already invited — an invite button should never error at somebody for a stale list. An event that is over answers 409 `event_over` |
 
 **Screens.** Both the project page and the **event page** carry an Invite button,
 each opening the same inline picker: the people in your graph, a filter box once
@@ -215,6 +215,7 @@ and when, and offers the bell screen's phone card while this phone could buzz fo
 and does not. Tokens are spoken of only when some were spent, and the one word on
 screen, for both people, is *claimed*.
 
+## 6. Invariants
 
 | # | Invariant |
 |---|---|
@@ -224,7 +225,7 @@ screen, for both people, is *claimed*.
 | **S-I4** | A blocked viewer sees none of my activity in *any* surface — profile, Following feed, or notification count — and unblocking restores all of it exactly. |
 | **S-I5** | An activity row exists **iff** its action did (same tx), and is deleted with its subject (record/event/project, or an RSVP taken back: `DELETE /events/:id/rsvp` deletes its `rsvp` row with it, `activity.retract`). |
 | **S-I6** | The Following feed contains only activity from people I follow, never my own. |
-| **S-I7** | `unread` = notifiable activity from my followees, after my watermark, §3-filtered; `POST /notifications/seen` makes it exactly 0. |
+| **S-I7** | `unread` = notifiable activity from my followees (§3-filtered), invites to me and claims on my offers, after my watermark; `POST /notifications/seen` makes it exactly 0. |
 | **S-I8** | No follower/following/activity shape ever exposes an email. |
 | **S-I9** | Organizing (`created_project`, `scheduled_event`) reaches followers' feeds but never the bell — the badge is for people turning up, not for admin. |
 | **S-I11** | An invite reaches only the invitee: it creates no activity row and appears in no feed. |
@@ -236,7 +237,6 @@ screen, for both people, is *claimed*.
 ## 7. Deliberately deferred (with the reasoning, so it can be revisited)
 
 - **A total block** (S5) — hiding my *content* (photos on project cards), not just my activity. Bigger and per-viewer; the founder should decide it deliberately rather than inherit it.
-- **Web push** (S8) — the bell first; push is its own pass.
 - **Messaging** (S10, D8).
 - **Mutual-follow "friends"**, follow requests, private accounts — following is one-way and public here.
 - **Muting** (I stop seeing *them* without unfollowing) — the inverse of a block. Nobody has asked for it; unfollow covers it.

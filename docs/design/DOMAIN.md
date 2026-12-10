@@ -18,7 +18,7 @@ users ──┬── sessions                    (opaque bearer tokens, 30-day 
         ├── blocks                     (one-way: "they may not see my activity"; keeps the follow)
         ├── invites                    (DIRECTED "come to this" — notifies one person,
         │                               never public activity; SOCIAL.md §5b)
-        ├── activities                 (append-only PUBLIC projection: logged | rsvp |
+        ├── activities                 (PUBLIC projection: logged | rsvp |
         │                               checked_in | created_project | scheduled_event)
         ├── projects (owner) ──┬── project_leaders   (organizers; manage the project + all its events)
         │                      ├── waivers           (versioned, immutable text; project-scoped)
@@ -33,7 +33,7 @@ users ──┬── sessions                    (opaque bearer tokens, 30-day 
         │                                                        subject was here — CHECKIN_PROOF.md)
         ├── catalog_items (poster) ── catalog_claims (redeemed on creation — no pending phase)
         ├── token_entries              (append-only ledger: earn | tip | spend | burn)
-        ├── audit_log                  (append-only audit log: check_in | check_out; carries event + project)
+        ├── audit_log                  (append-only audit log: check_in | check_out | attest; carries event + project)
         ├── images                     (BYTEA, polymorphic: project | catalog_item | event | service_record)
         └── service_records ──┬── cheers    (anonymous-first LOG: one photo + one caption)
           (author = guest or  └── reports   (cheers: one 🙌/user/record · reports: 3 distinct → auto-hide)
@@ -55,18 +55,22 @@ Conceptual rules:
 - A **participation** is created by agreeing to the waiver at check-in, at the
   event (check-in opens `CHECKIN_OPENS_BEFORE` ahead of the start and closes when the
   event is over), and closed at check-out: the person's own, a leader's, the event's
-  close, or the app's **auto-checkout** once the event has run to the mint cap, twice
+  close, the person's check-in at another event (`tokens.check_out_elsewhere`), or
+  the app's **auto-checkout** once the event has run to the mint cap, twice
   its planned time (OVERVIEW.md D6b). It is simultaneously: the attendance record, the signed waiver
   (via `waiver_id`), and the time sheet (minutes → tokens).
-- The **ledger** (`token_entries`) is append-only; `users.balance` is a cached,
-  guarded materialization of it. They must always agree.
+- The **ledger** (`token_entries`) is append-only, save that a guest's merge into
+  its account re-points the guest's rows and balance to the account (`tokens.merge`);
+  `users.balance` is a cached, guarded materialization of it. They must always agree.
 - The **audit log** (`audit_log`, formerly the `events` table before that name was
   reassigned to the occurrence domain) is an append-only trail: one immutable
-  `check_in` / `check_out` row per event, written in the **same transaction** as
-  the state change it records (so a row never exists without its change, nor a
+  `check_in` / `check_out` / `attest` (a peer scan) row per event, written in the
+  **same transaction** as the state change it records (so a row never exists without its change, nor a
   change without its row). Each row carries both the `event_id` (occurrence) and
   the `project_id` (its umbrella) for event- and project-level reporting. Rows are
-  never updated or deleted — the source of truth for later reporting.
+  never deleted, and updated only by a guest's merge, which re-points its
+  `actor_user_id` / `subject_user_id` to the account
+  (`auth._merge`) — the source of truth for later reporting.
 - **All multi-statement writes are transactional** via `db.tx()` (one
   `conn.transaction()`): the state change and its ledger/audit rows commit or roll
   back together.
@@ -99,8 +103,9 @@ Conceptual rules:
   per user per record (toggle = insert/delete on the UNIQUE(record_id,user_id));
   **reports** auto-hide a record (`hidden=true`) once **3 distinct** reporters file
   one. On **convert** (guest→real), everything that points at the guest re-points to
-  the target account in one tx (the account's own copy wins where both have one) and
-  the guest row is retired (`auth._merge`).
+  the target account in one tx (the account's own copy wins where both have one; of
+  two open check-ins at one event the earlier stands; a row between the guest and
+  the account goes) and the guest row is retired (`auth._merge`).
 
 ## DDL house style
 
@@ -126,7 +131,7 @@ the cross-table FKs need no special handling.
 ## Schema (complete)
 
 ```sql
--- Active Impact schema. Idempotent: applied on every container boot.
+-- Active Impact schema: the logical reference for app/models.py, which Alembic builds.
 -- Postgres 16. See docs/design/DOMAIN.md for the reasoning behind every table.
 
 -- ---- identity ---------------------------------------------------------------
@@ -136,6 +141,7 @@ CREATE TABLE IF NOT EXISTS users (
   email         TEXT,                          -- login credential; PRIVATE; lowercased. NULL ⇒ GUEST (SERVICE_LOG.md §4)
   password_hash TEXT,                          -- bcrypt. NULL ⇒ GUEST. Real accounts require both, enforced in the handler
   display_name  TEXT NOT NULL,
+  name_chosen   BOOLEAN NOT NULL DEFAULT true,  -- false only for a guest still under the name made up for it; a display_name put through PATCH /me (or an ATTACH's) sets it
   bio           TEXT NOT NULL DEFAULT '',
   balance       INTEGER NOT NULL DEFAULT 0 CHECK (balance >= 0),  -- cached ledger sum
   qr_token      TEXT NOT NULL UNIQUE,          -- secrets.token_urlsafe(8); my permanent opaque handle, the thing my personal QR carries (CHECKIN_PROOF.md §3)
@@ -204,7 +210,8 @@ CREATE TABLE IF NOT EXISTS project_leaders (
 CREATE INDEX IF NOT EXISTS idx_leaders_user ON project_leaders(user_id);
 
 -- RSVP / check-in intent on an EVENT. One row per (event, user), created by
--- POST /api/events/{id}/rsvp, self check-in, or a QR agree (all idempotent).
+-- POST /api/events/{id}/rsvp, self check-in, a QR agree, or a peer scan's
+-- confirm (both people) (all idempotent).
 -- is_leader is an event-leader DESIGNATION (a pure flag with no powers yet),
 -- toggled by the organizer -- DISTINCT from project_leaders (organizers).
 CREATE TABLE IF NOT EXISTS rsvps (
@@ -243,7 +250,7 @@ CREATE TABLE IF NOT EXISTS waivers (
 
 -- A participation is the check-in record, the signed waiver, and the time sheet,
 -- on an EVENT. Created by a check-in (API.md § Check-in, the gate); closed by checkout
--- (self, leader, event close, or auto-checkout, D6b). tokens_awarded is set exactly once, at checkout.
+-- (self, leader, event close, a check-in at another event, or auto-checkout, D6b). tokens_awarded is set exactly once, at checkout.
 CREATE TABLE IF NOT EXISTS participations (
   id              SERIAL PRIMARY KEY,
   event_id        BIGINT NOT NULL REFERENCES events(id) ON DELETE CASCADE,
@@ -265,7 +272,8 @@ CREATE INDEX IF NOT EXISTS idx_participations_event ON participations(event_id);
 
 -- ---- presence proof (CHECKIN_PROOF.md) ---------------------------------------
 
--- APPEND-ONLY sightings. One row = "scanner reports subject's personal QR was in
+-- APPEND-ONLY sightings (but a guest's merge re-points its own to the account,
+-- auth._merge). One row = "scanner reports subject's personal QR was in
 -- front of them, at this event". A single row is evidence about BOTH people; it
 -- keeps its direction so who-reported-whom survives. The UNIQUE makes a re-scan a
 -- no-op rather than an error. A scan never creates a participation for the
@@ -330,10 +338,29 @@ CREATE TABLE IF NOT EXISTS blocks (
 );
 CREATE INDEX IF NOT EXISTS idx_blocks_blocked ON blocks(blocked_id);
 
+-- "Come to this": a DIRECTED message to one person, never public activity (S13).
+-- event_id NULL = the project as a whole. Two PARTIAL uniques, because NULLs are
+-- distinct: a re-tap re-notifies nobody, two inviters are two pieces of news (S16).
+CREATE TABLE IF NOT EXISTS invites (
+  id         SERIAL PRIMARY KEY,
+  project_id INTEGER NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+  event_id   BIGINT  REFERENCES events(id) ON DELETE CASCADE,  -- the occurrence, or NULL
+  inviter_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  invitee_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  CONSTRAINT ck_invites_not_self CHECK (inviter_id <> invitee_id)
+);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_invites_project_unique
+  ON invites(project_id, inviter_id, invitee_id) WHERE event_id IS NULL;
+CREATE UNIQUE INDEX IF NOT EXISTS idx_invites_event_unique
+  ON invites(event_id, inviter_id, invitee_id) WHERE event_id IS NOT NULL;
+CREATE INDEX IF NOT EXISTS idx_invites_invitee ON invites(invitee_id, id);
+
 -- APPEND-ONLY public projection of what someone did, written in the SAME tx as
 -- the action (S2). Kept separate from audit_log on purpose (S3): an audit row is
 -- a reporting record, an activity row is public and CASCADEs with its subject so
--- a feed never points at something that is gone.
+-- a feed never points at something that is gone. Also deleted when its action is
+-- taken back (a cancelled RSVP, activity.retract), and re-pointed by a guest's merge.
 CREATE TABLE IF NOT EXISTS activities (
   id         BIGSERIAL PRIMARY KEY,
   user_id    INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
@@ -365,7 +392,8 @@ CREATE INDEX IF NOT EXISTS idx_events_location ON events(location_id);
 
 -- ---- impact tokens ----------------------------------------------------------
 
--- APPEND-ONLY ledger. Never UPDATE, never DELETE (no endpoint may exist).
+-- APPEND-ONLY ledger. Never DELETE; never UPDATE but by tokens.merge, which re-points
+-- a guest's entries to its account (no endpoint may exist).
 -- All amounts positive; direction is the from/to pair, and BOTH ends are
 -- nullable because a token's two doors are asymmetric only in direction:
 --   from NULL          = minted by the system for service   (kind 'earn')
@@ -454,13 +482,14 @@ CREATE INDEX IF NOT EXISTS idx_images_entity ON images(entity, entity_id);
 
 -- audit_log: append-only audit log (renamed from the old `events` table, which
 -- name now belongs to the occurrence domain above). One immutable row per
--- check-in / check-out, written in the SAME tx as the state change (see
+-- check-in / check-out / peer scan, written in the SAME tx as the state change (see
 -- app/audit.log). Carries the occurrence (event_id) AND its project (project_id).
--- Never updated or deleted -- the source of truth for later reporting.
+-- Never deleted, and updated only by a guest's merge (its user ids re-point to the
+-- account, auth._merge) -- the source of truth for later reporting.
 CREATE TABLE IF NOT EXISTS audit_log (
   id               BIGSERIAL PRIMARY KEY,
-  type             TEXT NOT NULL,                          -- 'check_in' | 'check_out'
-  actor_user_id    INTEGER REFERENCES users(id),           -- who performed it (self / leader / closer; NULL = auto-checkout)
+  type             TEXT NOT NULL,                          -- 'check_in' | 'check_out' | 'attest'
+  actor_user_id    INTEGER REFERENCES users(id),           -- who performed it (self / leader / closer; NULL = the app's checkout at the planned end)
   subject_user_id  INTEGER REFERENCES users(id),           -- the volunteer it is about
   project_id       INTEGER REFERENCES projects(id) ON DELETE SET NULL,
   event_id         BIGINT  REFERENCES events(id)   ON DELETE SET NULL,
@@ -520,22 +549,32 @@ CREATE TABLE IF NOT EXISTS reports (
   UNIQUE (record_id, user_id)
 );
 
--- ---- cross-table FKs (added late so tables exist) ---------------------------
--- Dollar-quoted DO blocks: needed because ADD CONSTRAINT has no IF NOT EXISTS.
--- They re-run safely and pass through PQexec whole — do not remove or split.
+-- ---- cross-table FKs --------------------------------------------------------
+-- Declared inline in app/models.py; SQLAlchemy orders the creates.
 
-DO $$ BEGIN
-  ALTER TABLE token_entries ADD CONSTRAINT fk_entries_claim
-    FOREIGN KEY (claim_id) REFERENCES catalog_claims(id) ON DELETE SET NULL;
-EXCEPTION WHEN duplicate_object THEN NULL; END $$;
-DO $$ BEGIN
-  ALTER TABLE token_entries ADD CONSTRAINT fk_entries_item
-    FOREIGN KEY (catalog_item_id) REFERENCES catalog_items(id) ON DELETE SET NULL;
-EXCEPTION WHEN duplicate_object THEN NULL; END $$;
+ALTER TABLE token_entries ADD FOREIGN KEY (claim_id)
+  REFERENCES catalog_claims(id) ON DELETE SET NULL;
+ALTER TABLE token_entries ADD FOREIGN KEY (catalog_item_id)
+  REFERENCES catalog_items(id) ON DELETE SET NULL;
 
--- ---- idempotent upgrades (no-ops on a fresh database) -----------------------
--- Post-launch column additions go here, e.g.:
--- ALTER TABLE projects ADD COLUMN IF NOT EXISTS ends_at TIMESTAMPTZ;
+-- ---- live NOTIFY triggers (migrations 0018, 0019, 0022; app/live.py LISTENs) -----
+-- Each fires AFTER INSERT OR UPDATE OR DELETE, FOR EACH ROW; Postgres delivers at
+-- commit, repeats within one tx folded.
+-- 'roster', payload the event id (notify_roster): participations, rsvps. Wakes
+--   GET /api/events/{id}/roster/stream.
+-- 'bell', payload each user id whose bell count the row could move: notify_bell(cols)
+--   on users(id), sessions(user_id), user_follows(follower_id, followee_id),
+--   blocks(blocker_id, blocked_id), invites(invitee_id, inviter_id),
+--   catalog_items(poster_id); notify_bell_poster on catalog_claims (the item's
+--   poster and the claimant); notify_bell_followers on activities (the followers of
+--   its user, old and new). Wakes GET /api/me/stream.
+CREATE TRIGGER participations_notify_roster AFTER INSERT OR UPDATE OR DELETE
+  ON participations FOR EACH ROW EXECUTE FUNCTION notify_roster();
+CREATE TRIGGER rsvps_notify_roster AFTER INSERT OR UPDATE OR DELETE
+  ON rsvps FOR EACH ROW EXECUTE FUNCTION notify_roster();
+-- and <table>_notify_bell on each of the eight tables above.
+
+-- Post-launch schema changes are Alembic migrations (alembic/versions/).
 ```
 
 ## Token accounting
@@ -543,7 +582,8 @@ EXCEPTION WHEN duplicate_object THEN NULL; END $$;
 **Three primitives in `app/tokens.py` — the only code that writes `token_entries`
 or `users.balance`.** Each runs inside a single `tx()`. They are the token's only
 two doors plus the one sideways move between them: `mint` in, `burn` out,
-`transfer` across.
+`transfer` across. The one other writer, `merge`, moves a guest's entries and
+balance to the account it merges into (I2).
 
 ```
 mint(c, to_user, amount, participation_id, note=None)
@@ -585,7 +625,8 @@ checkout(participation, at=now):              # runs inside one tx, self/leader/
   credited = min(minutes, 2 * event.expected_minutes)   # MINT CAP: forgotten checkouts
                                                         # cannot inflate the token supply (D6/D7)
   tokens   = (credited + 30) // 60                      # nearest hour, half-up; may be 0
-  UPDATE participations SET checked_out_at = at, minutes = minutes, tokens_awarded = tokens
+  UPDATE participations SET checked_out_at = at, minutes = minutes, tokens_awarded = tokens,
+                            auto_checked_out = (the app set `at`)
   if tokens > 0: mint(...)
 ```
 
@@ -655,15 +696,17 @@ volunteers (flat rate is intent).
   `null` (a project with no relevant event). The card's photos come from
   `event.records` — records belong to an occurrence, so the event owns them.
 - **event_card**: `id, starts_at, location_text, expected_minutes, status,
-  is_over` (per-event), `cover_image_id` (the event's own cover — primary image
+  is_over` (per-event), `checkin_opens_at` (`starts_at` − `CHECKIN_OPENS_BEFORE`,
+  an hour), `cover_image_id` (the event's own cover — primary image
   else first by id, or null), its turnout: `checked_in_count` (who is here now),
   `came_count` (everyone who checked in, each person once) and
   `minutes_volunteered` (their finished minutes together; what someone still
   here has done is not finished yet), `going_count` (everyone who RSVPed), `record_count` (non-hidden),
   `records` (the **≤2 most recent non-hidden record_cards** of this event,
   newest-first, `[]` when none — FEED.md F3) + per-requesting-user state
-  `my_rsvp {is_leader}|null`, `my_open_participation {id, checked_in_at}|null`,
-  `my_checkouts`, `my_minutes_here`, `am_leader` (I lead its project) (all batched by event id,
+  `my_rsvp {is_leader}|null`, `my_open_participation {id, checked_in_at, attested}|null`,
+  `my_checkouts` (`[{id, checked_out_at, minutes, tokens_awarded, auto_checked_out}]`,
+  oldest first), `my_minutes_here` (Σ their minutes), `am_leader` (I lead its project) (all batched by event id,
   no N+1). Minutes,
   never rounded hours: a screen writes a length of time one way (fmtDuration, 2h 44m).
 - **event_detail**: event_card + `image_ids[]` (the event's images, entity
@@ -688,13 +731,14 @@ volunteers (flat rate is intent).
   `lat`/`lon`/`match_reason` are **never** exposed at all (FEED.md F6).
   `cheer_count` + `i_cheered` are **batched by record id** in the feed (no N+1),
   like `event_card`.
-- **activity_card** (SOCIAL.md): `id, kind` (`logged|rsvp|checked_in`)`, actor
+- **activity_card** (SOCIAL.md): `id, kind` (`logged|rsvp|checked_in|created_project|scheduled_event`)`, actor
   {id, display_name, is_guest}, created_at, event | null, record: record_card |
   null` — the `event` shape is the one record_card already carries.
 - **person_card** (SOCIAL.md): `id, display_name, is_guest, is_following,
   is_blocked` — my relationship to them. Never an email.
 - **me** (`GET /api/me`, the private self view): `id, email, display_name, bio,
-  balance, created_at, is_guest, notify_activity, follower_count, following_count`
+  balance, created_at, is_guest, name_chosen, notify_activity, follower_count,
+  following_count, qr_token` (my personal QR handle, private)
   — the counts label the profile card's two tabs and decide whether a "See all N"
   belongs under the first 100. The **only** shape carrying the email (and
   balance). `is_guest` = `email IS NULL`; a guest's `email` serializes as JSON

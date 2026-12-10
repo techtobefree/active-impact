@@ -14,7 +14,7 @@
   (`alembic upgrade head`) → app under test runs with
   `DATABASE_URL=…/impact_test`. Autouse fixture truncates all tables
   (`TRUNCATE … RESTART IDENTITY CASCADE`) between tests. Helper fixtures:
-  `register(username) → (client_with_token, user)`.
+  `register(name) → (client_with_token, user, token)` (email `<name>@test.local`).
 - **Time trick** (no clock mocking): to test minting math, `UPDATE
   participations SET checked_in_at = now() - interval 'X minutes'` directly, then
   call checkout. No test backdoor exists in the API itself.
@@ -29,7 +29,7 @@ Scaffold per OVERVIEW § Repository layout: `app/db.py` (pool, `query`, `tx`,
 
 - Tests: health 200 `{ok,db}`; schema applies **twice** without error (idempotency).
 - Verify: `docker compose up -d --build` → browser shows shell, `/api/health` ok;
-  prod compose boots with `SITE_ADDRESS=:80` and serves on :80.
+  prod compose boots (it publishes no port now: Lit's Caddy fronts it, DEPLOYMENT.md).
 - ✅ *Deployable to a VM from this commit onward.*
 
 ## M1 — Auth & profiles
@@ -106,34 +106,34 @@ sw.js + manifest + icons + install flows; offline message; empty states pass;
 `scripts/smoke.py`; `scripts/seed.py`; README quickstart; Lighthouse-installable
 check; docs sweep (design ↔ code drift).
 
-- Tests: full suite green; smoke.py passes against local prod-mode compose
-  (`SITE_ADDRESS=:80` → `http://localhost`).
+- Tests: full suite green; smoke.py passes against the local compose
+  (`http://localhost:8000`).
 - Verify: install to a phone homescreen; airplane-mode shows shell + offline
   message; register-through-QR return-to path once more.
 - ✅ Exit = **Definition of done** below.
 
 ## M7 — Go live (when the user hands over the URL)
 
-Follow DEPLOYMENT § Runbook exactly: DNS sanity → deploy → .env → deploy →
-health → `smoke.py https://<domain>` → phone install → hand the user the URL and
-the first-registered account note. Set up the backup cron. Record any surprise
-in `docs/issues/`.
+Follow DEPLOYMENT § Deploy: `./deploy.sh` → its live check (which only reads;
+`smoke.py` runs on local and throwaway instances only) → phone install → hand the
+user the URL and the first-registered account note. Backups are the prod compose's
+`backup` service (DEPLOYMENT § Backups). Record any surprise in `docs/issues/`.
 
 ## Definition of done (MVP is live when every box ticks)
 
 - [ ] `https://<domain>` serves the PWA with a valid cert; installable on a phone
-- [ ] `smoke.py` passes against the live domain
+- [ ] `deploy.sh`'s live check passes against the live domain
 - [ ] Register → post project → second account scans QR → waiver → agree →
       checkout → tokens appear in wallet — **on real phones**
 - [ ] Tip between the two accounts; ledger correct both sides
 - [ ] Post offer → claim → tokens burned (poster's balance unchanged), quantity/closure correct
 - [ ] Post need → tip from its page with item context in the ledger
 - [ ] Full pytest suite green; every DOMAIN.md invariant has at least one test
-- [ ] Backup cron installed; `backups/` receives a dump
+- [ ] The `backup` service runs; `backups/` receives a dump
 - [ ] README quickstart + this design tree match what shipped
 
 ## Idea backlog (write to `docs/ideas/`, do not build)
 
-Generic audit table (D18) · notifications · messaging ·
+Generic audit table (D18) · ~~notifications~~ (built since: SOCIAL.md, PUSH.md) · messaging ·
 admin/moderation · avatars · maps · token decimals · blockchain export ·
 CI pipeline · password reset.

@@ -100,8 +100,8 @@ and photographed by cameras; the less it carries the better. The scanning client
 resolves the token to a display name over the authenticated API, so the person's
 identity is shown only to someone already signed in.
 
-`qr_token` is `secrets.token_urlsafe(8)` (~11 chars, ~64 bits) — the same
-generator and shape as `events.checkin_code`. Unique, never reissued.
+`qr_token` is `secrets.token_urlsafe(8)` (~11 chars, ~64 bits), the generator
+`events.checkin_code` uses at `token_urlsafe(6)`. Unique, never reissued.
 
 ### What this does and does not prove
 
@@ -127,6 +127,9 @@ document, not smuggled in here.
 
 ### 5.1 Schema additions
 
+Built by Alembic migration 0009, which adds `qr_token` nullable, backfills a token
+for every existing row, then makes it `NOT NULL UNIQUE`.
+
 ```sql
 -- the person's public, permanent, opaque handle
 ALTER TABLE users ADD COLUMN qr_token TEXT NOT NULL UNIQUE;   -- secrets.token_urlsafe(8)
@@ -150,7 +153,9 @@ CREATE INDEX idx_attestations_subject  ON attestations(subject_user_id);
 ```
 
 `attestations` is **append-only**, like `audit_log`: a sighting happened or it
-did not. The UNIQUE makes a re-scan idempotent rather than an error — the same two
+did not. The one exception is a guest's merge (`auth._merge`), which re-points the
+guest's sightings to the account and drops any between the two. The UNIQUE makes
+a re-scan idempotent rather than an error — the same two
 people meeting twice at one event is one fact, and a volunteer who taps twice
 should get a shrug, not a 409.
 
@@ -176,6 +181,8 @@ Given scanner **B** scanning subject **A**'s code for event **E**:
 1. `attestations` ← `(E, B, A)`, `ON CONFLICT DO NOTHING`.
 2. **B** (the scanner — is here, and is agreeing right now on their own device):
    - ensure an `rsvps` row;
+   - check B out of any other event B is still checked in at
+     (`tokens.check_out_elsewhere`, one check-in open at a time);
    - if B has an open participation → `attested = true`;
    - else insert one, pinned to the waiver the confirm screen showed B and B
      agreed to (`{waiver_id}`, through the gate in §5.4), `attested = true`:
@@ -225,8 +232,8 @@ event is over (`event_over`), before check-in opens (`checkin_not_open`;
 | Endpoint | Notes | Errors |
 |---|---|---|
 | `GET /api/events/{id}/my-qr.svg` | **My personal QR for this event** — `image/svg+xml` of `{scheme}://{host}/#/s/{my qr_token}/{id}`. Any attendee (RSVP or participation), not just leaders — this is the code *I* show other people | 403 `not_attending`; 404 |
-| `GET /api/scan/{qr_token}/{event_id}` | Resolve a scanned personal QR → `{person: {id, display_name}, is_self, event: event_card, project: project_card, waiver: {id,version,text}, my_open_participation \| null, already_attested}`. `already_attested` = *this* pair is already recorded here; `is_self` = I scanned my own code — resolve still 200s so the UI can explain it kindly, only confirm refuses | 404 `invalid_qr` (unknown token or event; one that is over resolves, and confirm refuses it: `event_over`) |
-| `POST /api/scan/{qr_token}/{event_id}/confirm` | **The peer check-in.** One tx, exactly §5.3 → **201** `{participation, person, attested: true}` | 404 `invalid_qr`; 409 `self_scan`; the gate's (§5.4) |
+| `GET /api/scan/{qr_token}/{event_id}` | Resolve a scanned personal QR → `{person: {id, display_name}, is_self, event: event_card, project: project_card, waiver: {id,version,text}, my_open_participation \| null, already_attested}`. `already_attested` = *this* pair is already recorded here; `is_self` = I scanned my own code — resolve still 200s so the UI can explain it kindly, only confirm refuses | 404 `invalid_qr` (unknown token or event, or its person not going to it; one that is over resolves, and confirm refuses it: `event_over`) |
+| `POST /api/scan/{qr_token}/{event_id}/confirm` | **The peer check-in.** One tx, exactly §5.3 → **201** `{participation, person, attested: true}`; `participation` carries `checked_out_elsewhere` (each check-in §5.3 closed, `[]` when none) | 404 `invalid_qr`; 409 `self_scan`; the gate's (§5.4) |
 
 Changed shapes:
 
@@ -237,7 +244,10 @@ Changed shapes:
 - `GET /api/events/{id}/rsvps` rows gain **`is_attested`**, so an organizer can
   see at a glance who is corroborated.
 
-`POST /api/events/{id}/checkin` keeps its path and response. It is the *asserted*
+`POST /api/events/{id}/checkin` keeps its path and response, its
+`my_open_participation` now also carrying `checked_out_elsewhere` (the check-ins it
+closed at other events, `tokens.check_out_elsewhere`; `POST /checkin/{code}/agree`'s
+participation carries the same). It is the *asserted*
 check-in and always was; it stores `attested` (false, unless §5.4 finds a prior
 sighting) and, like every check-in, takes `{waiver_id}` through the gate (§5.4).
 

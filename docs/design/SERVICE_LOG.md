@@ -114,14 +114,15 @@ exactly like login. From then on the guest is "logged in" and can post/cheer.
 **The name they did not choose (F8).** A guest's made-up name is not one they chose
 (`users.name_chosen` false, set only by `POST /auth/guest`). The first time a guest does
 something others will see as theirs (posts a project, an offer or a need, RSVPs, checks in,
-claims, logs a service), the app says the name it will show and lets them put their own,
+claims, logs a service, invites, tips or follows someone), the app says the name it will show and lets them put their own,
 right there, once: `nameFirst()` in `public/name.js`, the one ask each of those places makes.
 Whatever they put goes through `PATCH /me {display_name}`, which marks it chosen, the made-up
 name kept included. Someone who chose a name, and anyone with an account, is never asked.
 
 **Convert (D7).** `POST /api/auth/convert` (authed as the guest) `{email, password, display_name?}`:
 - `email` free → set `email`, `password_hash`, optional `display_name` on the current
-  guest row → it is now a real account. Same id, same records. Return a fresh session.
+  guest row → it is now a real account. Same id, same records. The guest's old sessions
+  are deleted and a fresh session is returned.
 - `email` taken → **merge**: `bcrypt.checkpw(password, existing.password_hash)`; if it
   matches, in one tx re-point everything that points at the guest to the existing account
   (`auth._merge`; the account's own copy wins where both have one), delete the guest user
@@ -203,9 +204,9 @@ Conventions from API.md (Bearer auth, `{"detail": code}` errors, 201 on create).
 | Endpoint | Body → Response | Notes |
 |---|---|---|
 | `POST /auth/guest` | — → **201** `{token, user}` | Create an anonymous account + session + auto handle. Idempotent-ish: if a valid token is already sent, just return it. |
-| `POST /auth/convert` | `{email, password, display_name?}` → `{token, user}` | Attach-or-merge (D7/§4). 401 `invalid_credentials` on a taken email with a wrong password; 422 on bad email/password shape (reuse RegisterIn validators). Authed as the guest. |
+| `POST /auth/convert` | `{email, password, display_name?}` → `{token, user}` | Attach-or-merge (D7/§4). 401 `invalid_credentials` on a taken email with a wrong password; 422 on bad email/password shape (reuse RegisterIn validators). Authed as the guest; a real account gets 409 `not_a_guest`. |
 | `PATCH /me` | `{display_name?, bio?}` | **exists** — used to rename the handle. |
-| `POST /service_records` | `{caption, content_type, data_base64}` → **201** record | One shot: in a tx, insert the record + its image (entity='service_record'). Validates caption length + image (reuse the 10 MB / content-type checks). |
+| `POST /service_records` | `{caption, content_type, data_base64}` → **201** record | One shot: in a tx, insert the record + its image (entity='service_record'). Validates caption length + image (reuse the 10 MB / content-type checks). 429 `rate_limited` past 20 records per author per hour. |
 | `GET /service_records` 📄 | `?scope=all\|mine` → `record_card[]` | Global feed newest-first (`all`, default) or the caller's own (`mine`). Excludes `hidden`. |
 | `GET /service_records/{id}` | → `record_card` | Single record (share target / detail). 404 if hidden/absent. |
 | `DELETE /service_records/{id}` | → **204** | Author only (403 `not_yours`). Cascades cheers/reports/image. |
@@ -220,7 +221,8 @@ Conventions from API.md (Bearer auth, `{"detail": code}` errors, 201 on create).
   "caption", "photo_image_id", "created_at",
   "cheer_count", "i_cheered" }
 ```
-Author never exposes email. `photo_image_id` streams via the existing `GET /images/{id}`.
+Author never exposes email. `photo_image_id` streams via the existing `GET /images/{id}`,
+which answers 404 once the record is hidden.
 Feed enrichment (cheer_count / i_cheered) must be **batched by record id** (no N+1), like
 `GET /projects` already does.
 
@@ -278,8 +280,8 @@ Public UGC from anonymous accounts needs a floor of safety:
 - **No admin UI yet** (the app has no admin role). Review/unhide is a manual DB flag for now
   — call this out as a limitation and a fast follow (an admin role + a moderation queue).
 - **Abuse controls to include:** the existing 10 MB image cap + content-type allowlist; a
-  simple **rate limit** (e.g. ≤ N records / guest / hour, ≤ N guest-creates / IP / hour) to
-  blunt spam; caption length cap; `esc()` on every user string (non-negotiable — public UGC).
+  simple **rate limit** (≤ 20 records / author / hour, answered 429; there is no cap on
+  guest-creates per IP) to blunt spam; caption length cap; `esc()` on every user string (non-negotiable — public UGC).
 - Consider (future): image-safety scanning, block/mute, per-account report thresholds.
 
 ---
@@ -315,7 +317,8 @@ locked, not open. Recorded here so the implementing pass treats them as decision
    bar is 4 items — Home / Catalog / Wallet / Me.)*
 7. **Guests may cheer and report** (they always have an identity).
 8. **Rate limits** (implementer to pick sane values): e.g. ≤ ~20 records / guest / hour and
-   a modest guest-create-per-IP cap; tune in review.
+   a modest guest-create-per-IP cap; tune in review. *(Built: 20 records per author per
+   hour; no guest-create cap.)*
 
 Everything in §2–§10 was locked during the design Q&A. **This doc is ready to hand to an
 implementing (ultracode) pass.**

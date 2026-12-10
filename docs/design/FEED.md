@@ -82,18 +82,21 @@ Two hours before (people arrive and start early), six hours after (people post t
 photo on the couch that evening). `status` is **not** filtered: a leader who
 closed the event ten minutes ago must still collect its photos.
 
-Candidates are ordered by **in-progress first, then closest start time**:
+Candidates are ordered by **the caller's own check-in, participation or RSVP
+first, then in-progress, then closest start time**, and capped at 100:
 
 ```sql
-ORDER BY (now() BETWEEN e.starts_at AND e.starts_at + make_interval(mins => e.expected_minutes)) DESC,
+ORDER BY (checked_in OR participated OR rsvped) DESC,
+         (now() BETWEEN e.starts_at AND e.starts_at + make_interval(mins => e.expected_minutes)) DESC,
          abs(extract(epoch FROM (now() - e.starts_at))) ASC
+LIMIT 100
 ```
 
 **Priority — first hit wins:**
 
 | # | Reason | Rule |
 |---|---|---|
-| 1 | `explicit` | The client named an event (logged from the event page, or picked in §F8). Must exist; must be a candidate **or** an event the author has ever participated in — a deliberate choice is trusted over the clock. |
+| 1 | `explicit` | The client named an event (logged from the event page, or picked in §F8). Must exist; must be a candidate **or** an event the author has ever participated in — a deliberate choice is trusted over the clock. One that exists but is neither falls through to the rows below. |
 | 2 | `checked_in` | The author has an **open participation** at a candidate. They are standing there right now — the strongest signal there is. |
 | 3 | `participated` | The author has **any** participation at a candidate (checked out an hour ago). |
 | 4 | `rsvp` | The author **RSVP'd** to a candidate. |
@@ -141,18 +144,20 @@ IS NULL`, in the same transaction.
 | `POST /api/service_records` | Body gains `event_id?`, `lat?`, `lon?`. Runs §4, stores `event_id` + `match_reason`, may bootstrap the event's coordinates. Response carries `event`. |
 | `GET /api/service_records` | Gains `?event_id=` (one event's feed) and `scope=unattached` (mine, no event). `scope=all` keeps meaning *all* — an API that lies about its own word is worse than an unused scope. F7 is enforced where it belongs: **no screen renders a global log feed**. |
 | `PATCH /api/service_records/{id}` | **New.** Author only. `{event_id \| null}` — attach, re-attach, or detach. `match_reason` becomes `explicit`. Targets are bounded exactly like an explicit create (`matching.may_attach`): an event still collecting, or one the author has been to — so a record cannot be parked on an arbitrary stranger's project. 409 `event_not_attachable` otherwise. |
-| `GET /api/events/candidates` | **New.** `?lat=&lon=` → `event_candidate[]` ranked by §4, plus `match` = the auto-choice (what a post right now would attach to). Powers both the "Posting to…" preview and the picker. |
+| `GET /api/events/candidates` | **New.** `?lat=&lon=` → `{match, candidates}`: `candidates` is the `event_candidate[]` ranked by §4, `match` the auto-choice (what a post right now would attach to) or null. Powers both the "Posting to…" preview and the picker. |
 | `PATCH /api/events/{id}` | **New.** Leader only. `{starts_at?, location_text?, expected_minutes?, lat?, lon?}`. Closes a real gap: an event's time and place were previously uneditable. |
 | `POST /api/projects/{id}/events` | Body gains `lat?`, `lon?`. |
 | `POST /api/projects` | Body gains `lat?`, `lon?` for the first event. |
 | `GET /api/projects` | Each card's embedded `event` now carries `records[]` + `record_count` (§5). |
 
+A body's `lat` outside -90 to 90 or `lon` outside -180 to 180 is 422.
+
 ## 7. Screens (delta to FRONTEND.md)
 
 | Route | Change |
 |---|---|
-| `#/` **Home** | Was the record feed → **is the projects feed** (`projects.listView`, tabs Upcoming/Past/Mine). Each card: cover, title, event meta, action button, then ≤2 record photos with caption + author + 🙌. |
-| `#/projects` | Redirects to `#/` — the same screen; the nav's duplicate **Projects** tab is removed (4 tabs + the ＋ Log FAB). |
+| `#/` **Home** | Was the record feed → **is the projects feed** (`projects.listView`, tabs Upcoming/Following/Past/Mine). Each card: cover, title, event meta, action button, then ≤2 record photos with caption + author + 🙌. |
+| `#/projects` | Its own route, no redirect: it renders the same screen as `#/`. The nav's duplicate **Projects** tab is removed (4 tabs + the ＋ Log FAB). |
 | `#/log` | Captures GPS (best-effort, never blocking), shows **"Posting to …"** with a change link or a picker (F8). |
 | `#/log/:eventId` | **New.** Log straight to a named event ("＋ Post a photo here" from the event page). |
 | `#/projects/:id` | Events: **upcoming ascending at the top with the next one highlighted**, past descending below; each row shows ≤2 of its records. |
