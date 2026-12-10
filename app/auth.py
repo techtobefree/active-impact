@@ -231,7 +231,8 @@ def convert(body: ConvertIn, user: dict = Depends(current_user)):
 
     - Only a guest (email IS NULL) may convert; a real account -> 409 not_a_guest.
     - email FREE  -> set email/password_hash(+display_name) on this same row; it
-      becomes a real account (same id, same records). Returns a fresh session.
+      becomes a real account (same id, same records). Returns a fresh session, and
+      the guest's own sessions end (a guest token opens no account).
     - email TAKEN -> verify the existing account's password; on match, MERGE
       everything of the guest's into it (one tx, _merge), retire the guest, and
       return a NEW session for the EXISTING account. Mismatch -> 401.
@@ -248,9 +249,11 @@ def convert(body: ConvertIn, user: dict = Depends(current_user)):
     if existing is None and body.sign_in:
         raise api_error(401, "invalid_credentials")
     if existing is None:
-        # ATTACH: this guest row gains credentials and becomes real (same id).
+        # ATTACH: this guest row gains credentials and becomes real (same id). Its sessions
+        # proved only the guest, so they go, as in the merge; the device gets a new one.
         try:
             with db.tx() as c:
+                c.execute("DELETE FROM sessions WHERE user_id = %s", (guest_id,))
                 if body.display_name:
                     row = c.execute(
                         "UPDATE users SET email = %s, password_hash = %s, "

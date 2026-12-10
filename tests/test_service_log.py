@@ -276,6 +276,18 @@ def test_convert_attach_keeps_id_and_records(api):
         "email": "newby@example.com", "password": "password123"}).status_code == 200
 
 
+def test_convert_attach_ends_the_guests_own_session(api):
+    """The guest's token proved only a guest. Once its row is an account a new session proves
+    that, and the guest's opens nothing (as in the merge, auth._merge): else a guest token seen
+    before the account was made would go on opening the account for its 30 days."""
+    client, _g, guest_token = _guest(api)
+    r = client.post("/api/auth/convert", json={
+        "email": "fixated@example.com", "password": "password123"})
+    assert r.status_code == 200, r.text
+    assert api.get("/api/me", headers={"Authorization": "Bearer " + guest_token}).status_code == 401
+    assert _client(r.json()["token"]).get("/api/me").json()["email"] == "fixated@example.com"
+
+
 # ---- convert: merge (email taken) -------------------------------------------
 
 def test_convert_merge_repoints_and_retires_guest(api, register):
