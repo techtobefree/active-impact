@@ -29,12 +29,6 @@ from app.tokens import check_out_elsewhere, do_checkout
 
 router = APIRouter()
 
-_IS_OVER = (
-    "(e.status = 'completed' OR "
-    "now() > e.starts_at + make_interval(mins => e.expected_minutes))"
-)
-
-
 # ---- helpers ----------------------------------------------------------------
 
 def _event_by_code(code: str) -> dict | None:
@@ -42,7 +36,7 @@ def _event_by_code(code: str) -> dict | None:
     its code, and its screen says the event is over. Checking in there is refused by the
     gate (agreed_waiver_id: event_over), which keeps I11."""
     return db.query_one(
-        f"SELECT *, {_IS_OVER} AS is_over FROM events e WHERE e.checkin_code = %s",
+        f"SELECT *, {serializers.IS_OVER} AS is_over FROM events e WHERE e.checkin_code = %s",
         (code,),
     )
 

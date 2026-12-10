@@ -7,7 +7,7 @@
 // POST /auth/convert: 401 = wrong email or password; 409 not_a_guest (already real)
 // -> just go home; 422 = bad shape (surfaced per field by addForm).
 import { api, setSession, currentUser, getToken, popReturn, peekReturn } from '../api.js';
-import { el, esc, mount, addForm, keptThere } from '../ui.js';
+import { el, esc, mount, addForm, keptThere, nameProblem } from '../ui.js';
 import { ensureSession, refreshMe } from '../app.js';
 
 // Live guards for the traps real users hit: stray spaces (often re-inserted by
@@ -27,7 +27,7 @@ const displayField = () => {
   return {
     name: 'display_name', label: 'Your name (optional)', placeholder: 'The name people know you by',
     hint: me && me.display_name ? `Leave it blank to keep ${me.display_name}.` : 'Leave it blank to keep the name you have.',
-    validate: (v) => ([...v.trim()].length > 60 ? 'At most 60 characters.' : null),
+    validate: nameProblem,
   };
 };
 const passwordField = (autocomplete) => ({

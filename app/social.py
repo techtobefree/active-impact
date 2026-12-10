@@ -218,8 +218,7 @@ def user_upcoming(user_id: int, user: dict = Depends(current_user)):
         "       EXISTS (SELECT 1 FROM participations pa WHERE pa.event_id = e.id "
         "               AND pa.user_id = %s AND pa.checked_out_at IS NULL) AS is_here_now "
         "FROM events e JOIN projects p ON p.id = e.project_id "
-        "WHERE e.status <> 'completed' "
-        "  AND now() <= e.starts_at + make_interval(mins => e.expected_minutes) "
+        f"WHERE NOT {serializers.IS_OVER} "
         "  AND (EXISTS (SELECT 1 FROM rsvps r WHERE r.event_id = e.id AND r.user_id = %s) "
         "    OR EXISTS (SELECT 1 FROM participations pa2 WHERE pa2.event_id = e.id "
         "               AND pa2.user_id = %s)) "
@@ -283,7 +282,10 @@ def notifications(
 
 
 def unread_count(user: dict) -> int:
-    """The bell's one number: what is new since my watermark, over its three sources."""
+    """The bell's one number: what is new since my watermark, over its three sources. The
+    switch is off: nothing is unread."""
+    if not user["notify_activity"]:
+        return 0
     return activity.unread_count(user) + invites.unread_count(user) + catalog.unread_count(user)
 
 

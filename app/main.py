@@ -140,7 +140,6 @@ async def page_stream(
     my session is gone it ends at its next count; a count that fails ends it with a line in
     the log. The page holds it only while someone looks at it."""
     token = bearer(authorization)
-    await asyncio.to_thread(live.listen)
     sent = None
     async for _ in live.changes("bell", user["id"]):
         try:

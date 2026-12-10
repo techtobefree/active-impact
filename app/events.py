@@ -27,7 +27,7 @@ from pydantic import BaseModel, field_validator
 from datetime import datetime
 
 from app import activity, audit, db, live, locations, matching, push, serializers
-from app.auth import bearer, current_user
+from app.auth import bearer, current_user, session_user
 from app.deps import api_error
 from app.projects import (
     Agreement, PlannedMinutes, agreed_waiver_id, current_waiver, is_leader, new_code,
@@ -37,12 +37,6 @@ from app.tokens import check_out_elsewhere, do_checkout
 
 router = APIRouter()
 log = logging.getLogger("live")
-
-_IS_OVER = (
-    "(e.status = 'completed' OR "
-    "now() > e.starts_at + make_interval(mins => e.expected_minutes))"
-)
-
 
 class LeaderFlagIn(BaseModel):
     is_leader: bool
@@ -76,7 +70,7 @@ class EventUpdate(BaseModel):
 def _get_event(event_id: int) -> dict | None:
     """The event row plus a computed is_over flag."""
     return db.query_one(
-        f"SELECT *, {_IS_OVER} AS is_over FROM events e WHERE e.id = %s", (event_id,)
+        f"SELECT *, {serializers.IS_OVER} AS is_over FROM events e WHERE e.id = %s", (event_id,)
     )
 
 
@@ -441,11 +435,8 @@ def _lead(event_id: int, user: dict = Depends(current_user)) -> dict:
 
 def _still_leads(token: str | None, project_id: int) -> bool:
     """Whether this session is still unexpired and its person still leads the project."""
-    return db.query_one(
-        "SELECT 1 FROM sessions s JOIN project_leaders pl ON pl.user_id = s.user_id "
-        "WHERE s.token = %s AND s.expires_at > now() AND pl.project_id = %s",
-        (token, project_id),
-    ) is not None
+    me = session_user(token)
+    return me is not None and is_leader(project_id, me["id"])
 
 
 @router.get("/events/{event_id}/roster/stream", response_class=EventSourceResponse)
@@ -460,7 +451,6 @@ async def roster_stream(
     off the project), as the page's stream ends once its session is gone; a database that
     cannot answer ends it with a line in the log."""
     token = bearer(authorization)
-    await asyncio.to_thread(live.listen)
     async for _ in live.changes("roster", event_id):
         try:
             if not await asyncio.to_thread(_still_leads, token, event["project_id"]):

@@ -35,12 +35,6 @@ from app.tokens import check_out_elsewhere
 
 router = APIRouter()
 
-_IS_OVER = (
-    "(e.status = 'completed' OR "
-    "now() > e.starts_at + make_interval(mins => e.expected_minutes))"
-)
-
-
 # ---- the QR payload ---------------------------------------------------------
 
 def personal_qr_url(scheme: str, host: str, qr_token: str, event_id: int) -> str:
@@ -92,7 +86,7 @@ def _event(event_id: int) -> dict | None:
     """The event a scanned code names, open or over: a code shown at an event that is over
     resolves, so its screen can say so; the gate refuses checking in there (I11)."""
     return db.query_one(
-        f"SELECT *, {_IS_OVER} AS is_over FROM events e WHERE e.id = %s", (event_id,)
+        f"SELECT *, {serializers.IS_OVER} AS is_over FROM events e WHERE e.id = %s", (event_id,)
     )
 
 

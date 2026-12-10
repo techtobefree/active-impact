@@ -6,8 +6,8 @@
 import { api, apiBlobURL, currentUser, watch } from '../api.js';
 import {
   el, esc, mount, clear, addForm, avatarEl, statusPill, emptyState, spinner,
-  toast, toastErr, errMessage, fmtDate, fmtTime, fmtDateTime, fmtDuration, imagesStrip, locationControl, placeTag,
-  TOKEN_RULE, fmtTokens, fmtCheckout, keptHere, printedFrom, pressed,
+  toast, toastErr, errMessage, fmtDate, fmtAt, fmtDateTime, fmtDuration, imagesStrip, locationControl, placeTag,
+  TOKEN_RULE, fmtTokens, fmtCheckout, keptHere, printedFrom, pressed, checkinOpen, CHECKIN_CLOSED,
 } from '../ui.js';
 import { recordStrip, recordFeed } from './records.js';
 import { activityCard } from './social.js';
@@ -46,7 +46,7 @@ function turnout(ev) {
     if (!ev.came_count) return 'No one checked in';
     return cameLine(ev);
   }
-  if (Date.now() < new Date(ev.checkin_opens_at)) return null;
+  if (!checkinOpen(ev)) return null;
   return `${ev.checked_in_count} here now`;
 }
 
@@ -126,9 +126,14 @@ function myOutcome(ev) {
 // happened so neither reads as doubt (CHECKIN_PROOF.md §7.3).
 function attestPill(attested) {
   return el(attested
-    ? '<span class="pill attested" title="A code was scanned between them and someone else here">🤝 Peer check-in</span>'
+    ? '<span class="pill green" title="A code was scanned between them and someone else here">🤝 Peer check-in</span>'
     : '<span class="pill asserted" title="Checked in on their own phone, with the button or the event\'s code">📱 Self check-in</span>');
 }
+
+// A start time in the past: a finger-slip on the date wheels (wrong year / AM-PM) would make an
+// event that never shows under "Upcoming", so it is flagged before submit.
+const pastStart = (v) => (new Date(v).getTime() < Date.now() - 12 * 3600e3
+  ? 'This start time is in the past. Double-check the date.' : null);
 
 // The Check in button is SCANNER-FIRST (CHECKIN_PROOF.md §7.1): try the camera so
 // the check-in can be corroborated. With no scanner here, it goes to the event's
@@ -195,7 +200,7 @@ function actionEl(evt, onDone, { stopNav = false } = {}) {
       try { await api(`/events/${evt.id}/rsvp`, { method: 'DELETE' }); toast('RSVP taken back'); onDone(); }
       catch (err) { going.disabled = false; toastErr(err); }
     };
-    if (Date.now() < new Date(evt.checkin_opens_at)) return going;
+    if (!checkinOpen(evt)) return going;
     const back = (evt.my_checkouts || []).length > 0;
     const btn = checkinBtn(evt, guard, { again: back });
     if (back) return btn;
@@ -215,7 +220,7 @@ function actionEl(evt, onDone, { stopNav = false } = {}) {
       await api(`/events/${evt.id}/rsvp`, { method: 'POST' }); onDone();
     } catch (err) { btn.disabled = false; toastErr(err); }
   };
-  if (Date.now() < new Date(evt.checkin_opens_at)) return btn;
+  if (!checkinOpen(evt)) return btn;
   btn.classList.remove('primary');
   const both = document.createDocumentFragment();
   both.append(checkinBtn(evt, guard), btn);
@@ -462,10 +467,7 @@ export async function newView() {
       { name: 'description', label: 'Description', type: 'textarea', placeholder: 'What are you doing, and what should volunteers bring?' },
       { name: 'location_text', label: 'Location', required: true, placeholder: 'Where to meet', suggest: suggestLocations, hint: 'The first event is created here. You can add more events later.' },
       { name: 'starts_at', label: 'Starts at', type: 'datetime-local', required: true, hint: 'When the first event begins.',
-        // A finger-slip on the date wheels (wrong year / AM-PM) would create a
-        // first event that never shows under "Upcoming" — flag it before submit.
-        validate: (v) => (new Date(v).getTime() < Date.now() - 12 * 3600e3
-          ? 'This start time is in the past. Double-check the date.' : null) },
+        validate: pastStart },
       { name: 'expected_minutes', label: 'Expected minutes', type: 'number', required: true, min: 1, step: 1, value: 120, placeholder: '120' },
       { name: 'waiver_text', label: 'Waiver', type: 'textarea', rows: 6, placeholder: 'Leave blank to use the standard template.' },
     ],
@@ -689,8 +691,7 @@ function addEventControl(id) {
       submit: 'Add event',
       fields: [
         { name: 'starts_at', label: 'Starts at', type: 'datetime-local', required: true,
-          validate: (v) => (new Date(v).getTime() < Date.now() - 12 * 3600e3
-            ? 'This start time is in the past. Double-check the date.' : null) },
+          validate: pastStart },
         { name: 'location_text', label: 'Location', required: true, placeholder: 'Where to meet', suggest: suggestLocations },
         { name: 'expected_minutes', label: 'Expected minutes', type: 'number', required: true, min: 1, step: 1, value: 120, placeholder: '120' },
       ],
@@ -978,7 +979,6 @@ export async function leadView(eventId, part) {
   // only once an update finds the event over with no one here (update, below), so the code
   // is never redrawn while someone may be scanning it.
   const qrCard = el('<section class="card stack center"></section>');
-  const closed = 'This event is over, so check-in is closed.';
   const printRosterBtn = () => {
     const b = el('<button class="act ghost grow">🖨 Print roster</button>');
     b.onclick = () => { printAs('roster-print'); window.print(); };
@@ -987,10 +987,10 @@ export async function leadView(eventId, part) {
   const drawCode = (e) => {
     clear(qrCard);
     if (e.is_over && !e.checked_in_count) {
-      qrCard.append(el(`<p class="muted">${closed}</p>`), printRosterBtn());
+      qrCard.append(el(`<p class="muted">${CHECKIN_CLOSED}</p>`), printRosterBtn());
       return;
     }
-    if (e.is_over) qrCard.append(el(`<p class="muted">${closed} Anyone still here can scan it to check out.</p>`));
+    if (e.is_over) qrCard.append(el(`<p class="muted">${CHECKIN_CLOSED} Anyone still here can scan it to check out.</p>`));
     else qrCard.append(el('<p class="muted small">For people arriving: they scan this code with their phone\'s camera to check in.</p>'));
     const qrBox = el('<div class="qr on-print"></div>');
     const qrImg = el('<img alt="Check-in QR code">');
@@ -1148,7 +1148,7 @@ function rsvpRow(eventId, r) {
   else if (r.has_participated) name.append(el('<span class="pill muted">came</span>'));
   // Somebody scanned their code and they have not checked in themselves: they are
   // here, which is exactly when an organizer wants to know it.
-  else if (r.is_attested) name.append(el('<span class="pill attested" title="Someone here scanned their code">✅ seen</span>'));
+  else if (r.is_attested) name.append(el('<span class="pill green" title="Someone here scanned their code">✅ seen</span>'));
   mid.append(name);
   // Their waiver: signed as they check in (the roster above says when), so until then, that.
   if (!r.is_checked_in && !r.has_participated) mid.append(el('<div class="muted small">Signs the waiver when they check in</div>'));
@@ -1179,7 +1179,7 @@ function rsvpRow(eventId, r) {
 // (printedFrom). Drawn with the roster, so it is the screen's own at the moment it prints.
 function rosterSheet(sheet, e, r) {
   const day = fmtDate(e.starts_at);
-  const at = (iso) => (fmtDate(iso) === day ? fmtTime(iso) : fmtDateTime(iso));
+  const at = (iso) => fmtAt(iso, day);
   const rows = [...r.participations].reverse().map((p) => `<tr>
       <td>${esc(p.user.display_name)}</td>
       <td>${esc(at(p.checked_in_at))}</td>

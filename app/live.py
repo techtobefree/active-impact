@@ -89,7 +89,8 @@ def listen() -> None:
 
 async def changes(channel: str, key: int):
     """Yield once at once (the screen catches up), then once per change on
-    (channel, key); changes that come together are one."""
+    (channel, key); changes that come together are one. The listener listens first."""
+    await asyncio.to_thread(listen)
     sub = (asyncio.get_running_loop(), asyncio.Event())
     with _lock:
         _streams.setdefault((channel, key), set()).add(sub)

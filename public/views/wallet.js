@@ -51,14 +51,15 @@ function ledgerRow(e) {
   </div>`);
 }
 
-// Something I claimed (claimant view). Settled on arrival, so there is nothing
-// to chase and nothing to cancel — the row is a receipt (T11).
-function myClaimRow(c) {
+// Something I claimed (claimant view), or with `who` somebody's claim on one of my offers
+// (incomingRow). Settled on arrival, so there is nothing to chase and nothing to cancel:
+// the row is a receipt (T11).
+function myClaimRow(c, who = '') {
   const item = c.item || {};
   return el(`<div class="card row" style="align-items:flex-start">
     <div class="grow">
       <div><a href="#/catalog/${esc(item.id)}">${esc(item.title || 'Item')}</a></div>
-      <div class="muted small">${c.price_tokens === 0 ? 'free' : esc(c.price_tokens) + ' 🪙 spent'}${c.decided_at ? ' · ' + esc(fmtDateTime(c.decided_at)) : ''}</div>
+      <div class="muted small">${who ? who + ' · ' : ''}${c.price_tokens === 0 ? 'free' : esc(c.price_tokens) + ' 🪙 spent'}${c.decided_at ? ' · ' + esc(fmtDateTime(c.decided_at)) : ''}</div>
     </div>
     ${c.status === 'redeemed' ? '' : `<div class="stack center" style="gap:.4rem">${statusPill(c.status)}</div>`}
   </div>`);
@@ -68,18 +69,10 @@ function myClaimRow(c) {
 // refuse a claim on a listing I have not withdrawn (T6), and the tokens are
 // already gone rather than owed to me (T4).
 function incomingRow(c) {
-  const item = c.item || {};
   const claimant = c.claimant;
-  const who = claimant
+  return myClaimRow(c, claimant
     ? `<a href="#/u/${esc(claimant.id)}">${esc(claimant.display_name)}</a>`
-    : '<span class="muted">someone</span>';
-  return el(`<div class="card row" style="align-items:flex-start">
-    <div class="grow">
-      <div><a href="#/catalog/${esc(item.id)}">${esc(item.title || 'Item')}</a></div>
-      <div class="muted small">${who} · ${c.price_tokens === 0 ? 'free' : esc(c.price_tokens) + ' 🪙 spent'}${c.decided_at ? ' · ' + esc(fmtDateTime(c.decided_at)) : ''}</div>
-    </div>
-    ${c.status === 'redeemed' ? '' : `<div class="stack center" style="gap:.4rem">${statusPill(c.status)}</div>`}
-  </div>`);
+    : '<span class="muted">someone</span>');
 }
 
 function label(text) { return el(`<div class="section-label">${esc(text)}</div>`); }
@@ -149,7 +142,7 @@ export async function walletView() {
 
   // ---- what I claimed (claimant) ----
   const mineNodes = mine.length
-    ? mine.map(myClaimRow)
+    ? mine.map((c) => myClaimRow(c))
     : [emptyState('You haven’t claimed anything yet.')];
 
   // ---- what people claimed from me (poster) ----

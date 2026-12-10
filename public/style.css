@@ -233,9 +233,8 @@ dialog.ask-name label { margin-top: 0; }
 .scanner-hint { position: relative; color: #fff; text-align: center; margin: 0; text-shadow: 0 1px 3px rgba(0, 0, 0, .8); }
 .scanner .act { position: relative; max-width: 320px; }
 
-/* Asserted vs attested presence. Neutral wording both ways — self-reported is a
-   legitimate outcome, not a failure (CHECKIN_PROOF.md §7.3). */
-.pill.attested { background: color-mix(in srgb, var(--green) 18%, transparent); color: var(--green); }
+/* Asserted presence, beside attested's .pill.green. Neutral wording both ways: checking in on
+   your own is a legitimate outcome, not a failure (CHECKIN_PROOF.md §7.3). */
 .pill.asserted { background: color-mix(in srgb, var(--muted) 15%, transparent); color: var(--muted); }
 
 /* ---- bottom nav ---- */
@@ -406,7 +405,7 @@ dialog.ask-name label { margin-top: 0; }
   .sign > h1 { order: -2; font-size: 30pt; }
   .sign > .meta-slot { order: -1; margin-top: 12pt !important; }
   .sign .meta { align-items: center; gap: 4pt; }
-  .sign .meta .tag { display: block; }
+  .sign .meta .tag, .roster-print .meta .tag { display: block; }
   .sign .meta .tag, .sign .meta a { font-size: 15pt; }
   .sign .card { flex: 0 1 auto; min-height: 0; width: 100%; display: flex; flex-direction: column; align-items: center; }
   .sign .qr { padding: 0; margin-top: 22pt !important; flex: 0 1 5in; min-height: 0; }
@@ -422,7 +421,6 @@ dialog.ask-name label { margin-top: 0; }
      head again on each page; the sign's code and words out of it, and out of the sign, it. */
   .sign .roster-sheet, .roster-print .qr, .roster-print .sign-words { display: none !important; }
   .roster-print > h1 { margin-bottom: 4pt; }
-  .roster-print .meta .tag { display: block; }
   .roster-sheet table { width: 100%; border-collapse: collapse; font-size: 10pt; margin-top: 10pt; }
   .roster-sheet th, .roster-sheet td { text-align: left; padding: 3pt 6pt 3pt 0; border-bottom: .5pt solid #000; vertical-align: top; }
   .roster-sheet tr { break-inside: avoid; }

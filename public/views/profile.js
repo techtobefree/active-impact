@@ -2,7 +2,7 @@
 import { api, currentUser, getToken, setSession, clearSession, clearReturn } from '../api.js';
 import {
   el, esc, mount, addForm, avatarEl, spinner, toast, toastErr,
-  fmtDate, fmtDateTime, fmtTime, fmtDuration, emptyState, errMessage, isStandalone, doInstall, TOKEN_RULE, boxId,
+  fmtDate, fmtAt, fmtDuration, nameProblem, emptyState, errMessage, isStandalone, doInstall, TOKEN_RULE, boxId,
   printedFrom, keptThere,
 } from '../ui.js';
 import { refresh, refreshMe } from '../app.js';
@@ -65,7 +65,7 @@ function myServiceSection(me) {
 // the tokens, as the wallet words them; and who led it, the project's organizers.
 function serviceCard({ event, leaders, checkIns }) {
   const day = fmtDate(event.starts_at);
-  const at = (iso) => (fmtDate(iso) === day ? fmtTime(iso) : fmtDateTime(iso));
+  const at = (iso) => fmtAt(iso, day);
   const each = checkIns.map((p) => {
     const how = p.auto_checked_out ? ', at the planned end, by the app' : '';
     const times = p.checked_out_at
@@ -243,10 +243,8 @@ function guestMe(me) {
     fields: [{
       name: 'display_name', label: 'Your name', value: me.display_name || '',
       validate: (v) => {
-        const c = [...v.trim()].length;
-        if (c < 1) return 'Name is required.';
-        if (c > 60) return 'At most 60 characters.';
-        return null;
+        if (!v.trim()) return 'Name is required.';
+        return nameProblem(v);
       },
     }],
     submit: 'Rename',

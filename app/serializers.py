@@ -115,17 +115,21 @@ def follower_count(project_id: int) -> int:
 
 # ---- events (occurrences) ---------------------------------------------------
 
-def event_is_over(event: dict) -> bool:
-    """Per-EVENT: completed OR now() past starts_at + expected_minutes.
+# An event's planned end, and whether it is over: completed, or now() past that end. SQL
+# over the alias ``e``, every query's that asks (``{IS_OVER} AS is_over``).
+PLANNED_END = "e.starts_at + make_interval(mins => e.expected_minutes)"
+IS_OVER = f"(e.status = 'completed' OR now() > {PLANNED_END})"
 
-    Uses the ``is_over`` column when the row was selected with it; otherwise
-    computes it with one query.
+
+def event_is_over(event: dict) -> bool:
+    """Per-EVENT: IS_OVER. Uses the ``is_over`` column when the row was selected with
+    it; otherwise asks it of the row's own values with one query.
     """
     if "is_over" in event and event["is_over"] is not None:
         return bool(event["is_over"])
     r = db.query_one(
-        "SELECT (%s = 'completed' OR now() > (%s::timestamptz + "
-        "make_interval(mins => %s))) AS over",
+        f"SELECT {IS_OVER} AS over FROM (SELECT %s AS status, %s::timestamptz AS starts_at, "
+        "%s::int AS expected_minutes) e",
         (event["status"], event["starts_at"], event["expected_minutes"]),
     )
     return bool(r["over"])

@@ -385,8 +385,6 @@ def news_for(user_id: int, limit: int, offset: int) -> list[dict]:
 
 def unread_count(user: dict) -> int:
     """Claims on my offers since I last opened the bell: the one watermark."""
-    if not user.get("notify_activity", True):
-        return 0
     row = db.query_one(
         "SELECT COUNT(*) AS c FROM catalog_claims cc "
         "JOIN catalog_items ci ON ci.id = cc.item_id "

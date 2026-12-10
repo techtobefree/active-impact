@@ -11,7 +11,7 @@
 //
 // await nameFirst() -> true to go on with the action, false if they backed out.
 import { api, currentUser, getToken, setSession } from './api.js';
-import { el, esc, errMessage } from './ui.js';
+import { el, esc, errMessage, nameProblem } from './ui.js';
 import { refreshMe } from './app.js';
 
 const unchosen = (me) => !!me && me.is_guest === true && me.name_chosen !== true;
@@ -52,7 +52,7 @@ function askName(madeUp) {
       if (choice === 'cancel') { done(false); return; }
       const name = choice === 'keep' ? madeUp : input.value.trim();
       if (!name) { say(`Put your name, or keep ${madeUp}.`); input.focus(); return; }
-      if ([...name].length > 60) { say('At most 60 characters.'); input.focus(); return; }
+      if (nameProblem(name)) { say(nameProblem(name)); input.focus(); return; }
       for (const b of form.querySelectorAll('button')) b.disabled = true;
       try {
         const me = await api('/me', { method: 'PATCH', body: { display_name: name } });

@@ -33,6 +33,19 @@ export function fmtDate(iso) {
   const d = new Date(iso);
   return isNaN(d) ? '' : DATE.format(d);
 }
+// A time on `day` (an event's, fmtDate) said without its date; on another day, with it.
+export function fmtAt(iso, day) {
+  return fmtDate(iso) === day ? fmtTime(iso) : fmtDateTime(iso);
+}
+
+// ---- an event's check-in ----
+// Open from checkin_opens_at (the server's: shortly before the start) until the event is over.
+export const checkinOpen = (ev) => Date.now() >= new Date(ev.checkin_opens_at);
+export const CHECKIN_CLOSED = 'This event is over, so check-in is closed.';
+
+// ---- a person's name ----
+// At most 60 characters, as the server takes it (users.MeUpdate): what is wrong, or null.
+export const nameProblem = (v) => ([...v.trim()].length > 60 ? 'At most 60 characters.' : null);
 export function fmtDuration(mins) {
   if (mins == null) return '';
   const h = Math.floor(mins / 60), m = mins % 60;
@@ -99,7 +112,7 @@ export function fmtTokens(n) {
 export function fmtCheckout(o, { you = false, day = null } = {}) {
   const got = `${fmtDuration(o.minutes)}, ${fmtTokens(o.tokens_awarded || 0)}`;
   const sameDay = day && fmtDate(o.checked_out_at) === day;
-  const when = sameDay ? fmtTime(o.checked_out_at) : fmtDateTime(o.checked_out_at);
+  const when = fmtAt(o.checked_out_at, day);
   if (o.auto_checked_out) return `You hadn't checked out, so the app did it for you at ${when}, the event's planned end: ${got}.`;
   return `${you ? 'You checked out' : 'Checked out'} ${sameDay ? 'at ' : ''}${when}: ${got}.`;
 }

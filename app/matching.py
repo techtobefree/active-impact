@@ -13,7 +13,7 @@ Nothing here writes; ``resolve_event`` is a pure read that returns
 """
 from __future__ import annotations
 
-from app import db
+from app import db, serializers
 
 # --- constants (FEED.md §4; the single source of truth) ----------------------
 
@@ -29,7 +29,7 @@ _SIGNALS = (("checked_in", "checked_in"), ("participated", "participated"), ("rs
 # An event's LIVE WINDOW: open for collecting photos.
 _IN_WINDOW = (
     f"now() >= e.starts_at - interval '{WINDOW_BEFORE}' AND "
-    f"now() <= e.starts_at + make_interval(mins => e.expected_minutes) "
+    f"now() <= {serializers.PLANNED_END} "
     f"+ interval '{WINDOW_AFTER}'"
 )
 
@@ -57,7 +57,7 @@ SELECT * FROM (
            e.starts_at, e.location_text,
            {_KM} AS distance_km,
            (now() BETWEEN e.starts_at
-                      AND e.starts_at + make_interval(mins => e.expected_minutes)) AS in_progress,
+                      AND {serializers.PLANNED_END}) AS in_progress,
            abs(extract(epoch FROM (now() - e.starts_at))) AS time_delta,
            EXISTS (SELECT 1 FROM participations pa WHERE pa.event_id = e.id
                    AND pa.user_id = %s AND pa.checked_out_at IS NULL) AS checked_in,

@@ -36,23 +36,12 @@ DEFAULT_WAIVER = (
     "events.)"
 )
 
-# A not-over event: still open AND now() has not passed starts_at + expected.
-# (Complement of is_over.) Uses the alias ``e`` -- every query below binds it.
-_NOT_OVER = (
-    "(e.status <> 'completed' AND "
-    "now() <= e.starts_at + make_interval(mins => e.expected_minutes))"
-)
 # An event still live FOR THE CALLER (alias ``e``; one %s, their user id): not
 # over, or over while they are still checked in, so their feed keeps the card
 # that offers their Check out.
 _LIVE_FOR_ME = (
-    f"({_NOT_OVER} OR EXISTS (SELECT 1 FROM participations op "
+    f"(NOT {serializers.IS_OVER} OR EXISTS (SELECT 1 FROM participations op "
     "WHERE op.event_id = e.id AND op.user_id = %s AND op.checked_out_at IS NULL))"
-)
-# is_over as a selectable expression (alias ``e``).
-_IS_OVER_EXPR = (
-    "(e.status = 'completed' OR "
-    "now() > e.starts_at + make_interval(mins => e.expected_minutes))"
 )
 
 
@@ -269,7 +258,7 @@ def insert_event(c, project_id: int, location_text: str, starts_at, expected_min
 def _events_for_project(project_id: int) -> list[dict]:
     """All events of a project, each with an is_over flag, chronological."""
     return db.query(
-        f"SELECT *, {_IS_OVER_EXPR} AS is_over FROM events e "
+        f"SELECT *, {serializers.IS_OVER} AS is_over FROM events e "
         "WHERE e.project_id = %s ORDER BY e.starts_at, e.id",
         (project_id,),
     )
@@ -418,7 +407,7 @@ def list_projects(
     event_map = {
         e["id"]: e
         for e in db.query(
-            f"SELECT *, {_IS_OVER_EXPR} AS is_over FROM events e WHERE e.id = ANY(%s)",
+            f"SELECT *, {serializers.IS_OVER} AS is_over FROM events e WHERE e.id = ANY(%s)",
             (event_ids,),
         )
     } if event_ids else {}

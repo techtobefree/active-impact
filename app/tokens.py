@@ -178,7 +178,7 @@ def do_checkout(c, participation: dict, actor_user_id: int | None = None,
 # if that came later (an event moved earlier), so it is never negative.
 _OPEN = (
     "SELECT p.id, p.user_id, p.checked_in_at, p.event_id, e.project_id, e.expected_minutes, pr.title, "
-    "       GREATEST(p.checked_in_at, e.starts_at + make_interval(mins => e.expected_minutes)) AS ends_at, "
+    f"       GREATEST(p.checked_in_at, {serializers.PLANNED_END}) AS ends_at, "
     "       now() AS now "
     "FROM participations p JOIN events e ON e.id = p.event_id JOIN projects pr ON pr.id = e.project_id "
     "WHERE p.checked_out_at IS NULL "

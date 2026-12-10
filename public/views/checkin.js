@@ -20,7 +20,7 @@
 import { api } from '../api.js';
 import {
   el, mount, esc, spinner, toast, toastErr, errMessage, fmtDate, fmtDateTime, fmtDuration, placeTag, keptHere,
-  fmtTokens, fmtCheckout, TOKEN_RULE,
+  fmtTokens, fmtCheckout, TOKEN_RULE, checkinOpen, CHECKIN_CLOSED,
 } from '../ui.js';
 import { scanQR, parseScan } from '../scan.js';
 import { nameFirst } from '../name.js';
@@ -153,7 +153,7 @@ function renderAgree(container, event, waiver, project, post, {
   label = 'I agree, check me in',
 } = {}) {
   container.replaceChildren();
-  if (Date.now() < new Date(event.checkin_opens_at)) {
+  if (!checkinOpen(event)) {
     container.append(
       el(`<p>Check-in opens <strong>${esc(fmtDateTime(event.checkin_opens_at))}</strong>, shortly before the event starts.</p>`),
       el('<p class="muted">Check in when you get there. You can read the waiver now.</p>'),
@@ -254,7 +254,7 @@ function renderOver(container, project, event) {
   container.replaceChildren();
   const outs = event.my_checkouts || [];
   if (!outs.length) {
-    container.append(el('<p class="muted">This event is over, so check-in is closed.</p>'), links(project, event));
+    container.append(el(`<p class="muted">${CHECKIN_CLOSED}</p>`), links(project, event));
     return;
   }
   container.append(el('<div class="banner info center"><strong>✅ This event is over. Thanks for coming!</strong></div>'));

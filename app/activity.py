@@ -110,10 +110,8 @@ def unread_count(viewer: dict) -> int:
     """Notifiable activity from my followees since I last opened the bell (S6).
 
     Derived, never stored: no fan-out table to backfill, and the badge cannot
-    disagree with the list it opens. The switch is off ⇒ nothing is unread.
+    disagree with the list it opens.
     """
-    if not viewer.get("notify_activity", True):
-        return 0
     row = db.query_one(
         "SELECT COUNT(*) AS c FROM activities a "
         "WHERE a.user_id IN (SELECT followee_id FROM user_follows WHERE follower_id = %s) "

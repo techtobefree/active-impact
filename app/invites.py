@@ -54,7 +54,7 @@ def _event(event_id: int) -> dict:
     """The event plus its project's title -- everything a notification needs -- and
     what says whether it is over."""
     row = db.query_one(
-        "SELECT e.id, e.project_id, e.starts_at, e.status, e.expected_minutes, p.title "
+        f"SELECT e.id, e.project_id, e.starts_at, {serializers.IS_OVER} AS is_over, p.title "
         "FROM events e JOIN projects p ON p.id = e.project_id WHERE e.id = %s",
         (event_id,),
     )
@@ -217,8 +217,6 @@ def for_user(user_id: int, limit: int, offset: int) -> list[dict]:
 def unread_count(user: dict) -> int:
     """Invitations since I last opened the bell. Same watermark as activity, so
     the badge stays one number over two sources."""
-    if not user.get("notify_activity", True):
-        return 0
     row = db.query_one(
         "SELECT COUNT(*) AS c FROM invites WHERE invitee_id = %s "
         "AND (%s::timestamptz IS NULL OR created_at > %s::timestamptz)",
