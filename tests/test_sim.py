@@ -156,24 +156,44 @@ def test_time_moves_to_a_time_exactly(world, monkeypatch, capsys):
         await asyncio.sleep(61)  # the pages take over a minute to reload
 
     monkeypatch.setattr(world.people, "reload", slow)
+    began = time.time()
     assert W.main(["advance", ten.strftime("%Y-%m-%dT%H:%M")]) == 0
+    ended = time.time()
     assert "(10:00 AM in America/Chicago)" in capsys.readouterr().out
     monkeypatch.setattr(world.people, "reload", real)
-    assert abs(world.db_now() - ten.timestamp() - 61) < 5
+    moved = ten.timestamp() - world.clock.offset  # the real moment its clock read 10:00
+    assert began <= moved <= ended - 61  # before the pages' minute, which it then ran on through
+    assert_the_apps_clock_is_the_worlds(world)
+    before, offset = world.now(), world.clock.offset
     assert W.main(["advance", ten.strftime("%Y-%m-%dT%H:%M")]) == 0  # past now: nothing moves
-    assert "(10:01 AM in America/Chicago)" in capsys.readouterr().out
+    assert world.clock.offset == offset
+    out = capsys.readouterr().out
+    assert any(f"world time is now {t}\n" in out for t in (before, world.now()))
+
+
+def assert_the_apps_clock_is_the_worlds(w):
+    """The app's now(), read from the world's database, is the world's clock at that moment:
+    exact, however long the database takes to answer."""
+    before = w.clock()
+    assert before <= w.db_now() <= w.clock()
 
 
 def test_a_world_begins_at_the_time_it_is_given(tmp_path):
-    """A run begins at its first event's time, on the cast's clock unless the time says."""
+    """A run begins at its first event's time, on the cast's clock unless the time says, and
+    runs on from it in real seconds while it starts, however long that takes."""
     at = W.when("2026-12-09T08:30")
     assert at == datetime(2026, 12, 9, 8, 30, tzinfo=ZoneInfo("America/Chicago")).timestamp()
     assert W.when("2026-12-09T08:30+00:00") == at - 6 * 3600
-    w = start(tmp_path, cast_in(tmp_path / "cast"), at)
+    w = W.World(tmp_path, cast_in(tmp_path / "cast"), start=at)
+    assert abs(w.began - at) < 1
+    assert w.now() == "Wed Dec 09 2026 14:30 UTC (8:30 AM in America/Chicago)"
+    offset = w.clock.offset
+    w.start()
     try:
-        assert abs(w.began - at) < 1  # and runs on in real seconds while it starts
-        assert abs(w.db_now() - w.clock()) < 5
-        assert "World time: Wed Dec 09 2026 14:30 UTC (8:30 AM in America/Chicago)" in w.status()
+        assert w.clock.offset == offset
+        assert_the_apps_clock_is_the_worlds(w)
+        before, status = w.now(), w.status()
+        assert any(f"World time: {t}\n" in status for t in (before, w.now()))
     finally:
         stop(w)
 
