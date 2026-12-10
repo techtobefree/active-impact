@@ -42,6 +42,7 @@ their locks, with hashes. A version moves by the command each lock's header name
 ```bash
 . .venv/bin/activate
 docker compose up -d postgres
+(cd sim && npm install)               # once: the sim's tests give an Android phone its QR reader (sim/README.md)
 python -m pytest -q                   # auth, ledger invariants, check-in, event matching, locations, social, all domains
 python scripts/smoke.py http://localhost:8000   # end-to-end happy-path probe (real HTTP)
 ```
