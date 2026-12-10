@@ -95,22 +95,52 @@ def user_public(row: dict) -> dict:
     }
 
 
+def cover_image_maps(entity: str, entity_ids: list[int]) -> dict[int, int]:
+    """Each entity's cover, its primary image, else the first by id: {entity_id: image id}
+    for those with one, in one query however many."""
+    if not entity_ids:
+        return {}
+    return {
+        r["entity_id"]: r["id"]
+        for r in db.query(
+            "SELECT DISTINCT ON (entity_id) entity_id, id FROM images "
+            "WHERE entity = %s AND entity_id = ANY(%s) "
+            "ORDER BY entity_id, is_primary DESC, id ASC",
+            (entity, entity_ids),
+        )
+    }
+
+
 def cover_image_id(entity: str, entity_id: int) -> int | None:
-    """The entity's cover: its primary image, else the first by id."""
-    r = db.query_one(
-        "SELECT id FROM images WHERE entity=%s AND entity_id=%s "
-        "ORDER BY is_primary DESC, id ASC LIMIT 1",
-        (entity, entity_id),
-    )
-    return r["id"] if r else None
+    return cover_image_maps(entity, [entity_id]).get(entity_id)
+
+
+def follower_count_maps(project_ids: list[int]) -> dict[int, int]:
+    """Each project's follower count, in one query however many."""
+    counts = {
+        r["project_id"]: int(r["c"])
+        for r in db.query(
+            "SELECT project_id, COUNT(*) AS c FROM follows WHERE project_id = ANY(%s) "
+            "GROUP BY project_id",
+            (project_ids,),
+        )
+    }
+    return {pid: counts.get(pid, 0) for pid in project_ids}
 
 
 def follower_count(project_id: int) -> int:
-    return int(
-        db.query_one(
-            "SELECT COUNT(*) AS c FROM follows WHERE project_id=%s", (project_id,)
-        )["c"]
-    )
+    return follower_count_maps([project_id])[project_id]
+
+
+def project_state_maps(project_ids: list[int]) -> dict[int, dict]:
+    """Batch what project_card overlays onto a project row (no N+1, as event_state_maps):
+    {project_id: {cover_image_id, follower_count}}."""
+    covers = cover_image_maps("project", project_ids)
+    followers = follower_count_maps(project_ids)
+    return {
+        pid: {"cover_image_id": covers.get(pid), "follower_count": followers[pid]}
+        for pid in project_ids
+    }
 
 
 # ---- events (occurrences) ---------------------------------------------------
@@ -148,7 +178,7 @@ def checkin_opens_at(event: dict) -> datetime:
 def event_state_maps(event_ids: list[int], user_id: int) -> dict[int, dict]:
     """Batch per-event/per-user action state for a set of event ids (no N+1).
 
-    Returns {event_id: {checked_in_count, came_count, minutes_volunteered, going_count,
+    Returns {event_id: {cover_image_id, checked_in_count, came_count, minutes_volunteered, going_count,
     record_count, records, my_rsvp, my_open_participation, my_checkouts,
     my_minutes_here, am_leader}} -- exactly the fields event_card overlays onto an event row.
 
@@ -161,6 +191,7 @@ def event_state_maps(event_ids: list[int], user_id: int) -> dict[int, dict]:
     if not event_ids:
         return {}
     record_map = event_record_maps(event_ids, user_id)
+    covers = cover_image_maps("event", event_ids)
     turnout = {
         r["event_id"]: {
             "checked_in_count": int(r["here"]),
@@ -237,6 +268,7 @@ def event_state_maps(event_ids: list[int], user_id: int) -> dict[int, dict]:
     }
     return {
         eid: {
+            "cover_image_id": covers.get(eid),
             **turnout.get(eid, nobody),
             "going_count": going.get(eid, 0),
             "my_rsvp": rsvp_map.get(eid),
@@ -273,7 +305,7 @@ def event_card(event: dict | None, state: dict) -> dict | None:
         "status": event["status"],
         "is_over": event_is_over(event),
         "checkin_opens_at": checkin_opens_at(event),
-        "cover_image_id": cover_image_id("event", event["id"]),
+        "cover_image_id": st["cover_image_id"],
         # Turnout: who is here now, and who came and their hours together.
         "checked_in_count": int(st["checked_in_count"]),
         "came_count": st["came_count"],
@@ -305,7 +337,6 @@ def event_detail(event: dict | None, state: dict, am_leader: bool) -> dict | Non
         # what a record's GPS will be matched against (FEED.md F6).
         card["lat"] = event["lat"]
         card["lon"] = event["lon"]
-        card["cover_image_id"] = cover_image_id("event", eid)
         card["image_ids"] = [
             r["id"]
             for r in db.query(
@@ -319,18 +350,18 @@ def event_detail(event: dict | None, state: dict, am_leader: bool) -> dict | Non
     return card
 
 
-def project_card(project: dict, event: dict | None) -> dict:
+def project_card(project: dict, event: dict | None, state: dict) -> dict:
     """Feed card: the durable project + ONE embedded event_card (or null).
 
     ``event`` is the already-assembled event_card dict for the relevant occurrence
-    (soonest not-over for `upcoming`, most-recent for `past`), or None.
+    (soonest not-over for `upcoming`, most-recent for `past`), or None; ``state``
+    is the project's from ``project_state_maps``.
     """
-    pid = project["id"]
     return {
-        "id": pid,
+        "id": project["id"],
         "title": project["title"],
-        "cover_image_id": cover_image_id("project", pid),
-        "follower_count": follower_count(pid),
+        "cover_image_id": state["cover_image_id"],
+        "follower_count": state["follower_count"],
         "event": event,
     }
 
@@ -376,23 +407,6 @@ def record_cheer_maps(record_ids: list[int], user_id: int) -> dict[int, dict]:
         rid: {"cheer_count": int(counts.get(rid, 0)), "i_cheered": rid in mine}
         for rid in record_ids
     }
-
-
-def record_photo_maps(record_ids: list[int]) -> dict[int, int | None]:
-    """Batch each record's photo (its cover image id) so the feed has no N+1.
-
-    A record has exactly one image; this still applies the cover rule (primary
-    else first by id) for consistency with cover_image_id.
-    """
-    if not record_ids:
-        return {}
-    rows = db.query(
-        "SELECT DISTINCT ON (entity_id) entity_id, id FROM images "
-        "WHERE entity = 'service_record' AND entity_id = ANY(%s) "
-        "ORDER BY entity_id, is_primary DESC, id ASC",
-        (record_ids,),
-    )
-    return {r["entity_id"]: r["id"] for r in rows}
 
 
 def record_event_maps(event_ids: list[int]) -> dict[int, dict]:
@@ -462,7 +476,7 @@ def record_cards(rows: list[dict], user_id: int) -> list[dict]:
         )
     }
     cheer = record_cheer_maps(ids, user_id)
-    photos = record_photo_maps(ids)
+    photos = cover_image_maps("service_record", ids)
     events = record_event_maps([r["event_id"] for r in rows])
     return [
         record_card(

@@ -56,7 +56,9 @@ def resolve(code: str, user: dict = Depends(current_user)):
     event_card = serializers.event_card(event, state)
     return {
         "event": event_card,
-        "project": serializers.project_card(project, event_card),
+        "project": serializers.project_card(
+            project, event_card, serializers.project_state_maps([pid])[pid]
+        ),
         "waiver": current_waiver(pid),
         "my_open_participation": state["my_open_participation"],
     }

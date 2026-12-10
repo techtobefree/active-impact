@@ -292,6 +292,7 @@ def _detail(project_row: dict, user_id: int) -> dict:
         serializers.event_detail(e, state[e["id"]], am_leader)
         for e in (*upcoming, *past)
     ]
+    cover = serializers.cover_image_id("project", pid)
 
     return {
         "id": pid,
@@ -300,8 +301,8 @@ def _detail(project_row: dict, user_id: int) -> dict:
         "owner": serializers.user_brief(project_row["owner_id"]),
         "leaders": leaders(pid),
         "image_ids": image_ids,
-        "cover_image_id": serializers.cover_image_id("project", pid),
-        "primary_image_id": serializers.cover_image_id("project", pid),
+        "cover_image_id": cover,
+        "primary_image_id": cover,
         "waiver": current_waiver(pid),
         "am_leader": am_leader,
         "is_following": _is_following(pid, user_id),
@@ -412,13 +413,15 @@ def list_projects(
         )
     } if event_ids else {}
     state = serializers.event_state_maps(event_ids, uid)
+    proj_state = serializers.project_state_maps(proj_ids)
 
     cards = []
     for r in rows:
         eid = r["event_id"]
         ev = event_map.get(eid) if eid is not None else None
         ev_card = serializers.event_card(ev, state[eid]) if ev is not None else None
-        cards.append(serializers.project_card(proj_map[r["project_id"]], ev_card))
+        pid = r["project_id"]
+        cards.append(serializers.project_card(proj_map[pid], ev_card, proj_state[pid]))
     return cards
 
 

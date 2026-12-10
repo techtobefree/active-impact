@@ -170,7 +170,7 @@ def test_feed_batches_cheer_state(api):
     b_feed = {c["id"]: c for c in b_client.get("/api/service_records").json()}
     assert b_feed[r1["id"]]["i_cheered"] is True and b_feed[r1["id"]]["cheer_count"] == 1
     assert b_feed[r2["id"]]["i_cheered"] is False and b_feed[r2["id"]]["cheer_count"] == 0
-    # photo is batched in too (record_photo_maps) -> each card streams its image
+    # photo is batched in too (cover_image_maps) -> each card streams its image
     assert b_feed[r1["id"]]["photo_image_id"] == r1["photo_image_id"]
     assert b_client.get(f"/api/images/{b_feed[r1['id']]['photo_image_id']}").status_code == 200
     # count is global; i_cheered is per-viewer

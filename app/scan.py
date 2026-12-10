@@ -168,7 +168,9 @@ def resolve(qr_token: str, event_id: int, user: dict = Depends(current_user)):
         "person": person,
         "is_self": person["id"] == user["id"],
         "event": event_card,
-        "project": serializers.project_card(project, event_card),
+        "project": serializers.project_card(
+            project, event_card, serializers.project_state_maps([pid])[pid]
+        ),
         "waiver": current_waiver(pid),
         "my_open_participation": state["my_open_participation"],
         "already_attested": _attested_between(event["id"], user["id"], person["id"]),
