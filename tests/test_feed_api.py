@@ -108,6 +108,49 @@ def test_a_matched_record_geolocates_its_event(register):
     assert _post(guest, lat=NEAR[0], lon=NEAR[1]).json()["event"]["id"] == ev["id"]
 
 
+def test_only_a_photo_from_someone_checked_in_there_pins_the_event(register):
+    """F6: a person's coordinates are not public, and an event's are on its page for anyone.
+    So only someone checked in there pins it (F5): a photo from someone who RSVPed, posted
+    from home the evening before, would make their home the event's place for everyone."""
+    client, _, _ = register("ana")
+    _, ev = _now_event(client)
+    ben, _, _ = register("ben")
+    assert ben.post(f"/api/events/{ev['id']}/rsvp").status_code == 200
+    assert _post(ben, lat=41.5, lon=-70.0).json()["event"]["id"] == ev["id"]
+    seen = _guest_client(client).get(f"/api/events/{ev['id']}").json()
+    assert (seen["lat"], seen["lon"]) == (None, None)
+
+
+def test_an_event_is_pinned_on_the_earth_or_not_at_all(register):
+    """An event's coordinates are a latitude and a longitude, as a record's are: one leader's
+    event pinned at Infinity (JSON as Python reads it) put its page and every photo logged in
+    its window, anyone's, at 500. Each way a leader pins an event refuses it, and pins nothing.
+    (A body carrying Infinity or NaN is refused with a 500 of its own: FastAPI's 422 echoes
+    the input, which JSON cannot write. Its sender's alone.)"""
+    import json
+    from fastapi.testclient import TestClient
+    from app.main import app
+    _c, _u, token = register("ana")
+    client = TestClient(app, raise_server_exceptions=False)
+    client.headers.update({"Authorization": "Bearer " + token})
+    p, ev = _now_event(client)
+    hdr = {"content-type": "application/json"}
+    for bad in ({"lat": 91, "lon": 0}, {"lat": 0, "lon": -181}, "Infinity", "NaN"):
+        coords = {"lat": bad, "lon": bad} if isinstance(bad, str) else bad
+        refused = 422 if isinstance(bad, dict) else 500
+        def body(**more):
+            return json.dumps(more | coords).replace(f'"{bad}"', str(bad))
+        assert client.patch(f"/api/events/{ev['id']}", content=body(), headers=hdr).status_code == refused, bad
+        assert client.post(f"/api/projects/{p['id']}/events", headers=hdr, content=body(
+            location_text="Pier 9", starts_at=ev["starts_at"], expected_minutes=60)).status_code == refused, bad
+        assert client.post("/api/projects", headers=hdr, content=body(
+            title="Off", location_text="Pier 9", starts_at=ev["starts_at"],
+            expected_minutes=60)).status_code == refused, bad
+    assert db.query("SELECT 1 FROM events WHERE lat IS NOT NULL OR lon IS NOT NULL") == []
+    assert client.get(f"/api/events/{ev['id']}").status_code == 200
+    assert _post(_guest_client(client), lat=NEAR[0], lon=NEAR[1]).status_code == 201
+
+
 def test_bootstrap_never_overwrites_a_leaders_coordinates(register):
     client, _, _ = register("ana")
     _, ev = _now_event(client)

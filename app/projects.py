@@ -86,8 +86,8 @@ class ProjectCreate(BaseModel):
     location_text: str
     starts_at: datetime
     expected_minutes: PlannedMinutes
-    lat: float | None = None  # optional: where the event actually is (FEED.md F5)
-    lon: float | None = None
+    lat: locations.Latitude | None = None  # optional: where the event actually is (FEED.md F5)
+    lon: locations.Longitude | None = None
 
     @field_validator("title")
     @classmethod
@@ -146,8 +146,8 @@ class EventCreate(BaseModel):
     location_text: str
     starts_at: datetime
     expected_minutes: PlannedMinutes
-    lat: float | None = None  # optional: where it actually is (FEED.md F5)
-    lon: float | None = None
+    lat: locations.Latitude | None = None  # optional: where it actually is (FEED.md F5)
+    lon: locations.Longitude | None = None
 
     @field_validator("location_text")
     @classmethod

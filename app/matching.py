@@ -143,12 +143,14 @@ def resolve_event(
     return None, None
 
 
-def bootstrap_coords(c, event_id: int, lat: float | None, lon: float | None) -> None:
+def bootstrap_coords(c, event_id: int, user_id: int, lat: float | None, lon: float | None) -> None:
     """Let a matched record geolocate its event, once (FEED.md F5/F-I7).
 
     Leaders will not reliably fill in a map field, so the first person who checks
-    in and posts a photo pins the event for everyone after them. Guarded on NULL:
-    a leader's own coordinates are never overwritten.
+    in and posts a photo pins the event for everyone after them. Only someone checked
+    in there: an event's coordinates are on its page for anyone, and a person's are
+    not (F6), so a photo from someone who only RSVPed, posted from home, pins nothing.
+    Guarded on NULL: a leader's own coordinates are never overwritten.
 
     The event's LOCATION learns it too (LOCATIONS.md L4), so the knowledge outlives
     this occurrence -- next month's event at the same address is located from the
@@ -160,8 +162,9 @@ def bootstrap_coords(c, event_id: int, lat: float | None, lon: float | None) -> 
 
     row = c.execute(
         "UPDATE events SET lat = %s, lon = %s "
-        "WHERE id = %s AND lat IS NULL AND lon IS NULL RETURNING location_id",
-        (lat, lon, event_id),
+        "WHERE id = %s AND lat IS NULL AND lon IS NULL AND EXISTS (SELECT 1 FROM participations "
+        "  WHERE event_id = %s AND user_id = %s AND checked_out_at IS NULL) RETURNING location_id",
+        (lat, lon, event_id, event_id, user_id),
     ).fetchone()
     if row:
         locations.teach(c, row["location_id"], lat, lon)

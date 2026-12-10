@@ -57,8 +57,8 @@ class EventUpdate(BaseModel):
     starts_at: datetime | None = None
     location_text: str | None = None
     expected_minutes: PlannedMinutes | None = None
-    lat: float | None = None
-    lon: float | None = None
+    lat: locations.Latitude | None = None
+    lon: locations.Longitude | None = None
 
     @field_validator("location_text")
     @classmethod

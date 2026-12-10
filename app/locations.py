@@ -13,12 +13,21 @@ only code that writes ``locations``.
 """
 from __future__ import annotations
 
+from typing import Annotated
+
 from fastapi import APIRouter, Depends, Query
+from pydantic import Field
 
 from app import db
 from app.auth import current_user
 
 router = APIRouter()
+
+# A place on the earth, as every body that pins one takes it (an event's, a record's): a
+# number in range, else 422. Never Infinity or NaN, which JSON as Python reads it carries and
+# which, pinned on one event, put every photo logged in its window and its page at 500.
+Latitude = Annotated[float, Field(ge=-90, le=90)]
+Longitude = Annotated[float, Field(ge=-180, le=180)]
 
 SUGGEST_LIMIT = 10
 

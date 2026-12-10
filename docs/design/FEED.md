@@ -33,7 +33,7 @@ people log service the cards change — the feed is alive.
 | **F2** | **Home (`#/`) is the projects feed.** The standalone record feed view is deleted; `GET /projects` (scopes `upcoming`/`past`/`mine`, unchanged) is *the* feed. | "Collapse it down into one." One endpoint, one ordering, one mental model — and no new feed machinery to maintain. |
 | **F3** | **One card, not two.** A project card renders the project *and* up to **2** most recent records for its embedded event, inline — same card, no nested card chrome. | The founder's "I don't want a double card." |
 | **F4** | **The server guesses the event** at log time — check-in, then RSVP, then GPS + time (§4). The client may also state it outright (logging from an event page). | "We may not always know which event… hopefully we can look at their GPS and the time of day." |
-| **F5** | **Events carry optional coordinates** (`events.lat/lon`), set by a leader ("use my location") **or bootstrapped**: when a record matches an event by a non-geo signal and carries GPS, an event with no coordinates adopts them. | Leaders will not reliably fill in a map field. The first checked-in volunteer's phone geolocates the event for everyone after them, for free. |
+| **F5** | **Events carry optional coordinates** (`events.lat/lon`), set by a leader ("use my location") **or bootstrapped**: when a record's author is checked in at its event and the record carries GPS, an event with no coordinates adopts them. Only someone checked in there: an event's coordinates are on its page for anyone (F6), and a photo from someone who only RSVPed may be posted from home. | Leaders will not reliably fill in a map field. The first checked-in volunteer's phone geolocates the event for everyone after them, for free. |
 | **F6** | **Coordinates are matching inputs, never published.** A record's `lat/lon` appear in **no** read shape. An event's appear only in `event_detail` (so its leader can see/edit them). | A photo caption is public; a person's coordinates are not. Deliberate asymmetry. |
 | **F7** | **An unmatched record is still saved** — `event_id NULL`. It appears on its author's own log (Me / their profile) and on its own detail page, where the author can **attach** it to an event later. It does **not** appear in the global feed. | Never lose someone's photo; never invent an association we do not believe. The global feed is the projects feed (F2) — a record with no project has no place in it. |
 | **F8** | **The log screen shows where the post is going, before posting** — "Posting to *Riverside Cleanup*" with a **change** link, or a picker when nothing matched. | Turns F4's guess into something the person can correct in one tap, and turns F7's fallback from a dead end into a choice. |
@@ -103,8 +103,9 @@ ORDER BY (now() BETWEEN e.starts_at AND e.starts_at + make_interval(mins => e.ex
 Signals 2–4 need no GPS at all, which matters: they carry the common case
 (a volunteer who checked in) without asking anyone for a location permission.
 
-**Bootstrap (F5):** when the winner came from 1–4, the record carries GPS, and the
-event has no coordinates, the event adopts the record's — one `UPDATE … WHERE lat
+**Bootstrap (F5):** when the author is checked in at the winner (an open
+participation, however it won), the record carries GPS, and the event has no
+coordinates, the event adopts the record's — one `UPDATE … WHERE lat
 IS NULL`, in the same transaction.
 
 **Constants** (`app/matching.py`, single source of truth):

@@ -22,6 +22,7 @@ from app import activity, db, matching, serializers
 from app.auth import current_user
 from app.deps import Page, api_error, pagination
 from app.images import decode_image_payload
+from app.locations import Latitude, Longitude
 
 router = APIRouter()
 
@@ -46,8 +47,8 @@ class RecordCreate(BaseModel):
     content_type: str
     data_base64: str
     event_id: int | None = None
-    lat: float | None = None
-    lon: float | None = None
+    lat: Latitude | None = None
+    lon: Longitude | None = None
 
     @field_validator("caption")
     @classmethod
@@ -55,20 +56,6 @@ class RecordCreate(BaseModel):
         v = v.strip()
         if not (1 <= len(v) <= CAPTION_MAX):
             raise ValueError(f"caption must be 1-{CAPTION_MAX} characters")
-        return v
-
-    @field_validator("lat")
-    @classmethod
-    def _v_lat(cls, v: float | None) -> float | None:
-        if v is not None and not (-90 <= v <= 90):
-            raise ValueError("lat must be between -90 and 90")
-        return v
-
-    @field_validator("lon")
-    @classmethod
-    def _v_lon(cls, v: float | None) -> float | None:
-        if v is not None and not (-180 <= v <= 180):
-            raise ValueError("lon must be between -180 and 180")
         return v
 
 
@@ -147,9 +134,9 @@ def create_record(body: RecordCreate, user: dict = Depends(current_user)):
             "VALUES ('service_record', %s, %s, %s, %s, %s, true) RETURNING id",
             (rec["id"], body.content_type, data, len(data), uid),
         ).fetchone()
-        # A record that found its event by other means also geolocates it, once.
-        if event_id is not None and reason != "nearby":
-            matching.bootstrap_coords(c, event_id, body.lat, body.lon)
+        # A record from someone checked in at its event also geolocates it, once.
+        if event_id is not None:
+            matching.bootstrap_coords(c, event_id, uid, body.lat, body.lon)
         # …and it is something my followers should see (SOCIAL.md S2).
         activity.record(c, "logged", uid, event_id=event_id, record_id=rec["id"])
 
