@@ -323,17 +323,16 @@ def test_the_listener_says_once_that_it_lost_postgres_and_once_that_it_has_it_ag
             raise psycopg.OperationalError("connection refused")
         return real(*a, **k)
 
-    def listening():
-        return db.query("SELECT 1 FROM pg_stat_activity WHERE datname = current_database() "
-                        "AND query LIKE 'LISTEN%%'")
+    def lines():
+        return [r for r in caplog.records if r.name == "live"]
 
     monkeypatch.setattr(psycopg, "connect", connect)
     db.query("SELECT pg_terminate_backend(pid) FROM pg_stat_activity "
              "WHERE datname = current_database() AND query LIKE 'LISTEN%%'")
-    _wait(lambda: refused[0] == 0 and listening(), 10)
-    said = [r for r in caplog.records if r.name == "live"]
+    _wait(lambda: any("has Postgres again" in r.getMessage() for r in lines()), 10)  # once it lands
+    said = lines()
     assert [(r.levelname, r.exc_info is None) for r in said] == [("WARNING", True), ("WARNING", True)], said
-    assert "lost Postgres" in said[0].getMessage() and "again" in said[1].getMessage()
+    assert "lost Postgres" in said[0].getMessage() and "has Postgres again" in said[1].getMessage()
 
 
 # ---- in a browser ------------------------------------------------------------
