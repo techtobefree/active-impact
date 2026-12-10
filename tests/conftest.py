@@ -8,6 +8,7 @@ from __future__ import annotations
 import contextlib
 import os
 import shutil
+import sys
 import threading
 import time
 from datetime import datetime, timedelta, timezone
@@ -41,10 +42,14 @@ def _hold_test_db() -> psycopg.Connection:
             "SELECT application_name FROM pg_locks JOIN pg_stat_activity USING (pid) "
             "WHERE locktype = 'advisory' AND granted AND objid = hashtext(%s)::oid", (key,)
         ).fetchone()
-        pytest.exit(f"{_DBNAME} is in use by another test run ({holder[0] if holder else 'ending'}):"
-                    " wait for it to end, or give this run its own database (TEST_DATABASE_URL)",
-                    returncode=3)
+        print(f"{_DBNAME} is in use by another test run ({holder[0] if holder else 'ending'}): "
+              "wait for it to end, or give this run its own database (TEST_DATABASE_URL)",
+              file=sys.stderr)
+        raise SystemExit(3)
     return conn
+
+
+_held = _hold_test_db()  # held till the run ends
 
 
 def _ensure_test_db() -> None:
@@ -61,22 +66,20 @@ def _ensure_test_db() -> None:
             )
 
 
-from app import auth, db as _db  # noqa: E402
+_ensure_test_db()
+
+from app import db as _db  # noqa: E402
+
+_db.init()  # before the app is imported: alembic's logging setup disables the loggers there are
+
 from fastapi.testclient import TestClient  # noqa: E402
+from app import auth  # noqa: E402
 from app.main import app  # noqa: E402
 
 # A password's hash at bcrypt's least cost, as test suites do (Rails' min_cost, Devise's
 # stretches): production's 12 took 1.7 to 3.8 s a sign-in on a busy box, against a page's 5 s
 # waits. A hash made at any cost still checks (its cost is in it).
 auth.BCRYPT_ROUNDS = 4
-
-
-def pytest_configure(config):
-    """Before any test: this run's hold on its database, which exists and is migrated."""
-    global _held
-    _held = _hold_test_db()  # held till the run ends
-    _ensure_test_db()
-    _db.init()
 
 
 # Child-first order so RESTART IDENTITY CASCADE is clean. audit_log is the renamed
