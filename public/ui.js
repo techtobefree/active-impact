@@ -198,6 +198,7 @@ const ERRORS = {
   price_on_need: "Needs don't have a price.",
   image_too_large: 'Image is too large (max 10 MB).',
   bad_content_type: 'Only JPEG, PNG or WebP images.',
+  out_of_range: 'That number is too big.',
   rate_limited: 'You’re posting a bit fast. Take a short break and try again.',
   not_a_guest: 'You already have an account.',
 };

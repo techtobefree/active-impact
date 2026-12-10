@@ -22,7 +22,9 @@
   validation shape is accepted as-is for malformed bodies.
 - **Status codes**: 400 semantic bad request · 401 auth · 403 permission
   (`not_a_leader`, `not_yours`) · 404 `not_found` · 409 state conflict · 413
-  `image_too_large` · 422 body validation.
+  `image_too_large` · 422 body validation; a body with NaN or Infinity is not JSON, refused
+  as FastAPI refuses any (`json_invalid`), and a number past what its column holds (a price
+  past 2^31) is `out_of_range`, each once for every body (app/main.py).
 - **Pagination**: `?limit=` (default 50, max 100) `&offset=` on every list marked 📄.
 - **Timestamps**: ISO-8601 UTC in JSON; clients render local time.
 

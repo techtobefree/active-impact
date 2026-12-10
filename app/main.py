@@ -8,13 +8,15 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import math
 import os
 import time
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import psycopg
-from fastapi import APIRouter, Depends, FastAPI, Header
+from fastapi import APIRouter, Depends, FastAPI, Header, Request
+from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse, RedirectResponse
 from fastapi.sse import EventSourceResponse, ServerSentEvent
 from fastapi.staticfiles import StaticFiles
@@ -85,6 +87,40 @@ async def _insufficient_balance(request, exc):
     return JSONResponse({"detail": "insufficient_balance"}, status_code=409)
 
 
+@app.exception_handler(psycopg.errors.NumericValueOutOfRange)
+async def _out_of_range(request, exc):
+    """A number past what its column holds (a price past 2^31) is bad input, refused where it
+    reaches the database, which alone knows each column's size: once for every body."""
+    return JSONResponse({"detail": "out_of_range"}, status_code=422)
+
+
+def _finite(value) -> bool:
+    """No NaN or Infinity anywhere in a body as Python parsed it."""
+    if isinstance(value, dict):
+        return all(_finite(v) for v in value.values())
+    if isinstance(value, list):
+        return all(_finite(v) for v in value)
+    return not isinstance(value, float) or math.isfinite(value)
+
+
+async def standard_json(request: Request):
+    """Every body is JSON as the standard has it (RFC 8259), which has no NaN or Infinity, though
+    Python's parser takes both (and a number too big for a double as Infinity). One in a field
+    that refused it went to a 422 that could not be written, as it echoes the input; one in a field
+    that took it, on to a column. Each was a 500. Refused here once for every body, as FastAPI
+    refuses a body that is not JSON."""
+    if "json" not in (request.headers.get("content-type") or ""):
+        return
+    try:
+        body = await request.json()  # as FastAPI read it, kept on the request
+    except ValueError:
+        return  # no JSON at all: the route's own reading says so, if it reads one
+    if not _finite(body):
+        raise RequestValidationError([{
+            "type": "json_invalid", "loc": ("body", 0), "msg": "JSON decode error", "input": {},
+            "ctx": {"error": "NaN and Infinity are not JSON"}}])
+
+
 api = APIRouter(prefix="/api")
 
 
@@ -134,12 +170,13 @@ def health():
 
 # Each module owns full sub-paths (no per-router prefix) so cross-cutting paths
 # like /participations and /claims can live with their domain module. Each of their
-# requests first checks out the check-ins forgotten past their event's end
-# (tokens.auto_checkout), so nothing it reads is still open that should not be.
+# requests first has its body be JSON (standard_json), then checks out the check-ins
+# forgotten past their event's end (tokens.auto_checkout), so nothing it reads is still
+# open that should not be.
 for _domain in (auth_router, users_router, projects_router, events_router, checkin_router,
                 scan_router, tokens_router, catalog_router, images_router, records_router,
                 locations_router, social_router, push_router, invites_router):
-    api.include_router(_domain, dependencies=[Depends(auto_checkout)])
+    api.include_router(_domain, dependencies=[Depends(standard_json), Depends(auto_checkout)])
 
 app.include_router(api)
 
