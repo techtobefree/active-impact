@@ -6,6 +6,7 @@
 # and exit 1, when one fails to come or the box's newest daily backup is over 26 hours old: that is
 # how a dead backup loop is found.
 set -uo pipefail
+umask 077  # what a backup holds is every secret the app keeps (scripts/backup.sh)
 here=${1:-/shared/impact-live/backups} keep=30 bad=0 n=0
 box="$(dirname "$0")/box.sh"
 mkdir -p "$here"

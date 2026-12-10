@@ -102,6 +102,17 @@ def test_a_failed_dump_leaves_no_half_file_and_removes_none(tmp_path):
     assert sorted(os.listdir(d)) == sorted(old + JUNK)  # nothing new, not a part, and all 68 kept
 
 
+def test_a_backup_is_its_owners_alone_to_read(tmp_path):
+    """A backup holds every secret the app keeps (the VAPID private key, each session's token,
+    each password's hash), so only the user who made it reads it: on the box that is root, not
+    every account there."""
+    d = tmp_path / "backups"
+    d.mkdir()
+    r = _backup(tmp_path, d, "daily")
+    assert r.returncode == 0, r.stderr
+    assert (d / r.stdout.strip()).stat().st_mode & 0o077 == 0
+
+
 # ---- scripts/pull-backups.sh, here --------------------------------------------------------------
 
 # ssh as scripts/box.sh calls it: the command, its last argument, run here with the box's
@@ -149,6 +160,16 @@ def test_thirty_dailies_come_home_beside_thirty_five_deploy_backups_after_them(t
     r = _pull(tmp_path, here)
     assert r.returncode == 0, r.stdout + r.stderr
     assert _backups(here) == sorted(dailies + sorted(deploys)[-30:])
+
+
+def test_a_backup_brought_home_is_ours_alone_to_read(tmp_path):
+    """Here as on the box (test_a_backup_is_its_owners_alone_to_read): what a backup holds is
+    every secret the app keeps."""
+    _box(tmp_path, _dailies(1))
+    here = tmp_path / "here"
+    r = _pull(tmp_path, here)
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert [(here / n).stat().st_mode & 0o077 for n in _backups(here)] == [0]
 
 
 def test_one_brought_home_halfway_leaves_no_file_and_the_rest_come(tmp_path):

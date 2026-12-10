@@ -6,6 +6,7 @@
 # kind, counted apart, so deploys never crowd out the dailies, which are the history; it removes no
 # other file.
 set -eu
+umask 077  # a backup holds every secret the app keeps (VAPID key, sessions): root's alone
 f=$(date -u +%Y%m%d-%H%M%S)
 [ "${1:-}" = daily ] && f=$f-daily
 pg_dump -Z 6 -f "$f.sql.gz.part" || { rm -f "$f.sql.gz.part"; exit 1; }  # PGHOST etc. from the service

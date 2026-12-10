@@ -73,7 +73,7 @@ the database into `/opt/active-impact/backups/<UTC time>-daily.sql.gz`, the firs
 starts (after a reboot too, once Postgres is up), then one each 24 hours. Each deploy runs the same
 script in the service before it ships (`<UTC time>.sql.gz`). Each run keeps the newest 30 of each
 kind, counted apart: the daily ones are the history, a deploy's are undo points, and a day of many
-deploys crowds out no daily one. It removes no other file. A dump that fails leaves no file and removes none; the service logs it
+deploys crowds out no daily one. It removes no other file. A backup holds every secret the app keeps (the push keys, each session's token, each password's hash), so it is made, here and on the box, readable by its owner alone (mode 600). A dump that fails leaves no file and removes none; the service logs it
 (`docker compose -f docker-compose.prod.yml logs backup`) and tries again a day later. One now, by
 the service's own loop (its first pass, as it starts):
 
