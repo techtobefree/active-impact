@@ -5,6 +5,10 @@ only public identity. Uses /api/tokens/ledger as a representative guarded
 endpoint for the auth dependency (register/login responses already carry the
 user, so no /me needed).
 """
+import subprocess
+import sys
+from pathlib import Path
+
 from app import db
 
 
@@ -71,6 +75,18 @@ def test_login_ok_and_bad(api):
     bad = api.post("/api/auth/login",
                    json={"email": "erin@example.com", "password": "wrongpass1"})
     assert bad.status_code == 401 and bad.json()["detail"] == "invalid_credentials"
+
+
+def test_a_password_is_hashed_at_bcrypts_12_and_in_the_tests_at_its_least(api):
+    """Production's cost is its own, read from no setting; the tests lower it (conftest), so
+    a sign-in takes milliseconds however busy the box, not seconds against a page's waits."""
+    api.post("/api/auth/register", json={
+        "email": "cost@example.com", "password": "password123", "display_name": "Cost"})
+    assert db.query_one("SELECT password_hash FROM users")["password_hash"].startswith("$2b$04$")
+    app = subprocess.run(
+        [sys.executable, "-c", "from app import auth; print(auth._hash_password('x')[:7])"],
+        cwd=Path(__file__).resolve().parent.parent, capture_output=True, text=True, check=True)
+    assert app.stdout == "$2b$12$\n"
 
 
 def test_login_unknown_user_same_error(api):

@@ -61,9 +61,14 @@ def _ensure_test_db() -> None:
             )
 
 
-from app import db as _db  # noqa: E402
+from app import auth, db as _db  # noqa: E402
 from fastapi.testclient import TestClient  # noqa: E402
 from app.main import app  # noqa: E402
+
+# A password's hash at bcrypt's least cost, as test suites do (Rails' min_cost, Devise's
+# stretches): production's 12 took 1.7 to 3.8 s a sign-in on a busy box, against a page's 5 s
+# waits. A hash made at any cost still checks (its cost is in it).
+auth.BCRYPT_ROUNDS = 4
 
 
 def pytest_configure(config):

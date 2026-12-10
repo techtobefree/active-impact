@@ -23,6 +23,7 @@ router = APIRouter()
 EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
 EMAIL_MAX = 254
 SESSION_TTL = "30 days"
+BCRYPT_ROUNDS = 12  # bcrypt's own default; the tests lower it to its least (tests/conftest.py)
 
 
 def normalize_email(v: str) -> str:
@@ -37,7 +38,7 @@ def normalize_email(v: str) -> str:
 
 def _hash_password(password: str) -> str:
     # bcrypt caps at 72 bytes; truncate defensively so multibyte input can't error.
-    return bcrypt.hashpw(password.encode("utf-8")[:72], bcrypt.gensalt()).decode()
+    return bcrypt.hashpw(password.encode("utf-8")[:72], bcrypt.gensalt(BCRYPT_ROUNDS)).decode()
 
 
 def _check_password(password: str, hashed: str) -> bool:
