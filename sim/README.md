@@ -21,7 +21,7 @@ installed Chrome) and `cd sim && npm install` (an Android phone's BarcodeDetecto
 ```sh
 sim/world start [--at <time>] [--scenario <name>]   # a fresh world; stops any running one first
 sim/world status                # where it is, its database, its time
-sim/world advance <n>d | <n>h   # time passes, whole days or hours (see Time)
+sim/world advance <n>d | <n>h | <time>   # time passes, whole days or hours, or to a time (see Time)
 sim/world stop
 ```
 
@@ -44,8 +44,10 @@ each browser's clock is the world's (Playwright's clock, on the person's own tim
 
 The world's time begins at `--at` (`2026-12-09T08:30`, on America/Chicago's clock unless it names
 its offset), else now, and runs in real seconds. `advance` moves it forward only, by whole days or
-hours: the database's clock and every browser's together, then every open page reloads, as a phone
-opens the app afresh later, and has drawn itself before `advance` answers.
+hours, or to a time as `--at` takes it, there exactly however long the world has run (so
+`sim/smoke`'s 10:00 AM is 10:00 AM on a slow box): the database's clock and every browser's
+together, then every open page reloads, as a phone opens the app afresh later, and has drawn itself
+before `advance` answers with the time it moved to.
 
 ## A person
 

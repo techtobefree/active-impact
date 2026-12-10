@@ -102,7 +102,7 @@ def smoke(day: dt.date):
     act("ken", "look", expect=r'button "✓ Going"')  # check-in opens at 9
 
     step("10 am: both at the park; Rosa holds up the event's code")
-    world("advance", "2h", expect="10:00 AM")
+    world("advance", f"{day}T10:00", expect="10:00 AM")
     act("rosa", "place", "Govalle Park", expect="Rosa is at Govalle Park")
     act("ken", "place", "Govalle Park", expect="Ken is at Govalle Park")
     act("rosa", "click", "Open event", expect=r"/#/events/\d+")
@@ -135,7 +135,7 @@ def smoke(day: dt.date):
     # as the check-in page a code opens does.
     step("noon: the cleanup is over; Ken scans Rosa's code again from the app bar, checks out, "
          "and holds two tokens for two hours")
-    world("advance", "2h", expect="12:00 PM")
+    world("advance", f"{day}T12:00", expect="12:00 PM")
     act("rosa", "scroll", "Check-in QR code")
     act("ken", "click", "Scan a code to check in", expect="/#/scan")
     act("ken", "scan", "rosa", expect=r"/#/c/")

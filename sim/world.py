@@ -10,7 +10,7 @@ path after public and before pg_catalog, and clock.now() there is the real now()
 offset (clock.ahead). It is set up before the migrations, so the column defaults bind to it too and
 the tables still land in public. The browsers' clocks are moved with it (sim/people.py).
 
-Usage: sim/world start [--at <time>] | status | advance <n>d|<n>h | stop
+Usage: sim/world start [--at <time>] | status | advance <n>d|<n>h|<time> | stop
 """
 import argparse
 import asyncio
@@ -168,12 +168,15 @@ class World:
     def advance_to(self, at: float, keep=()) -> str:
         """Time passes to `at`, forward only (a time already past moves nothing): the app's clock
         and every browser's together, and every open page reloads, as a phone opens the app
-        afresh later; but the page of each one in keep, who sat watching it as time passed."""
-        if at > self.clock():
-            self.clock.move_to(at)
-            self.call(self.people.set_time(at))
-            self.call(self.people.reload(keep))
-        return self.now()
+        afresh later; but the page of each one in keep, who sat watching it as time passed.
+        It says the time it moved to, however long the pages take."""
+        if at <= self.clock():
+            return self.now()
+        self.clock.move_to(at)
+        moved = self.now()
+        self.call(self.people.set_time(at))
+        self.call(self.people.reload(keep))
+        return moved
 
     def waiting(self, persons) -> float | None:
         """Whether each of them sits waiting (wait): till when the first of them would, else None."""
@@ -280,6 +283,8 @@ class World:
                 out = await self.people.act(ask["person"], ask["args"], ask.get("line"))
             elif ask["op"] in act.BY_HAND:
                 out = await self.by_hand(ask["op"], ask["person"], ask["args"])
+            elif ask["op"] == "advance" and "to" in ask:
+                out = await asyncio.to_thread(self.advance_to, ask["to"])
             elif ask["op"] == "advance":
                 out = await asyncio.to_thread(self.advance, ask.get("days", 0),
                                               ask.get("hours", 0))
@@ -400,7 +405,8 @@ def main(argv=None) -> int:
     starting.add_argument(
         "--scenario", help="the group texts this scenario names (sim/scenarios/<name>.md)")
     sub.add_parser("status")
-    sub.add_parser("advance", help="time passes: <n>d or <n>h").add_argument("days")
+    sub.add_parser("advance", help="time passes: <n>d or <n>h, or to a time as --at takes it"
+                   ).add_argument("time")
     sub.add_parser("stop")
     serving = sub.add_parser("serve", help="(the world's own process)")
     serving.add_argument("dir")
@@ -427,11 +433,16 @@ def main(argv=None) -> int:
         print("world stopped" if stop_running() else "no world running")
         return 0
     if args.command == "advance":
-        n, unit = args.days[:-1], args.days[-1:]
-        if not n.isdigit() or unit not in ("d", "h"):
-            print("usage: sim/world advance <n>d | <n>h", file=sys.stderr)
-            return 2
-        reply = request("advance", **{"days" if unit == "d" else "hours": int(n)})
+        n, unit = args.time[:-1], args.time[-1:]
+        if n.isdigit() and unit in ("d", "h"):
+            reply = request("advance", **{"days" if unit == "d" else "hours": int(n)})
+        else:
+            try:
+                reply = request("advance", to=when(args.time))  # exact, however long it has run
+            except ValueError:
+                print("usage: sim/world advance <n>d | <n>h | <time, as 2026-12-09T10:00>",
+                      file=sys.stderr)
+                return 2
         return said({**reply, "out": f"world time is now {reply.get('out')}"})
     w = state()
     if w is None or not alive(w["pid"]):

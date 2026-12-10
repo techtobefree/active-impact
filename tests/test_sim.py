@@ -2,6 +2,7 @@
 the world's clock, the real app on a loopback port), people acting in it through act, and time
 moved for the app and the browsers together. The browsers are the installed Chrome, those tests
 skipped where there is none. Ported from Lit's tests/test_sim.py."""
+import asyncio
 import json
 import re
 import shutil
@@ -140,6 +141,28 @@ def test_time_moves_by_hours_too(world, monkeypatch, capsys):
     assert capsys.readouterr().out.startswith("world time is now ")
     assert W.main(["advance", "2m"]) == 2
     assert "advance <n>d | <n>h" in capsys.readouterr().err
+
+
+def test_time_moves_to_a_time_exactly(world, monkeypatch, capsys):
+    """To a time, as --at takes it: there to the second however long the world has run, and
+    said as that time however long its pages take to reload, so a check of the time holds on a
+    slow box (sim/smoke). A time already past moves nothing."""
+    monkeypatch.setattr("sim.act.ROOT", world.root)
+    ten = datetime.fromtimestamp(world.clock() + DAY, ZoneInfo(people.TIMEZONE)).replace(
+        hour=10, minute=0, second=0, microsecond=0)
+    real = world.people.reload
+
+    async def slow(keep=()):
+        await real(keep)
+        await asyncio.sleep(61)  # the pages take over a minute to reload
+
+    monkeypatch.setattr(world.people, "reload", slow)
+    assert W.main(["advance", ten.strftime("%Y-%m-%dT%H:%M")]) == 0
+    assert "(10:00 AM in America/Chicago)" in capsys.readouterr().out
+    monkeypatch.setattr(world.people, "reload", real)
+    assert abs(world.db_now() - ten.timestamp() - 61) < 5
+    assert W.main(["advance", ten.strftime("%Y-%m-%dT%H:%M")]) == 0  # past now: nothing moves
+    assert "(10:01 AM in America/Chicago)" in capsys.readouterr().out
 
 
 def test_a_world_begins_at_the_time_it_is_given(tmp_path):
