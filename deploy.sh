@@ -10,6 +10,13 @@ set -euo pipefail
 cd "$(dirname "$0")"
 box=scripts/box.sh  # a command on the box
 
+# The box reboots itself at 10:00 UTC when an update needs it (Lit's deploy/RUNBOOK.md, "The box"):
+# a ship then could be cut off halfway, so none starts from 09:50 to 10:15 UTC.
+now=$(date -u +%H%M)
+if (( 10#$now >= 950 && 10#$now < 1015 )); then
+  echo "!! $now UTC: the box may reboot itself at 10:00 UTC; ship after 10:15"; exit 1
+fi
+
 git fetch -q origin
 ref=${1:-origin/main}
 tag=$(git rev-parse --short "$ref")

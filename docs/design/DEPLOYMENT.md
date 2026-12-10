@@ -39,6 +39,10 @@ On the box, `/opt/active-impact` holds:
    writes nothing: `scripts/smoke.py` registers users, so it runs on local and throwaway
    instances only, never on the live one.
 
+The box reboots itself at 10:00 UTC when an update needs it (Lit's RUNBOOK, "The box"), about a
+minute down, the app, Postgres and the backup service back by their restart policy. A ship then
+could be cut off halfway, so deploy.sh starts none from 09:50 to 10:15 UTC.
+
 The host key is pinned in `deploy.known_hosts`: a box answering with another is refused. A command
 on the box by hand:
 
