@@ -165,6 +165,9 @@ Anyone with an `rsvps` row or a `participations` row for that event. Checking in
 creates an RSVP, so this is "RSVP'd or checked in" — exactly the founder's rule:
 *"anybody can say I am already checked into this event, or if they're even just
 RSVP'd."* Everyone else gets 403 `not_attending`.
+And a code resolves only for someone going to its event: the token is the person's for
+every event, so with another event's id typed in it is no code (404 `invalid_qr`), and a code
+seen at one event records nobody at another.
 
 ### 5.3 What one confirmed scan writes (single transaction)
 

@@ -184,6 +184,7 @@ def test_resolve_unknown_token_404(register):
 
 def test_resolve_closed_event_says_it_is_over(register):
     owner, _d, ev, (ana, _au), (ben, _bu) = _setup(register)
+    ana.post(f"/api/events/{ev['id']}/rsvp")                  # going, so her code is shown here
     owner.post(f"/api/events/{ev['id']}/close")
     r = ben.get(f"/api/scan/{qr_token(ana)}/{ev['id']}")
     assert r.status_code == 200 and r.json()["event"]["is_over"] is True
@@ -223,6 +224,22 @@ def test_confirm_records_both_people(register):
     # I6 still holds for the scanner's freshly-created participation.
     w = db.query_one("SELECT project_id FROM waivers WHERE id=%s", (ben_p["waiver_id"],))
     assert w["project_id"] == detail["id"]
+
+
+def test_a_code_with_another_events_id_records_nobody_there(register):
+    """A person's code is for the event they show it at (§4, §5.2: only someone going may show
+    one). The same token with another event's id typed in, one they are not going to, is no
+    code: it neither puts them on that event's list nor records them there."""
+    owner, _d, ev, (ana, ana_u), (ben, _bu) = _setup(register)
+    elsewhere = first_event(make_project(owner, title="Elsewhere"))
+    check_in(ana, f"/api/events/{ev['id']}/checkin")          # ana shows her code here
+    forged = f"/api/scan/{qr_token(ana)}/{elsewhere['id']}"
+    assert ben.get(forged).status_code == 404
+    r = check_in(ben, forged + "/confirm")
+    assert r.status_code == 404 and r.json()["detail"] == "invalid_qr"
+    assert db.query("SELECT 1 FROM rsvps WHERE event_id=%s AND user_id=%s",
+                    (elsewhere["id"], ana_u["id"])) == []
+    assert _attestations(elsewhere["id"]) == []
 
 
 def test_confirm_puts_the_scanner_on_the_rsvp_list(register):

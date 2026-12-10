@@ -103,11 +103,13 @@ def _user_by_qr(qr_token: str) -> dict | None:
 
 
 def _resolve(qr_token: str, event_id: int) -> tuple[dict, dict]:
-    """(person, event) for a scanned code, or 404 when either half is unknown: to the
-    volunteer that is one story, this code doesn't work. An event that is over is known."""
+    """(person, event) for a scanned code, or 404 when either half is unknown, or the person
+    is not going to that event: a code is shown only for an event its person goes to (§5.2),
+    so their token with another event's id typed in is no code. To the volunteer that is one
+    story, this code doesn't work. An event that is over is known."""
     person = _user_by_qr(qr_token)
     event = _event(event_id) if person else None
-    if not person or not event:
+    if not person or not event or not _is_attending(event_id, person["id"]):
         raise api_error(404, "invalid_qr")
     return person, event
 
