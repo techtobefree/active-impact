@@ -39,7 +39,8 @@ def _checkin_path(kind, owner, ev):
         return f"/api/events/{ev['id']}/checkin"
     if kind == "code":
         return f"/api/checkin/{ev['checkin_code']}/agree"
-    # The volunteer scans the organizer's personal code.
+    # The volunteer scans the organizer's personal code, which she shows as one going (§5.2).
+    owner.post(f"/api/events/{ev['id']}/rsvp")
     return f"/api/scan/{owner.get('/api/me').json()['qr_token']}/{ev['id']}/confirm"
 
 

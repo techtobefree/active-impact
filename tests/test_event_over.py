@@ -103,8 +103,9 @@ def test_kens_phone_on_a_closed_events_code_says_it_is_over_and_what_he_earned(r
     assert "by the app" not in text, text
     assert phone.get_by_role("button", name=re.compile("I agree")).count() == 0
 
-    # Someone else's code there, and June's phone, who never came: over, check-in closed.
-    june, _j, _ = register("june")
+    # Someone else's code there, June's, who RSVPed and never came: over, check-in closed.
+    june, june_u, _ = register("june")
+    db.query("INSERT INTO rsvps(event_id, user_id) VALUES (%s, %s)", (ev["id"], june_u["id"]))
     phone.goto(f"/#/s/{_qr_token(june)}/{ev['id']}")
     expect(view).to_contain_text("This event is over")
     text = view.inner_text()
@@ -116,9 +117,11 @@ def test_the_screen_of_an_event_over_asks_no_one_to_agree_by_checking_in(registe
     """Under the waiver, "By checking in you agree" only where one still can check in."""
     from playwright.sync_api import expect
 
-    rosa, _r, _ = register("rosa")
+    rosa, rosa_u, _ = register("rosa")
     ken, _me = _phone_guest(phone)
     closed = _came_and_closed(rosa, ken)
+    # Rosa was going, so her code is shown there (CHECKIN_PROOF.md §5.2).
+    db.query("INSERT INTO rsvps(event_id, user_id) VALUES (%s, %s)", (closed["id"], rosa_u["id"]))
     live = first_event(make_project(rosa, title="Shoal Creek planting"))
     over = first_event(make_project(rosa, title="Old Hall sort", starts_at=_at(hours=-5),
                                     expected_minutes=60))

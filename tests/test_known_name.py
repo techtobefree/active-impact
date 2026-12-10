@@ -153,6 +153,8 @@ def test_an_account_holder_is_never_asked_even_under_the_made_up_name(api, regis
     r = api.post("/api/auth/convert", headers=_bearer(token),
                  json={"email": "ken_acct@test.local", "password": "password123"})
     assert r.status_code == 200 and r.json()["user"]["display_name"] == me["display_name"]
+    # The phone takes the account's session, as the app's own convert does (the guest's ends).
+    phone.evaluate("t => localStorage.setItem('ai_token', t)", r.json()["token"])
 
     phone.goto(f"/#/events/{eid}")
     phone.get_by_role("button", name="RSVP", exact=True).click()
