@@ -59,7 +59,7 @@ export function fmtDuration(mins) {
 // desktop in the browser. `link: false` gives the words alone, for inside a card that is itself
 // a link (the feed's), where the address would take the card's tap. `cls` adds classes to the
 // line, a leading space before each (' on-print': on the lead screen's printed sign).
-export function mapsURL(address) {
+function mapsURL(address) {
   const q = encodeURIComponent(address);
   return /iPhone|iPad|iPod|Macintosh/.test(navigator.userAgent)
     ? `https://maps.apple.com/?q=${q}`
@@ -150,7 +150,7 @@ export function keptHere() {
 // did on the first, so where a guest finds nothing of theirs (the wallet's empty ledger, a Me with
 // no service) and under a failed sign-in, how to bring it here. The same words whatever was
 // typed, so it never says whether an email has an account. Nothing for someone signed in.
-export const KEPT_THERE = 'What you did as a guest on another phone or browser is kept there. '
+const KEPT_THERE = 'What you did as a guest on another phone or browser is kept there. '
   + 'Create the account there, on Me, then sign in here and it comes with you.';
 export function keptThere() {
   const me = currentUser();

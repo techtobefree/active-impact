@@ -234,6 +234,15 @@ def _deliver(sub: dict, payload: dict, signer: Vapid01, subject: str) -> None:
         log.warning("push error: %s", e)
 
 
+def _send(subs: list[dict], payload: dict) -> None:
+    """``payload`` to each of ``subs``, signed with the app's key once."""
+    if not subs:
+        return
+    signer, subject = _signer(), _subject()
+    for sub in subs:
+        _deliver(sub, payload, signer, subject)
+
+
 # What each notifiable kind reads as on a lock screen.
 _VERB = {"rsvp": "is going to", "checked_in": "checked in at"}
 
@@ -264,9 +273,7 @@ def announce_activity(actor: dict, kind: str, event_id: int) -> None:
                 "body": f"{_VERB[kind]} {where}",
                 "url": f"#/events/{event_id}",
             }
-            signer, subject = _signer(), _subject()
-            for sub in subs:
-                _deliver(sub, payload, signer, subject)
+            _send(subs, payload)
         except Exception as e:  # noqa: BLE001 - a push must never break its caller
             log.warning("push fan-out failed: %s", e)
 
@@ -290,11 +297,7 @@ def send_to(user_id: int, payload: dict) -> None:
                 "WHERE ps.user_id = %s AND u.notify_activity = true",
                 (user_id,),
             )
-            if not subs:
-                return
-            signer, subject = _signer(), _subject()
-            for sub in subs:
-                _deliver(sub, payload, signer, subject)
+            _send(subs, payload)
         except Exception as e:  # noqa: BLE001 - a push must never break its caller
             log.warning("directed push failed: %s", e)
 
