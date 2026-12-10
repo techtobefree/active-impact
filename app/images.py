@@ -166,6 +166,10 @@ def get_image(image_id: int, user: dict = Depends(current_user)):
     row = _get_image(image_id)
     if not row:
         raise api_error(404, "not_found")
+    if row["entity"] == "service_record":
+        # A record's photo answers as the record does: 404 once reports have hidden it.
+        from app.records import _visible_record  # records imports this module
+        _visible_record(row["entity_id"])
     return Response(
         content=bytes(row["bytes"]),
         media_type=row["content_type"],

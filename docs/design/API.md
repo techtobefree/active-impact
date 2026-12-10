@@ -273,7 +273,7 @@ There is no create/update/delete surface — the list is a side effect.
 | Endpoint | Notes | Errors |
 |---|---|---|
 | `POST /api/images` | `{entity: 'project'\|'catalog_item'\|'event'\|'service_record', entity_id, content_type, data_base64, is_primary?}` → **201** `{id}`. Only that entity's manager may upload — a project/event's **leader** (403 `not_a_leader`), a catalog item's **poster** or a service record's **author** (403 `not_yours`). Decoded size ≤ 10 MB. **Cover:** if the entity has no primary yet the new image becomes primary automatically; `is_primary:true` force-sets it (unsetting the others in one tx). Usually not called directly for a record — `POST /api/service_records` attaches the photo in one shot | 403; 413 `image_too_large`; 422 `bad_content_type` |
-| `GET /api/images/{id}` | Raw bytes, correct `Content-Type`, `Cache-Control: private, max-age=86400`. Auth required (D12) — frontend fetches with Bearer + blob URL | 404 |
+| `GET /api/images/{id}` | Raw bytes, correct `Content-Type`, `Cache-Control: private, max-age=86400`. Auth required (D12): the frontend fetches with Bearer + blob URL. A record's photo answers as the record does | 404 (a hidden record's photo too) |
 | `POST /api/images/{id}/primary` | Entity leader/poster only. Sets this image as the entity's cover and unsets the others in one tx → `{id, entity, entity_id, is_primary}` | 403; 404 |
 | `DELETE /api/images/{id}` | Uploader or entity leader/poster → **204** (hard delete — nothing references image rows). Deleting the primary is fine — the cover falls back to the first remaining by id | 403; 404 |
 

@@ -231,6 +231,22 @@ def test_report_autohide_at_three_distinct_reporters(api):
                        author.get("/api/service_records?scope=mine").json()]
 
 
+def test_a_hidden_records_photo_answers_as_the_record_does(api):
+    """Hidden by three reports, a record is 404 to every session, and so is its photo: it
+    served on to anyone who had its id."""
+    author, _, _ = _guest(api)
+    rec = _post_record(author).json()
+    rid, img = rec["id"], rec["photo_image_id"]
+    reporters = [_guest(api)[0] for _ in range(3)]
+    assert reporters[0].get(f"/api/images/{img}").status_code == 200
+    for r in reporters:
+        assert r.post(f"/api/service_records/{rid}/report").status_code == 204
+    for who in (author, *reporters, _guest(api)[0]):
+        assert who.get(f"/api/service_records/{rid}").status_code == 404
+        r = who.get(f"/api/images/{img}")
+        assert (r.status_code, r.json()) == (404, {"detail": "not_found"})
+
+
 # ---- delete (author only) ---------------------------------------------------
 
 def test_author_only_delete_cascades(api):
