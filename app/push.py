@@ -18,12 +18,15 @@ from __future__ import annotations
 import base64
 import json
 import logging
+import os
+import re
 from concurrent.futures import ThreadPoolExecutor
+from fnmatch import fnmatchcase
 
 from cryptography.hazmat.primitives import serialization
 from fastapi import APIRouter, Depends, Query
 from py_vapid import Vapid01
-from pydantic import BaseModel
+from pydantic import BaseModel, field_validator
 from pywebpush import WebPushException, webpush
 
 from app import db
@@ -92,12 +95,41 @@ def _signer() -> Vapid01:
     return Vapid01.from_pem(keys()[0].encode())
 
 
+# ---- the push services ------------------------------------------------------
+
+# Where a browser's endpoint is, the field's list: Google's FCM (Chrome, Android), Mozilla's
+# (Firefox), Apple's (Safari), Microsoft's (Edge on Windows). The app POSTs to each endpoint it
+# holds, so one on any other host would have the box post wherever a user named, its own private
+# addresses included.
+PUSH_SERVICES = ("https://fcm.googleapis.com", "https://updates.push.services.mozilla.com",
+                 "https://*.push.apple.com", "https://*.notify.windows.com")
+
+# An endpoint's origin: its scheme, its host and maybe a port, and nothing else before its path:
+# no user before an @, no escape, nothing two URL parsers could read as two different hosts.
+_ORIGIN = re.compile(r"[a-z]+://[a-z0-9-]+(\.[a-z0-9-]+)*(:[0-9]+)?(?=[/?]|\Z)", re.IGNORECASE)
+
+
+def on_a_push_service(endpoint: str) -> bool:
+    """Whether the endpoint's origin is a push service's. PUSH_SERVICE names one more, the sim's
+    world's own (sim/push.py); production never sets it."""
+    origin = _ORIGIN.match(endpoint)
+    services = PUSH_SERVICES + tuple(filter(None, [os.environ.get("PUSH_SERVICE")]))
+    return origin is not None and any(fnmatchcase(origin[0].lower(), s) for s in services)
+
+
 # ---- request bodies ---------------------------------------------------------
 
 class SubscribeIn(BaseModel):
     endpoint: str
     p256dh: str
     auth: str
+
+    @field_validator("endpoint")
+    @classmethod
+    def _v_endpoint(cls, v: str) -> str:
+        if not on_a_push_service(v):
+            raise ValueError("endpoint must be on a browser's push service")
+        return v
 
 
 class UnsubscribeIn(BaseModel):
@@ -173,7 +205,10 @@ def recipients(actor_id: int) -> list[dict]:
 
 def _deliver(sub: dict, payload: dict, signer: Vapid01, subject: str) -> None:
     """One send. A dead subscription is deleted (P3); anything else is logged and
-    dropped -- "your friend arrived somewhere" does not deserve a retry queue."""
+    dropped -- "your friend arrived somewhere" does not deserve a retry queue. An endpoint on no
+    push service, stored before the rule, is sent nothing."""
+    if not on_a_push_service(sub["endpoint"]):
+        return
     try:
         webpush(
             subscription_info={
@@ -269,8 +304,6 @@ def send_to(user_id: int, payload: dict) -> None:
 def _subject() -> str:
     """The VAPID `sub` claim: who to contact about this sender. Derived from the
     deployment's own address so it is not another config knob."""
-    import os
-
     site = (os.environ.get("SITE_ADDRESS") or "").split(",")[0].strip()
     host = site.lstrip(":") or "localhost"
     return f"https://{host}" if not host.startswith("http") else host

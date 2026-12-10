@@ -124,7 +124,7 @@ def test_a_claim_is_news_for_the_giver_only(register):
 def test_a_refused_claim_tells_nobody(register, sent):
     hector, _h, _ = register("hector")
     hector.post("/api/push/subscribe", json={
-        "endpoint": "https://push.example/hector", "p256dh": "k", "auth": "a"})
+        "endpoint": "https://fcm.googleapis.com/fcm/send/hector", "p256dh": "k", "auth": "a"})
     broke, _b, _ = register("broke")
     item = _offer(hector, title="Bike tune", price=9)
     r = broke.post(f"/api/catalog/{item['id']}/claim")
@@ -140,7 +140,7 @@ def test_a_refused_claim_tells_nobody(register, sent):
 def test_the_givers_phone_buzzes_with_who_and_what(register, sent):
     hector, _h, _ = register("hector", display_name="Hector")
     hector.post("/api/push/subscribe", json={
-        "endpoint": "https://push.example/hector", "p256dh": "k", "auth": "a"})
+        "endpoint": "https://fcm.googleapis.com/fcm/send/hector", "p256dh": "k", "auth": "a"})
     denise, _d, _ = register("denise", display_name="Denise")
     item = _offer(hector)
     _claim(denise, item["id"])
@@ -160,7 +160,7 @@ def test_only_the_givers_devices_buzz(register, sent):
     follower.post(f"/api/users/{du['id']}/follow")
     for who, name in ((denise, "denise"), (follower, "follower")):
         who.post("/api/push/subscribe", json={
-            "endpoint": f"https://push.example/{name}", "p256dh": "k", "auth": "a"})
+            "endpoint": f"https://fcm.googleapis.com/fcm/send/{name}", "p256dh": "k", "auth": "a"})
     _claim(denise, _offer(hector)["id"])
     _drain()
     assert sent == []                   # hector has no device; nobody else is told
@@ -170,7 +170,7 @@ def test_a_priced_claim_still_retires_its_tokens(register, sent):
     """Nothing about what a claim is changes (T11, T12): the news rides on it."""
     hector, hu, _ = register("hector")
     hector.post("/api/push/subscribe", json={
-        "endpoint": "https://push.example/hector", "p256dh": "k", "auth": "a"})
+        "endpoint": "https://fcm.googleapis.com/fcm/send/hector", "p256dh": "k", "auth": "a"})
     denise, du, _ = register("denise")
     _fund(du["id"], 5)
     item = _offer(hector, title="Bike tune", price=3)
@@ -296,8 +296,8 @@ def test_the_givers_bell_shows_who_claimed_what(register, phone):
 _FAKE_PUSH = """
 (() => {
   const fake = {
-    endpoint: 'https://push.example/giver',
-    toJSON: () => ({ endpoint: 'https://push.example/giver', keys: { p256dh: 'k', auth: 'a' } }),
+    endpoint: 'https://fcm.googleapis.com/fcm/send/giver',
+    toJSON: () => ({ endpoint: 'https://fcm.googleapis.com/fcm/send/giver', keys: { p256dh: 'k', auth: 'a' } }),
     unsubscribe: () => Promise.resolve(true),
   };
   let current = null;

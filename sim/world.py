@@ -112,19 +112,22 @@ class World:
         sock = socket.socket()
         sock.bind(("127.0.0.1", 0))  # a free port, never the dev app's
         self.base = f"http://127.0.0.1:{sock.getsockname()[1]}"
+        self.people = People(self.base, self.cast, self.dir, self.clock, self.clock.url)
         with open(self.dir / "app.log", "a") as log:
+            # PUSH_SERVICE: the world is its people's push service, at a loopback address the app
+            # sends to as it does to Google's (app/push.py)
             self.app = subprocess.Popen(
                 [sys.executable, "-m", "uvicorn", "app.main:app", "--fd", str(sock.fileno()),
                  "--log-level", "warning", "--timeout-graceful-shutdown", "3"],
                 cwd=REPO, pass_fds=[sock.fileno()],
                 stdout=log, stderr=log, stdin=subprocess.DEVNULL,
-                env={**os.environ, "DATABASE_URL": self.clock.url})
+                env={**os.environ, "DATABASE_URL": self.clock.url,
+                     "PUSH_SERVICE": self.people.push.origin})
         sock.close()
         self.wait_for_app()
         self.loop = asyncio.new_event_loop()
         self.thread = threading.Thread(target=self.loop.run_forever, daemon=True)
         self.thread.start()
-        self.people = People(self.base, self.cast, self.dir, self.clock, self.clock.url)
         self.control = self.call(asyncio.start_server(self._control, "127.0.0.1", 0))
         self.stopping = threading.Event()
         (self.root / "world.json").write_text(json.dumps({

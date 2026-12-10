@@ -229,7 +229,7 @@ def test_an_invite_buzzes_the_invitees_phone(monkeypatch, register):
     ben, ben_u, _ = register("ben")
     ana.post(f"/api/users/{ben_u['id']}/follow")
     ben.post("/api/push/subscribe", json={
-        "endpoint": "https://push.example/ben", "p256dh": "k", "auth": "a"})
+        "endpoint": "https://fcm.googleapis.com/fcm/send/ben", "p256dh": "k", "auth": "a"})
 
     p = make_project(ana, title="Riverside Cleanup")
     _invite(ana, p["id"], [ben_u["id"]])
@@ -357,7 +357,7 @@ def test_an_event_invite_buzzes_with_the_event_link(monkeypatch, register):
                         lambda sub, payload, pem, subject: sent.append(payload))
     ana, _, ben, ben_u, p = _pair(register)
     ben.post("/api/push/subscribe", json={
-        "endpoint": "https://push.example/ben", "p256dh": "k", "auth": "a"})
+        "endpoint": "https://fcm.googleapis.com/fcm/send/ben", "p256dh": "k", "auth": "a"})
     ev = p["events"][0]["id"]
     _event_invite(ana, ev, [ben_u["id"]])
     push._pool.shutdown(wait=True)

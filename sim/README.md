@@ -163,7 +163,8 @@ re-encoded as the app does, reads as `[photo: what it shows]`, known by its colo
 
 **Notifications.** The app buzzes phones by Web Push, and the world is everyone's push service
 (`sim/push.py`), as Lit's world is everyone's mail. A page's subscribe gets an endpoint of the
-world's, with keys the world holds; the app's real send (pywebpush) posts there; the world decrypts
+world's, with keys the world holds (the app takes an endpoint only on a push service, and the world
+names its own to the app as it starts it, `PUSH_SERVICE`); the app's real send (pywebpush) posts there; the world decrypts
 it and hands it to that browser's service worker (the app's own `sw.js`, as a phone's push client
 does), and what the worker shows is on the person's lock screen, read with `notifications`. The
 app's bell page is just a page. Who can get one is as on real phones: an Android phone, or a

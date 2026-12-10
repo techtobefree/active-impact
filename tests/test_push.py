@@ -15,7 +15,7 @@ from tests.test_feed_matching import _now_event
 from tests.conftest import check_in
 
 
-def _sub(client, endpoint="https://push.example/abc", p256dh="key-abc", auth="auth-abc"):
+def _sub(client, endpoint="https://fcm.googleapis.com/fcm/send/abc", p256dh="key-abc", auth="auth-abc"):
     return client.post("/api/push/subscribe", json={
         "endpoint": endpoint, "p256dh": p256dh, "auth": auth,
     })
@@ -47,14 +47,14 @@ def test_the_public_key_is_a_usable_application_server_key(register):
 
 def test_subscribe_then_status_then_unsubscribe(register):
     client, _, _ = register("ana")
-    assert client.get("/api/push/status?endpoint=https://push.example/abc").json() == {
+    assert client.get("/api/push/status?endpoint=https://fcm.googleapis.com/fcm/send/abc").json() == {
         "subscribed": False}
     assert _sub(client).status_code == 201
-    assert client.get("/api/push/status?endpoint=https://push.example/abc").json() == {
+    assert client.get("/api/push/status?endpoint=https://fcm.googleapis.com/fcm/send/abc").json() == {
         "subscribed": True}
-    r = client.post("/api/push/unsubscribe", json={"endpoint": "https://push.example/abc"})
+    r = client.post("/api/push/unsubscribe", json={"endpoint": "https://fcm.googleapis.com/fcm/send/abc"})
     assert r.json() == {"subscribed": False}
-    assert client.get("/api/push/status?endpoint=https://push.example/abc").json() == {
+    assert client.get("/api/push/status?endpoint=https://fcm.googleapis.com/fcm/send/abc").json() == {
         "subscribed": False}
 
 
@@ -72,24 +72,82 @@ def test_a_shared_phone_moves_to_whoever_signs_in(register):
     previous owner after somebody else signs in on it."""
     ana, ana_u, _ = register("ana")
     ben, ben_u, _ = register("ben")
-    _sub(ana, endpoint="https://push.example/phone")
-    _sub(ben, endpoint="https://push.example/phone")
+    _sub(ana, endpoint="https://fcm.googleapis.com/fcm/send/phone")
+    _sub(ben, endpoint="https://fcm.googleapis.com/fcm/send/phone")
     rows = db.query("SELECT user_id FROM push_subscriptions")
     assert [r["user_id"] for r in rows] == [ben_u["id"]]
 
 
 def test_one_person_can_have_several_devices(register):
     client, user, _ = register("ana")
-    _sub(client, endpoint="https://push.example/phone")
-    _sub(client, endpoint="https://push.example/laptop")
+    _sub(client, endpoint="https://fcm.googleapis.com/fcm/send/phone")
+    _sub(client, endpoint="https://fcm.googleapis.com/fcm/send/laptop")
     assert db.query_one("SELECT count(*) AS c FROM push_subscriptions")["c"] == 2
+
+
+# ---- an endpoint is on a browser's push service, or is none -----------------
+
+def test_a_device_subscribes_on_its_browsers_push_service(register):
+    client, _, _ = register("ana")
+    for endpoint in ("https://fcm.googleapis.com/fcm/send/abc",           # Chrome, Android
+                     "https://updates.push.services.mozilla.com/wpush/v2/abc",  # Firefox
+                     "https://web.push.apple.com/QGuQyavXutnMH",            # Safari
+                     "https://wns2-par02p.notify.windows.com/w/?token=abc"):  # Edge
+        assert _sub(client, endpoint=endpoint).status_code == 201, endpoint
+    assert db.query_one("SELECT count(*) AS c FROM push_subscriptions")["c"] == 4
+
+
+def test_an_endpoint_on_no_push_service_is_refused(register):
+    """The app POSTs to every endpoint it holds: one anyone could name would have the box post
+    to any address, its own private ones included."""
+    client, _, _ = register("ana")
+    for endpoint in ("http://127.0.0.1:8000/api/auth/guest", "https://169.254.169.254/latest",
+                     "https://localhost/push", "https://10.0.0.5/push",
+                     "http://fcm.googleapis.com/fcm/send/abc",             # not https
+                     "https://fcm.googleapis.com:8443/fcm/send/abc",       # not its port
+                     "https://fcm.googleapis.com.evil.example/fcm/send/abc",
+                     "https://evil.example/fcm.googleapis.com",
+                     "https://push.apple.com/abc",                         # no host of Apple's
+                     "https://evil.example\\x.push.apple.com/abc",
+                     "https://me@fcm.googleapis.com/fcm/send/abc",
+                     "https://evil.example\\@fcm.googleapis.com/fcm/send/abc",
+                     "fcm.googleapis.com/fcm/send/abc", ""):
+        r = _sub(client, endpoint=endpoint)
+        assert r.status_code == 422, endpoint
+    assert db.query_one("SELECT count(*) AS c FROM push_subscriptions")["c"] == 0
+
+
+def test_a_stored_endpoint_on_no_push_service_is_sent_nothing(monkeypatch, register):
+    """A row stored before the rule (or put there by hand) never gets the box's POST."""
+    sent = []
+    monkeypatch.setattr(push, "webpush", lambda **kw: sent.append(kw["subscription_info"]))
+    _, ana_u, _ = register("ana")
+    with db.tx() as c:
+        c.execute("INSERT INTO push_subscriptions(user_id, endpoint, p256dh, auth) "
+                  "VALUES (%s, 'http://127.0.0.1:8000/api/auth/guest', 'k', 'a')", (ana_u["id"],))
+    push._deliver({"endpoint": "http://127.0.0.1:8000/api/auth/guest", "p256dh": "k", "auth": "a"},
+                  {"title": "t"}, "pem", "https://example.test")
+    push._deliver({"endpoint": "https://fcm.googleapis.com/fcm/send/abc", "p256dh": "k",
+                   "auth": "a"}, {"title": "t"}, "pem", "https://example.test")
+    assert [s["endpoint"] for s in sent] == ["https://fcm.googleapis.com/fcm/send/abc"]
+
+
+def test_a_world_names_its_own_push_service(monkeypatch, register):
+    """The sim's world is its people's push service, at a loopback address: the one setting it
+    sets (PUSH_SERVICE) makes that one more, and nothing else; production never sets it."""
+    client, _, _ = register("ana")
+    assert _sub(client, endpoint="http://127.0.0.1:5555/push/abc").status_code == 422
+    monkeypatch.setenv("PUSH_SERVICE", "http://127.0.0.1:5555")
+    assert _sub(client, endpoint="http://127.0.0.1:5555/push/abc").status_code == 201
+    assert _sub(client, endpoint="http://127.0.0.1:5556/push/abc").status_code == 422
+    assert _sub(client, endpoint="https://fcm.googleapis.com/fcm/send/abc").status_code == 201
 
 
 def test_unsubscribing_someone_elses_device_does_nothing(register):
     ana, _, _ = register("ana")
     ben, _, _ = register("ben")
-    _sub(ana, endpoint="https://push.example/ana-phone")
-    ben.post("/api/push/unsubscribe", json={"endpoint": "https://push.example/ana-phone"})
+    _sub(ana, endpoint="https://fcm.googleapis.com/fcm/send/ana-phone")
+    ben.post("/api/push/unsubscribe", json={"endpoint": "https://fcm.googleapis.com/fcm/send/ana-phone"})
     assert db.query_one("SELECT count(*) AS c FROM push_subscriptions")["c"] == 1
 
 
@@ -99,20 +157,20 @@ def test_followers_devices_are_the_recipients(register):
     ana, ana_u, _ = register("ana")
     ben, ben_u, _ = register("ben")
     ben.post(f"/api/users/{ana_u['id']}/follow")
-    _sub(ben, endpoint="https://push.example/ben")
-    assert [s["endpoint"] for s in push.recipients(ana_u["id"])] == ["https://push.example/ben"]
+    _sub(ben, endpoint="https://fcm.googleapis.com/fcm/send/ben")
+    assert [s["endpoint"] for s in push.recipients(ana_u["id"])] == ["https://fcm.googleapis.com/fcm/send/ben"]
 
 
 def test_a_stranger_is_not_a_recipient(register):
     ana, ana_u, _ = register("ana")
     ben, _, _ = register("ben")
-    _sub(ben, endpoint="https://push.example/ben")     # subscribed, but follows nobody
+    _sub(ben, endpoint="https://fcm.googleapis.com/fcm/send/ben")     # subscribed, but follows nobody
     assert push.recipients(ana_u["id"]) == []
 
 
 def test_i_am_never_buzzed_by_my_own_actions(register):
     ana, ana_u, _ = register("ana")
-    _sub(ana, endpoint="https://push.example/ana")
+    _sub(ana, endpoint="https://fcm.googleapis.com/fcm/send/ana")
     assert push.recipients(ana_u["id"]) == []
 
 
@@ -121,7 +179,7 @@ def test_notifications_off_means_no_buzz(register):
     ana, ana_u, _ = register("ana")
     ben, ben_u, _ = register("ben")
     ben.post(f"/api/users/{ana_u['id']}/follow")
-    _sub(ben, endpoint="https://push.example/ben")
+    _sub(ben, endpoint="https://fcm.googleapis.com/fcm/send/ben")
     ben.patch("/api/me", json={"notify_activity": False})
     assert push.recipients(ana_u["id"]) == []
 
@@ -131,7 +189,7 @@ def test_a_blocked_follower_is_never_buzzed(register):
     ana, ana_u, _ = register("ana")
     ben, ben_u, _ = register("ben")
     ben.post(f"/api/users/{ana_u['id']}/follow")
-    _sub(ben, endpoint="https://push.example/ben")
+    _sub(ben, endpoint="https://fcm.googleapis.com/fcm/send/ben")
     ana.post(f"/api/users/{ben_u['id']}/block")
     assert push.recipients(ana_u["id"]) == []
 
@@ -144,7 +202,7 @@ def test_push_recipients_match_the_bell_exactly(register):
     for name in ("ben", "cara", "dee"):
         c, u, _ = register(name)
         c.post(f"/api/users/{ana_u['id']}/follow")
-        _sub(c, endpoint=f"https://push.example/{name}")
+        _sub(c, endpoint=f"https://fcm.googleapis.com/fcm/send/{name}")
         watchers.append((name, c, u))
     # dee turns notifications off; cara gets blocked.
     watchers[2][1].patch("/api/me", json={"notify_activity": False})
@@ -167,7 +225,7 @@ def test_a_dead_subscription_is_deleted(monkeypatch, register):
     from pywebpush import WebPushException
 
     client, _, _ = register("ana")
-    _sub(client, endpoint="https://push.example/dead")
+    _sub(client, endpoint="https://fcm.googleapis.com/fcm/send/dead")
 
     class Gone:
         status_code = 410
@@ -177,7 +235,7 @@ def test_a_dead_subscription_is_deleted(monkeypatch, register):
 
     monkeypatch.setattr(push, "webpush", boom)
     push._deliver(
-        {"endpoint": "https://push.example/dead", "p256dh": "x", "auth": "y"},
+        {"endpoint": "https://fcm.googleapis.com/fcm/send/dead", "p256dh": "x", "auth": "y"},
         {"title": "t"}, "pem", "https://example.test",
     )
     assert db.query_one("SELECT count(*) AS c FROM push_subscriptions")["c"] == 0
@@ -187,7 +245,7 @@ def test_a_transient_failure_keeps_the_subscription(monkeypatch, register):
     from pywebpush import WebPushException
 
     client, _, _ = register("ana")
-    _sub(client, endpoint="https://push.example/flaky")
+    _sub(client, endpoint="https://fcm.googleapis.com/fcm/send/flaky")
 
     class Down:
         status_code = 503
@@ -197,7 +255,7 @@ def test_a_transient_failure_keeps_the_subscription(monkeypatch, register):
 
     monkeypatch.setattr(push, "webpush", boom)
     push._deliver(
-        {"endpoint": "https://push.example/flaky", "p256dh": "x", "auth": "y"},
+        {"endpoint": "https://fcm.googleapis.com/fcm/send/flaky", "p256dh": "x", "auth": "y"},
         {"title": "t"}, "pem", "https://example.test",
     )
     assert db.query_one("SELECT count(*) AS c FROM push_subscriptions")["c"] == 1
@@ -208,7 +266,7 @@ def test_checking_in_still_works_when_push_is_broken(monkeypatch, register):
     ana, ana_u, _ = register("ana")
     ben, _, _ = register("ben")
     ben.post(f"/api/users/{ana_u['id']}/follow")
-    _sub(ben, endpoint="https://push.example/ben")
+    _sub(ben, endpoint="https://fcm.googleapis.com/fcm/send/ben")
 
     def explode(*a, **kw):
         raise RuntimeError("push service on fire")
@@ -227,7 +285,7 @@ def test_a_notification_says_who_did_what_and_where(monkeypatch, register):
     ana, ana_u, _ = register("ana", display_name="Ana Fields")
     ben, _, _ = register("ben")
     ben.post(f"/api/users/{ana_u['id']}/follow")
-    _sub(ben, endpoint="https://push.example/ben")
+    _sub(ben, endpoint="https://fcm.googleapis.com/fcm/send/ben")
 
     p = make_project(ana, title="Riverside Cleanup")
     ev = p["events"][0]["id"]
@@ -241,7 +299,7 @@ def test_a_notification_says_who_did_what_and_where(monkeypatch, register):
     }]
 
 
-def test_a_push_reaches_the_device_encrypted_to_its_keys(register):
+def test_a_push_reaches_the_device_encrypted_to_its_keys(monkeypatch, register):
     """The real send, end to end but for the push service: pywebpush, signed with the app's
     own stored key, posts to the device's endpoint, and only that device's keys open it.
     (Every send failed once, the stored PEM refused by py_vapid, with nothing but a log line.)"""
@@ -273,6 +331,7 @@ def test_a_push_reaches_the_device_encrypted_to_its_keys(register):
 
     service = ThreadingHTTPServer(("127.0.0.1", 0), PushService)
     threading.Thread(target=service.serve_forever, daemon=True).start()
+    monkeypatch.setenv("PUSH_SERVICE", f"http://127.0.0.1:{service.server_port}")  # as a world's
     try:
         register("ana")
         public = push.keys()[1]

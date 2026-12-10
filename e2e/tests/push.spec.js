@@ -10,7 +10,7 @@ const { shot, expectNoGenericError, registerUI, uemail } = require('../helpers')
 // ours — asking permission, fetching the key, registering the device, and what the
 // screen says in each state — is real.
 
-async function stubPushManager(page, { endpoint = 'https://push.example/e2e' } = {}) {
+async function stubPushManager(page, { endpoint = 'https://fcm.googleapis.com/fcm/send/e2e' } = {}) {
   await page.addInitScript((ep) => {
     const fake = {
       endpoint: ep,
@@ -62,7 +62,7 @@ test.describe('Notifications on the phone', () => {
       // The server really has the device — the screen is not just claiming it.
       const status = await page.evaluate(async () => {
         const t = localStorage.getItem('ai_token');
-        const r = await fetch('/api/push/status?endpoint=' + encodeURIComponent('https://push.example/e2e'),
+        const r = await fetch('/api/push/status?endpoint=' + encodeURIComponent('https://fcm.googleapis.com/fcm/send/e2e'),
           { headers: { Authorization: 'Bearer ' + t } });
         return r.json();
       });
@@ -73,7 +73,7 @@ test.describe('Notifications on the phone', () => {
       await expect(card.getByRole('button', { name: /notify me on this phone/i })).toBeVisible();
       const after = await page.evaluate(async () => {
         const t = localStorage.getItem('ai_token');
-        const r = await fetch('/api/push/status?endpoint=' + encodeURIComponent('https://push.example/e2e'),
+        const r = await fetch('/api/push/status?endpoint=' + encodeURIComponent('https://fcm.googleapis.com/fcm/send/e2e'),
           { headers: { Authorization: 'Bearer ' + t } });
         return r.json();
       });

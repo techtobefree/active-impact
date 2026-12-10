@@ -22,26 +22,9 @@ def b64(b: bytes) -> str:
 class PushService:
     def __init__(self, deliver):
         """`deliver(owner, data)`: a coroutine on the world's loop, given a push's decrypted
-        bytes for the browser (`owner`) its endpoint was made for."""
-        self.deliver, self.subs, self.server, self.loop = deliver, {}, None, None
-
-    def subscribe(self, owner, server_key: str) -> dict:
-        """A new endpoint for one browser, with its keys: what PushManager.subscribe returns."""
-        if self.server is None:
-            self.start()
-        key, auth = ec.generate_private_key(ec.SECP256R1()), os.urandom(16)
-        token = secrets.token_urlsafe(12)
-        self.subs[token] = (owner, key, auth)
-        return {"endpoint": f"http://127.0.0.1:{self.server.server_port}/push/{token}",
-                "p256dh": b64(key.public_key().public_bytes(
-                    serialization.Encoding.X962, serialization.PublicFormat.UncompressedPoint)),
-                "auth": b64(auth), "server": server_key}
-
-    def unsubscribe(self, endpoint: str):
-        self.subs.pop(endpoint.rsplit("/", 1)[-1], None)
-
-    def start(self):
-        self.loop = asyncio.get_running_loop()
+        bytes for the browser (`owner`) its endpoint was made for. It listens from the start, so
+        the world can name its `origin` to the app as it starts it (PUSH_SERVICE, app/push.py)."""
+        self.deliver, self.subs, self.loop = deliver, {}, None
         service = self
 
         class Endpoint(BaseHTTPRequestHandler):
@@ -68,9 +51,23 @@ class PushService:
                 pass
 
         self.server = ThreadingHTTPServer(("127.0.0.1", 0), Endpoint)
+        self.origin = f"http://127.0.0.1:{self.server.server_port}"
         threading.Thread(target=self.server.serve_forever, daemon=True).start()
 
+    def subscribe(self, owner, server_key: str) -> dict:
+        """A new endpoint for one browser, with its keys: what PushManager.subscribe returns."""
+        self.loop = asyncio.get_running_loop()
+        key, auth = ec.generate_private_key(ec.SECP256R1()), os.urandom(16)
+        token = secrets.token_urlsafe(12)
+        self.subs[token] = (owner, key, auth)
+        return {"endpoint": f"{self.origin}/push/{token}",
+                "p256dh": b64(key.public_key().public_bytes(
+                    serialization.Encoding.X962, serialization.PublicFormat.UncompressedPoint)),
+                "auth": b64(auth), "server": server_key}
+
+    def unsubscribe(self, endpoint: str):
+        self.subs.pop(endpoint.rsplit("/", 1)[-1], None)
+
     def close(self):
-        if self.server is not None:
-            self.server.shutdown()
-            self.server.server_close()
+        self.server.shutdown()
+        self.server.server_close()

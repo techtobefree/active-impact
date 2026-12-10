@@ -251,7 +251,7 @@ path, so a push can neither slow down nor roll back the action it announces.
 | Endpoint | Notes |
 |---|---|
 | `GET /api/push/key` | `{public_key}` — the application server key a browser needs to subscribe. Stable forever; regenerating would mute every existing device |
-| `POST /api/push/subscribe` | `{endpoint, p256dh, auth}` → **201** `{subscribed: true}`. Idempotent on the endpoint, which IS the device — re-subscribing moves it to the current user |
+| `POST /api/push/subscribe` | `{endpoint, p256dh, auth}` → **201** `{subscribed: true}`. Idempotent on the endpoint, which IS the device: re-subscribing moves it to the current user. The endpoint is on a browser's push service (PUSH.md P10), else **422** |
 | `POST /api/push/unsubscribe` | `{endpoint}` → `{subscribed: false}`. Idempotent, and only ever removes *my* device |
 | `GET /api/push/status?endpoint=` | `{subscribed}` — the browser knows it holds a subscription; only the server knows whether we still do |
 

@@ -116,7 +116,7 @@ def test_a_guest_with_something_everywhere_merges_whole(api, register):
     assert check_in(guest, f"/api/scan/{me(omar)['qr_token']}/{ev}/confirm").status_code == 201
     assert check_in(omar, f"/api/scan/{me(guest)['qr_token']}/{ev}/confirm").status_code == 201
     assert guest.post("/api/push/subscribe", json={
-        "endpoint": "https://push.example/june-phone", "p256dh": "k",
+        "endpoint": "https://fcm.googleapis.com/fcm/send/june-phone", "p256dh": "k",
         "auth": "a"}).status_code == 201
     _project(guest, "Beach cleanup")
 

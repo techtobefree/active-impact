@@ -48,6 +48,7 @@ and shows the Share → Add to Home Screen steps instead of a dead switch (§6).
 | **P7** | **Subscribing is the switch.** No second preference: `notify_activity` gates everything, and the presence of a subscription for this device decides whether *this device* buzzes. | Two overlapping switches is how settings screens become confusing. |
 | **P8** | **Permission is asked from a tap, never on load.** | A denied permission is **permanent** — the browser will not re-prompt, and the user must dig into site settings to undo it. Asking cold, before anyone knows what the app is, spends that one chance for nothing. |
 | **P9** | **`pywebpush` is added to requirements.** | The payload is ECDH + HKDF + AES-GCM to a spec with known footguns. This is the one place in this codebase where "write it ourselves" would be reckless rather than lean. First new backend dependency since launch; recorded here deliberately. |
+| **P10** | **An endpoint is on a browser's push service, or is none**: `https` on Google's FCM, Mozilla's, Apple's or Microsoft's (`PUSH_SERVICES`, app/push.py). Subscribing any other is refused 422, and a stored one is sent nothing. `PUSH_SERVICE` names one more, the sim's world's (sim/push.py); production never sets it. | The app POSTs to every endpoint it holds: one anyone could name would have the box post to any address, its own private ones included. |
 
 ## 4. Schema delta
 
@@ -82,7 +83,7 @@ notifying the previous one.
 | Endpoint | Notes |
 |---|---|
 | `GET /api/push/key` | `{public_key}` — the VAPID application server key the browser needs to subscribe. Generated on first call and stable thereafter |
-| `POST /api/push/subscribe` | `{endpoint, p256dh, auth}` → **201** `{subscribed: true}`. Idempotent per endpoint (re-subscribing re-points it to me) |
+| `POST /api/push/subscribe` | `{endpoint, p256dh, auth}` → **201** `{subscribed: true}`. Idempotent per endpoint (re-subscribing re-points it to me). An endpoint on no push service is 422 (P10) |
 | `POST /api/push/unsubscribe` | `{endpoint}` → `{subscribed: false}`. Idempotent |
 | `GET /api/push/status` | `{subscribed}` for a given `?endpoint=` — so a device can tell whether *it* is registered without guessing from browser state |
 
