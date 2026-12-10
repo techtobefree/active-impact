@@ -15,18 +15,19 @@ from __future__ import annotations
 
 import asyncio
 import io
+import logging
 
 import psycopg
 import qrcode
 import qrcode.image.svg
-from fastapi import APIRouter, Depends, Query, Request, Response
+from fastapi import APIRouter, Depends, Header, Query, Request, Response
 from fastapi.sse import EventSourceResponse, ServerSentEvent
 from pydantic import BaseModel, field_validator
 
 from datetime import datetime
 
 from app import activity, audit, db, live, locations, matching, push, serializers
-from app.auth import current_user
+from app.auth import bearer, current_user
 from app.deps import api_error
 from app.projects import (
     Agreement, PlannedMinutes, agreed_waiver_id, current_waiver, is_leader, new_code,
@@ -35,6 +36,7 @@ from app.scan import attested_user_ids, has_attestation
 from app.tokens import check_out_elsewhere, do_checkout
 
 router = APIRouter()
+log = logging.getLogger("live")
 
 _IS_OVER = (
     "(e.status = 'completed' OR "
@@ -437,11 +439,34 @@ def _lead(event_id: int, user: dict = Depends(current_user)) -> dict:
     return _require_leader(event_id, user["id"])
 
 
+def _still_leads(token: str | None, project_id: int) -> bool:
+    """Whether this session is still unexpired and its person still leads the project."""
+    return db.query_one(
+        "SELECT 1 FROM sessions s JOIN project_leaders pl ON pl.user_id = s.user_id "
+        "WHERE s.token = %s AND s.expires_at > now() AND pl.project_id = %s",
+        (token, project_id),
+    ) is not None
+
+
 @router.get("/events/{event_id}/roster/stream", response_class=EventSourceResponse)
-async def roster_stream(event_id: int, _event: dict = Depends(_lead)):
+async def roster_stream(
+    event_id: int, event: dict = Depends(_lead),
+    authorization: str | None = Header(default=None),
+):
     """Leader. Server-sent events: ``roster`` once on connect, then once each time
     the event's participations or RSVPs change (app/live.py). The lead screen then fetches
-    the roster; between changes only a keepalive comment goes by."""
+    the roster; between changes only a keepalive comment goes by. Each time it asks again
+    whether this session leads the event, and ends once it does not (signed out, or taken
+    off the project), as the page's stream ends once its session is gone; a database that
+    cannot answer ends it with a line in the log."""
+    token = bearer(authorization)
     await asyncio.to_thread(live.listen)
     async for _ in live.changes("roster", event_id):
+        try:
+            if not await asyncio.to_thread(_still_leads, token, event["project_id"]):
+                return
+        except psycopg.Error as e:
+            log.warning("a roster stream could not ask who leads, so it ends: %s",
+                        str(e).splitlines()[0])
+            return
         yield ServerSentEvent(event="roster", data=event_id)

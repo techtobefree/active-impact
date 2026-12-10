@@ -9,6 +9,7 @@ hours together once it is over (never "0 checked in").
 from __future__ import annotations
 
 import httpx
+import pytest
 
 from app import db
 from tests.conftest import check_in
@@ -63,6 +64,33 @@ def test_the_roster_stream_says_when_someone_rsvps_and_takes_it_back(register, l
             assert _next_event(lines) == "roster"
             assert june.delete(f"/api/events/{eid}/rsvp").status_code == 200
             assert _next_event(lines) == "roster"
+
+
+@pytest.mark.parametrize("leaves", ["taken off the project", "signed out"])
+def test_the_roster_stream_ends_once_its_leader_is_not_one(register, live_server, leaves):
+    """Who comes is the leaders' to hear while they lead and are signed in: a stream opened
+    before either ended asks again at the next change and ends, as the page's own stream
+    does once its session is gone (main.page_stream)."""
+    owner, _o, _ = register("rosa_stream_end")
+    cole, cole_u, token = register("cole_stream_end")
+    ken, _k, _ = register("ken_stream_end")
+    p = make_project(owner)
+    eid = first_event(p)["id"]
+    assert owner.post(f"/api/projects/{p['id']}/leaders",
+                      json={"email": "cole_stream_end@test.local"}).status_code == 201
+
+    with httpx.Client(base_url=live_server, timeout=5) as h:
+        with h.stream("GET", f"/api/events/{eid}/roster/stream",
+                      headers={"Authorization": "Bearer " + token}) as s:
+            lines = s.iter_lines()
+            assert _next_event(lines) == "roster"
+            if leaves == "signed out":
+                assert cole.post("/api/auth/logout").status_code == 204
+            else:
+                assert owner.delete(f"/api/projects/{p['id']}/leaders/{cole_u['id']}").status_code == 204
+            assert check_in(ken, f"/api/events/{eid}/checkin").status_code == 200
+            with pytest.raises(AssertionError, match="the stream ended"):
+                _next_event(lines)
 
 
 def test_the_roster_stream_is_the_leaders_alone(register):
