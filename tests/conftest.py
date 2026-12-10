@@ -1,7 +1,7 @@
 """Pytest harness: a real Postgres test database, truncated between tests.
 
-Point tests at an isolated DB via TEST_DATABASE_URL (parallel agents each use a
-distinct name). The app pool binds to the same URL, so requests hit the test DB.
+Point tests at another DB via TEST_DATABASE_URL; one run at a time holds each
+(_hold_test_db). The app pool binds to the same URL, so requests hit the test DB.
 """
 from __future__ import annotations
 
@@ -22,31 +22,57 @@ import psycopg  # noqa: E402
 import pytest  # noqa: E402
 
 
+_parts = urlsplit(os.environ["DATABASE_URL"])
+_DBNAME = _parts.path.lstrip("/")
+_ADMIN = urlunsplit((_parts.scheme, _parts.netloc, "/postgres", "", ""))
+
+
+def _hold_test_db() -> psycopg.Connection:
+    """One run at a time on a test database: every test empties its tables, so a second run on
+    the same one empties them under the first, which fails for nothing (4 false failures,
+    2026-12-10). The run holds an advisory lock named for its database until its process ends,
+    and a run that finds it held refuses to start, saying which holds it. The lock is on the
+    server's postgres database, as some tests cut every connection to the test database."""
+    me = f"pytest on {_DBNAME}, pid {os.getpid()}"
+    conn = psycopg.connect(_ADMIN, autocommit=True, application_name=me)
+    key = "tests on " + _DBNAME
+    if not conn.execute("SELECT pg_try_advisory_lock(hashtext(%s))", (key,)).fetchone()[0]:
+        holder = conn.execute(
+            "SELECT application_name FROM pg_locks JOIN pg_stat_activity USING (pid) "
+            "WHERE locktype = 'advisory' AND granted AND objid = hashtext(%s)::oid", (key,)
+        ).fetchone()
+        pytest.exit(f"{_DBNAME} is in use by another test run ({holder[0] if holder else 'ending'}):"
+                    " wait for it to end, or give this run its own database (TEST_DATABASE_URL)",
+                    returncode=3)
+    return conn
+
+
 def _ensure_test_db() -> None:
-    parts = urlsplit(os.environ["DATABASE_URL"])
-    dbname = parts.path.lstrip("/")
-    admin = urlunsplit((parts.scheme, parts.netloc, "/postgres", "", ""))
-    with psycopg.connect(admin, autocommit=True) as conn:
+    with psycopg.connect(_ADMIN, autocommit=True) as conn:
         exists = conn.execute(
-            "SELECT 1 FROM pg_database WHERE datname=%s", (dbname,)
+            "SELECT 1 FROM pg_database WHERE datname=%s", (_DBNAME,)
         ).fetchone()
         if not exists:
             # Force UTF-8 (matches the postgres:16-alpine prod image) regardless of
             # the cluster's default encoding, so text columns decode to str.
             conn.execute(
-                f'CREATE DATABASE "{dbname}" TEMPLATE template0 '
+                f'CREATE DATABASE "{_DBNAME}" TEMPLATE template0 '
                 "ENCODING 'UTF8' LC_COLLATE 'C' LC_CTYPE 'C'"
             )
 
 
-_ensure_test_db()
-
 from app import db as _db  # noqa: E402
-
-_db.init()
-
 from fastapi.testclient import TestClient  # noqa: E402
 from app.main import app  # noqa: E402
+
+
+def pytest_configure(config):
+    """Before any test: this run's hold on its database, which exists and is migrated."""
+    global _held
+    _held = _hold_test_db()  # held till the run ends
+    _ensure_test_db()
+    _db.init()
+
 
 # Child-first order so RESTART IDENTITY CASCADE is clean. audit_log is the renamed
 # append-only log; events is the new occurrence table (participations/rsvps hang
