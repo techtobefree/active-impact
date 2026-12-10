@@ -1,0 +1,7 @@
+# What the tests and the sim (sim/README.md) add to requirements.txt, in the venv alone;
+# requirements-dev.txt is pip-compile --generate-hashes requirements-dev.in.
+-c requirements.txt
+pytest
+httpx
+playwright  # the simulation; its browser is the installed Chrome
+pip-tools

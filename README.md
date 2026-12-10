@@ -26,11 +26,16 @@ Fast dev loop (auto-reload), against a Postgres container:
 
 ```bash
 python -m venv .venv && . .venv/bin/activate
-pip install -r requirements-dev.txt
+pip install -r requirements.txt -r requirements-dev.txt   # the locks: what ships is what was tested
 docker compose up -d postgres         # just the DB (published on 127.0.0.1:5433)
 python -m app.db --init && uvicorn app.main:app --reload --timeout-graceful-shutdown 3   # migrates first (alembic upgrade head), so a restart after a migration never serves 500s; then http://localhost:8000. The flag: an open page's stream (app/live.py) never ends by itself
 python scripts/seed.py                # optional demo data (users ana/ben/mia, pw: password123)
 ```
+
+A package is named in `requirements.in` (what the app imports, the image's whole install) or
+`requirements-dev.in` (the tests' and the sim's); `requirements.txt` and `requirements-dev.txt` are
+their locks, with hashes. A version moves by the command each lock's header names, with
+`-P <name>[==<version>]`, requirements.txt first, then `pip-sync requirements.txt requirements-dev.txt`.
 
 ## Tests
 

@@ -178,12 +178,12 @@ active-impact/
 ├── e2e/                    # Playwright end-to-end tests
 ├── docs/                   # intent + this design tree
 ├── Dockerfile  docker-compose.yml  docker-compose.prod.yml  Caddyfile
-├── deploy.sh  deploy.known_hosts  .env.example  .dockerignore  .gitignore  requirements.txt
+├── deploy.sh  deploy.known_hosts  .env.example  .dockerignore  .gitignore  requirements*.in/.txt
 └── README.md               # quickstart pointing here
 ```
 
-`requirements.txt` (runtime): `fastapi`, `uvicorn[standard]`, `psycopg[binary,pool]`,
-`sqlalchemy`, `alembic`, `bcrypt`, `qrcode`, `pywebpush`. Dev: `pytest`, `httpx`, `playwright` (the simulation).
+`requirements.in` names what the app imports when it runs, `requirements-dev.in` what the tests
+and the sim add; each is locked with hashes in its `.txt` (README.md).
 
 ## Deliberately deferred (do NOT build)
 

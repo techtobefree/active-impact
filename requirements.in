@@ -1,0 +1,10 @@
+# What Active Impact imports when it runs (app/), the image's whole install. The lock,
+# requirements.txt, is pip-compile --generate-hashes requirements.in; how to move a version: README.md.
+fastapi
+uvicorn[standard]
+psycopg[binary,pool]
+sqlalchemy
+alembic
+bcrypt
+qrcode
+pywebpush
