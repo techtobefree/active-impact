@@ -135,7 +135,7 @@ function updateChrome(hash) {
   const active = hash.startsWith('#/catalog') ? 'catalog'
     : hash.startsWith('#/wallet') ? 'wallet'
     : (hash.startsWith('#/me') || hash.startsWith('#/u/')) ? 'me'
-    : (hash === '#/login' || hash === '#/register' || hash === '#/scan'
+    : (hash === '#/login' || hash === '#/register' || hash === '#/scan' || hash === '#/notifications'
        || hash.startsWith('#/c/') || hash.startsWith('#/s/')) ? ''
     : 'home'; // #/, #/projects…, #/events…, #/log, #/r/… — all one feed now
   nav.querySelectorAll('a').forEach((a) => a.classList.toggle('active', a.dataset.tab === active));

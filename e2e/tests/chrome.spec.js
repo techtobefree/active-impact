@@ -32,4 +32,15 @@ test.describe('Chrome (top bar + bottom nav)', () => {
     }
     await shot(page, testInfo, 'chrome-after-tab-cycle');
   });
+
+  // The bell is the app bar's, as the scanner is (scan_button.spec.js): its screen
+  // lights no tab. It lit Home, which it is not.
+  test("the bell's screen claims no tab", async ({ page }, testInfo) => {
+    await registerUI(page, uemail('belltab'), 'password123', 'Bell Tabber');
+    await expect(page.locator('#nav a[data-tab="home"]')).toHaveClass(/active/);
+    await page.locator('#bell').click();
+    await expect(page).toHaveURL(/#\/notifications$/);
+    await expect(page.locator('#nav a.active')).toHaveCount(0);
+    await shot(page, testInfo, 'bell-screen-no-tab');
+  });
 });
