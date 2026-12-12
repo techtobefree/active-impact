@@ -61,14 +61,14 @@ def test_my_service_says_each_check_in_by_the_phones_clock_across_midnight_and_t
     )
     said = {
         "America/Chicago": [
-            ("Nov 1, 2026", "Checked in 12:25 AM, checked out 3:00 AM", "3h 35m of service · ＋4"),
-            ("Mar 8, 2026", "Checked in 1:30 AM, checked out 3:30 AM", "1h of service · ＋1"),
-            ("Dec 31, 2025", "Checked in 9:55 PM, checked out Jan 1, 2026, 1:20 AM", "3h 25m of service · ＋3"),
+            ("Sun, Nov 1, 2026", "Checked in 12:25 AM, checked out 3:00 AM", "3h 35m of service · ＋4"),
+            ("Sun, Mar 8, 2026", "Checked in 1:30 AM, checked out 3:30 AM", "1h of service · ＋1"),
+            ("Wed, Dec 31, 2025", "Checked in 9:55 PM, checked out Thu, Jan 1, 2026, 1:20 AM", "3h 25m of service · ＋3"),
         ],
         "Asia/Tokyo": [
-            ("Nov 1, 2026", "Checked in 2:25 PM, checked out 6:00 PM", "3h 35m of service · ＋4"),
-            ("Mar 8, 2026", "Checked in 4:30 PM, checked out 5:30 PM", "1h of service · ＋1"),
-            ("Jan 1, 2026", "Checked in 12:55 PM, checked out 4:20 PM", "3h 25m of service · ＋3"),
+            ("Sun, Nov 1, 2026", "Checked in 2:25 PM, checked out 6:00 PM", "3h 35m of service · ＋4"),
+            ("Sun, Mar 8, 2026", "Checked in 4:30 PM, checked out 5:30 PM", "1h of service · ＋1"),
+            ("Thu, Jan 1, 2026", "Checked in 12:55 PM, checked out 4:20 PM", "3h 25m of service · ＋3"),
         ],
     }
     for zone, cards in said.items():

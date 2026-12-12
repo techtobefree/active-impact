@@ -57,7 +57,7 @@ export async function scanQR() {
   const overlay = el('<div class="scanner"></div>');
   const video = el('<video autoplay playsinline muted></video>');
   const frame = el('<div class="scanner-frame"></div>');
-  const hint = el('<p class="scanner-hint">Point at someone\'s Active Impact code</p>');
+  const hint = el('<p class="scanner-hint">Point at the event\'s code, on its sign or the organizer\'s phone</p>');
   const cancel = el('<button class="act block big">Cancel</button>');
   overlay.append(video, frame, hint, cancel);
   document.body.append(overlay);

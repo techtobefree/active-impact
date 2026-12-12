@@ -78,7 +78,9 @@ def _event_rsvps(event_id: int) -> list[dict]:
     """Everyone who RSVP'd to this event, oldest first, with check-in state: three queries
     however many, as the lead screen asks for it at each check-in."""
     rows = db.query(
-        "SELECT r.user_id, u.display_name, r.is_leader, r.created_at FROM rsvps r "
+        "SELECT r.user_id, u.display_name, r.is_leader, r.created_at, "
+        "EXISTS (SELECT 1 FROM project_leaders pl JOIN events e ON e.project_id = pl.project_id "
+        "WHERE e.id = r.event_id AND pl.user_id = r.user_id) AS is_organizer FROM rsvps r "
         "JOIN users u ON u.id = r.user_id WHERE r.event_id = %s "
         "ORDER BY r.created_at, r.user_id",
         (event_id,),
@@ -97,6 +99,9 @@ def _event_rsvps(event_id: int) -> list[dict]:
         {
             "user": {"id": r["user_id"], "display_name": r["display_name"]},  # user_brief's shape
             "is_leader": r["is_leader"],
+            # An organizer of the event's project (project_leaders), so the lead screen says so
+            # in place of the event-leader switch, which an organizer has no need of.
+            "is_organizer": r["is_organizer"],
             "is_checked_in": came.get(r["user_id"], False),
             "has_participated": r["user_id"] in came,
             # Somebody's scan puts them at this event, true even before they check in

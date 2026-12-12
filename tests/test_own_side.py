@@ -274,11 +274,11 @@ def test_my_service_prints_as_the_record_the_name_and_every_event_and_nothing_el
     assert lines[:2] == ["Ken Okafor", "MY SERVICE"], lines
     events = lines[2:-1]
     assert len(events) == 4 * 5, lines
-    assert re.fullmatch(r"Active Impact · 127\.0\.0\.1:\d+ · printed \w{3} \d{1,2}, \d{4}", lines[-1]), lines
+    assert re.fullmatch(r"Active Impact · 127\.0\.0\.1:\d+ · printed \w{3}, \w{3} \d{1,2}, \d{4}", lines[-1]), lines
     for i, title in enumerate(reversed(titles)):            # newest first, as on the screen
         title_line, when, times, served, led = events[5 * i:5 * i + 5]
         assert title_line == title, lines
-        assert re.fullmatch(r"🗓 \w{3} \d{1,2}, \d{4}", when), when
+        assert re.fullmatch(r"🗓 \w{3}, \w{3} \d{1,2}, \d{4}", when), when
         assert re.fullmatch(r"Checked in .+, checked out .+", times), times
         assert served == "3h 2m of service · ＋3 🪙", served
         assert led == "Led by Rosa Delgado", led

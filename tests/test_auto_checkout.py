@@ -375,7 +375,7 @@ def _checks_in(phone, route, button="I agree, check me in"):
     return phone.locator("#view .banner ~ p.elsewhere").all_inner_texts()
 
 
-AT = r"at (\w{3} \d{1,2}, \d{4}, )?\d{1,2}:\d{2} [AP]M"       # a time today, or a date and time
+AT = r"at (\w{3}, \w{3} \d{1,2}, \d{4}, )?\d{1,2}:\d{2} [AP]M"       # a time today, or a date and time
 
 
 def test_his_balance_on_the_phone_counts_what_checking_in_elsewhere_paid(register, phone):

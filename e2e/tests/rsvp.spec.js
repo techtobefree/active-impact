@@ -1,5 +1,5 @@
 const { test, expect } = require('@playwright/test');
-const { shot, expectNoGenericError, registerUI, uemail, uname, findInFeed, dtLocal } = require('../helpers');
+const { shot, expectNoGenericError, registerUI, chooseName, uemail, uname, findInFeed, dtLocal } = require('../helpers');
 
 // A <input type="datetime-local"> value (viewer-local) offset from now by `days`.
 // Computed (not hard-coded) so "future" stays future whenever the suite runs.
@@ -42,7 +42,7 @@ test.describe('RSVP flow', () => {
     await expectNoGenericError(page);
   });
 
-  test('RSVP → check in → check out → back to check in, plus the event-leader toggle', async ({ page }, testInfo) => {
+  test('RSVP → check in → check out → back to check in, plus the event-leader toggle', async ({ page, browser }, testInfo) => {
     await registerUI(page, uemail('rsvp'), 'password123', 'RSVP Organizer');
     await createProject(page, 'E2E RSVP Cleanup ' + uname(), dtLocal(0)); // now: check-in is open, not over
 
@@ -87,9 +87,22 @@ test.describe('RSVP flow', () => {
     await page.getByRole('link', { name: /^manage$/i }).click();
     await expect(page).toHaveURL(/#\/events\/\d+\/lead$/);
     await expect(page.getByText(/Who's coming \(1\)/i)).toBeVisible();
+    // The organizer's own row says so, with no event-leader switch: it is for a volunteer.
+    await expect(page.getByText('Organizer', { exact: true })).toBeVisible();
+    await expect(page.locator('.switch')).toHaveCount(0);
     await shot(page, testInfo, 'whos-coming');
 
-    // Organizer designates themselves an event leader — the flag persists a reload.
+    // A volunteer RSVPs on their own phone, and the organizer makes them an event leader:
+    // the flag persists a reload.
+    const eventId = page.url().match(/#\/events\/(\d+)\/lead$/)[1];
+    const volCtx = await browser.newContext({ viewport: { width: 390, height: 844 } });
+    const vol = await volCtx.newPage();
+    await chooseName(vol, 'RSVP Volunteer');
+    expect(await vol.evaluate(async (ev) => (await fetch(`/api/events/${ev}/rsvp`, {
+      method: 'POST', headers: { Authorization: 'Bearer ' + localStorage.getItem('ai_token') } })).status, eventId)).toBe(200);
+    await volCtx.close();
+    await page.reload();
+    await expect(page.getByText(/Who's coming \(2\)/i)).toBeVisible();
     await page.locator('.switch').first().click();
     await expect(page.locator('.switch input[type=checkbox]').first()).toBeChecked();
     await shot(page, testInfo, 'leader-on');

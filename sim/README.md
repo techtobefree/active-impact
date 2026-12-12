@@ -65,7 +65,7 @@ sim/act <person> <command> [args]
 | `press <key>` | `Enter`, `Escape`, `Tab`, `Backspace`...; with a pop-up showing, Enter is OK (Allow, a share sheet's Copy) and Escape Cancel (Don't Allow) |
 | `scroll <target>` | swipe until it is in the middle of the screen (a ref, a control's name, words on the page, an image's name), or `scroll down` / `up` a screen: how a leader holds up a code |
 | `back` | the browser's Back |
-| `scan <person>` | point their phone's camera at that person's screen as they left it; `scan sign <project>` at the sign posted for its event going on or next, once its leader printed one. See The camera |
+| `scan <person>` | point their phone's camera at that person's screen as they left it, a check-in code on it held up (scrolled into view) as for someone who asked; `scan sign <project>` at the sign posted for its event going on or next, once its leader printed one. See The camera |
 | `photo <words>` | pick the photo whose description has their words, in the photo picker the app opened |
 | `text <person> <message>` | a text message, as from their phone, to someone or into a group text they are on, by its name (see Group texts); `{paste}` in it is what they last copied, and with nothing copied it pastes nothing and the rest is sent (the line says so). With the share sheet open, the link it shares goes with their words, and the sheet closes. Someone outside the cast, by name, gets it too, kept in the side log; they never play |
 | `texts` | their text messages, oldest first, the new ones marked, one in a group text with its name (`Rosa Delgado in "Boggy Creek Cleanup"`) |

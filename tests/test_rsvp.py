@@ -238,8 +238,9 @@ def test_rsvps_list_shape_and_state(register):
     assert set(by_uid) == {v1["id"], v2["id"]}
 
     row1 = by_uid[v1["id"]]
-    assert set(row1) == {"user", "is_leader", "is_checked_in", "has_participated",
+    assert set(row1) == {"user", "is_leader", "is_organizer", "is_checked_in", "has_participated",
                          "is_attested", "created_at"}
+    assert row1["is_organizer"] is False
     assert set(row1["user"]) == {"id", "display_name"}
     assert row1["is_checked_in"] is True
     assert row1["has_participated"] is True

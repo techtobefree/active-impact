@@ -1132,7 +1132,7 @@ async function fillWhosComing(eventId, wrap, label) {
 }
 
 // One RSVP row: who, a pill for what happened (checked in, came and left, or seen),
-// and an event-leader toggle switch. Name and pill share a line while they fit, the
+// and an event-leader toggle switch, or Organizer for one of the project's. Name and pill share a line while they fit, the
 // pill takes its own otherwise, so a name keeps one, as a roster row's does.
 function rsvpRow(eventId, r) {
   const row = el('<div class="row"></div>');
@@ -1150,6 +1150,7 @@ function rsvpRow(eventId, r) {
   if (!r.is_checked_in && !r.has_participated) mid.append(el('<div class="muted small">Signs the waiver when they check in</div>'));
   row.append(mid);
 
+  if (r.is_organizer) { row.append(el('<span class="small muted">Organizer</span>')); return row; }
   const toggle = el('<label class="switch" title="Event leader"></label>');
   toggle.append(el('<span class="small muted">Leader</span>'));
   const cb = el('<input type="checkbox">');

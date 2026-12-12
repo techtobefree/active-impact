@@ -114,7 +114,7 @@ def smoke(day: dt.date):
 
     step("Ken taps Check in, lets the app use the camera, and points it at Rosa's phone")
     act("ken", "click", "Check in")
-    act("ken", "look", expect="Point at someone's Active Impact code")
+    act("ken", "look", expect="Point at the event's code, on its sign or the organizer's phone")
     act("ken", "scan", "rosa", expect=r"/#/c/")
     act("ken", "look", expect="I agree")
 

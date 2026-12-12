@@ -291,7 +291,7 @@ def test_an_event_tomorrow_is_live_a_day_later(tmp_path):
         assert "Nothing is happening near you right now." in act(w, "rosa", "look")
         w.advance(1)
         act(w, "rosa", "click", "Choose")
-        assert re.search(r'button "Spring cleanup Dec 9, 2026, 9:00 AM', act(w, "rosa", "look"))
+        assert re.search(r'button "Spring cleanup Wed, Dec 9, 2026, 9:00 AM', act(w, "rosa", "look"))
         act(w, "rosa", "click", "Home")
         act(w, "rosa", "click", "New service project")
         act(w, "rosa", "type", "Starts at", "2026-12-08 20:00")  # still ahead on the real clock
@@ -517,10 +517,10 @@ def test_an_android_phones_scanner_reads_the_screen_its_camera_is_pointed_at(wor
     assert "wants to use your camera" in act(world, "ken", "click", "Scan a code to check in")
     act(world, "ken", "press", "Enter")
     screen = act(world, "ken", "look")  # the scanner over the whole screen, and nothing under it
-    assert "Point at someone's Active Impact code" in screen and "Point your camera at" not in screen
+    assert "Point at the event's code, on its sign or the organizer's phone" in screen and "Point your camera at" not in screen
     assert act(world, "ken", "scan", "june") == "now at /#/c/abc123"
     act(world, "ken", "click", "Scan a code to check in")  # the camera's answer is kept, and
-    assert "Point at someone's" in act(world, "ken", "look")  # it shows the room, not the code
+    assert "Point at the event's code" in act(world, "ken", "look")  # it shows the room, not the code
     put_away(world, "june")
     assert act(world, "ken", "scan", "june") == (
         "the camera shows June's screen; the app has read nothing from it")
@@ -610,6 +610,23 @@ def test_a_sign_is_in_the_world_once_its_leader_printed_it(world):
     said = act(world, "ken", "scan", "sign", "pantry")
     assert said.startswith(f"the camera app read a link; tapped, it opened\nnow at /#/c/{code}")
     assert "I agree" in act(world, "ken", "look")
+
+
+@browser
+def test_someone_scanned_holds_up_the_code_on_their_page(world):
+    """Run 4's Rosa left her lead screen at Who's coming (her 👥 going opens it there), the event's
+    code above it, off the screen, and her turn was over: Ken's camera saw names only. Someone
+    asked for their code holds it up: a scan sees the check-in code on their page."""
+    leading(world, "Bike repair", "the library")
+    event, code = sql(world, "SELECT e.id, e.checkin_code FROM events e JOIN projects p "
+                             "ON p.id = e.project_id WHERE p.title = 'Bike repair'")[0]
+    act(world, "rosa", "goto", f"/#/events/{event}/lead/coming")
+    in_view = """() => { const r = document.querySelector('img[alt="Check-in QR code"]')
+                          .getBoundingClientRect(); return r.top >= 0 && r.bottom <= innerHeight }"""
+    assert not world.evaluate("rosa", in_view)  # as she left it
+    act(world, "ken", "goto", "/#/projects")
+    said = act(world, "ken", "scan", "Rosa Delgado")
+    assert said.startswith(f"the camera app read a link; tapped, it opened\nnow at /#/c/{code}"), said
 
 
 @browser

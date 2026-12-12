@@ -18,9 +18,11 @@ export function mount(...nodes) { const v = document.getElementById('view'); cle
 // ---- formatting ----
 // Each made once: toLocaleString with options makes a formatter at every call (a third of a
 // millisecond), which a roster of 500 calls 4000 times; the words are the same.
-const DATE_TIME = new Intl.DateTimeFormat([], { dateStyle: 'medium', timeStyle: 'short' });
+// A date says its weekday, "Sat, Jan 9, 2027": dateStyle cannot take one, so the parts are named.
+const DAY = { weekday: 'short', year: 'numeric', month: 'short', day: 'numeric' };
+const DATE_TIME = new Intl.DateTimeFormat([], { ...DAY, hour: 'numeric', minute: '2-digit' });
 const TIME = new Intl.DateTimeFormat([], { timeStyle: 'short' });
-const DATE = new Intl.DateTimeFormat([], { dateStyle: 'medium' });
+const DATE = new Intl.DateTimeFormat([], DAY);
 export function fmtDateTime(iso) {
   const d = new Date(iso);
   return isNaN(d) ? '' : DATE_TIME.format(d);

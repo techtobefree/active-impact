@@ -36,7 +36,7 @@ AT_CHECKIN = ("You sign the waiver when you check in at the event: scanning its 
 GOING = "You sign the waiver at check-in. Nothing to sign before."
 TOKEN_RULE = "Each check-in earns 1 🪙 an hour, to the nearest hour, up to twice the event's planned time."
 TIME = r"\d{1,2}:\d{2}\s?[AP]M"
-FROM = re.compile(r"Active Impact · 127\.0\.0\.1:\d+ · printed \w{3} \d{1,2}, \d{4}")
+FROM = re.compile(r"Active Impact · 127\.0\.0\.1:\d+ · printed \w{3}, \w{3} \d{1,2}, \d{4}")
 
 
 def _lines(scope):

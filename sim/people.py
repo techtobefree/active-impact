@@ -745,10 +745,10 @@ class People:
         return said if pasted else f"{said} (nothing was copied, so nothing was pasted)"
 
     async def do_scan(self, p, args):
-        """Points their phone's camera at another person's screen, as that person left it, or at
-        an event's printed sign. With the app's scanner open (Android: BarcodeDetector) the camera
-        shows it and the app reads it; else the phone's camera app reads the code and opens its
-        link, as an iPhone's does."""
+        """Points their phone's camera at another person's screen (screen: as they left it, a code
+        held up), or at an event's printed sign. With the app's scanner open (Android:
+        BarcodeDetector) the camera shows it and the app reads it; else the phone's camera app
+        reads the code and opens its link, as an iPhone's does."""
         if p.card.device not in PHONES:
             raise ActError("scan points a phone's camera: use phone first")
         if not args:
@@ -894,10 +894,14 @@ class People:
     # What the camera sees, and the world's own page that reads it
 
     async def screen(self, key) -> bytes | None:
-        """Their screen as they left it: what a camera pointed at their phone sees."""
+        """Their screen as they left it, but for a check-in code on it, which someone asked for
+        their code holds up (scrolls into view): what a camera pointed at their phone sees."""
         q = self.all.get(key)
         if q is None or q.page.url == "about:blank":
             return None
+        await q.page.evaluate("""() => [...document.querySelectorAll(
+            'img[alt="Check-in QR code"], img[alt="My personal check-in QR code"]')]
+            .find((i) => i.checkVisibility())?.scrollIntoView({ block: 'center' })""")
         return await q.page.screenshot()
 
     async def sign(self, words) -> tuple[bytes | None, str]:
