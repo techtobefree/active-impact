@@ -172,7 +172,7 @@ active-impact/
 │   ├── name.js  push.js    # a guest's own name before it acts (F8) / Web Push on this device
 │   ├── scan.js             # in-app QR scanner (BarcodeDetector + getUserMedia, capability-checked)
 │   └── views/              # auth.js projects.js checkin.js catalog.js wallet.js profile.js records.js social.js
-├── tests/                  # pytest + httpx TestClient (see BUILD_PLAN.md)
+├── tests/                  # pytest + httpx2 TestClient (see BUILD_PLAN.md)
 ├── scripts/                # smoke.py (stdlib-only), seed.py (dev-only), backup.sh, box.sh, pull-backups.sh
 ├── sim/                    # the simulation: people using the app through its pages (sim/README.md)
 ├── e2e/                    # Playwright end-to-end tests

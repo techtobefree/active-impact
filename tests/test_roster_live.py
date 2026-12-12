@@ -8,7 +8,7 @@ hours together once it is over (never "0 checked in").
 """
 from __future__ import annotations
 
-import httpx
+import httpx2
 import pytest
 
 from app import db
@@ -32,7 +32,7 @@ def test_the_roster_stream_says_when_someone_checks_in_and_out(register, live_se
     ken, _k, _ = register("ken_stream")
     eid = first_event(make_project(owner))["id"]
 
-    with httpx.Client(base_url=live_server, timeout=5) as h:
+    with httpx2.Client(base_url=live_server, timeout=5) as h:
         with h.stream("GET", f"/api/events/{eid}/roster/stream",
                       headers={"Authorization": "Bearer " + token}) as s:
             assert s.status_code == 200
@@ -55,7 +55,7 @@ def test_the_roster_stream_says_when_someone_rsvps_and_takes_it_back(register, l
     june, _j, _ = register("june_stream_rsvp")
     eid = first_event(make_project(owner))["id"]
 
-    with httpx.Client(base_url=live_server, timeout=5) as h:
+    with httpx2.Client(base_url=live_server, timeout=5) as h:
         with h.stream("GET", f"/api/events/{eid}/roster/stream",
                       headers={"Authorization": "Bearer " + token}) as s:
             lines = s.iter_lines()
@@ -79,7 +79,7 @@ def test_the_roster_stream_ends_once_its_leader_is_not_one(register, live_server
     assert owner.post(f"/api/projects/{p['id']}/leaders",
                       json={"email": "cole_stream_end@test.local"}).status_code == 201
 
-    with httpx.Client(base_url=live_server, timeout=5) as h:
+    with httpx2.Client(base_url=live_server, timeout=5) as h:
         with h.stream("GET", f"/api/events/{eid}/roster/stream",
                       headers={"Authorization": "Bearer " + token}) as s:
             lines = s.iter_lines()

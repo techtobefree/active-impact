@@ -8,7 +8,7 @@
 
 ## Test harness (set up in M0)
 
-- `pytest` + FastAPI `TestClient` (httpx). Real Postgres, no mocks of the DB.
+- `pytest` + FastAPI `TestClient` (httpx2). Real Postgres, no mocks of the DB.
 - `tests/conftest.py`: connect `postgres://postgres:postgres@localhost:5433/postgres`
   (dev-compose socket) → `CREATE DATABASE impact_test` if missing → run migrations
   (`alembic upgrade head`) → app under test runs with

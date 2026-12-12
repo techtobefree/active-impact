@@ -13,7 +13,7 @@ from __future__ import annotations
 import base64
 import json
 
-import httpx
+import httpx2
 
 from app import db
 from tests.conftest import _chrome_page, check_in
@@ -37,7 +37,7 @@ def test_too_long_and_nothing_are_refused(register):
 
 
 def test_what_people_type_is_words_on_every_screen_and_no_wider_than_the_phone(register, live_server):
-    guest = httpx.post(live_server + "/api/auth/guest").json()
+    guest = httpx2.post(live_server + "/api/auth/guest").json()
     rosa, r_id = _bearer_client(guest["token"]), guest["user"]["id"]
     assert rosa.patch("/api/me", json={"display_name": "🌱" * 20 + MARKUP, "bio": MARKUP}).status_code == 200
     ken, k, ken_token = register("ken", display_name=MARKUP + " كين أوكافور")
@@ -85,7 +85,7 @@ def test_what_people_type_is_words_on_every_screen_and_no_wider_than_the_phone(r
     with _chrome_page(live_server, "window.__ran = 0;", viewport={"width": 390, "height": 844},
                       is_mobile=True, has_touch=True) as phone:
         for token, routes in screens.items():
-            me = httpx.get(live_server + "/api/me", headers={"Authorization": "Bearer " + token}).json()
+            me = httpx2.get(live_server + "/api/me", headers={"Authorization": "Bearer " + token}).json()
             phone.goto("/#/")
             phone.evaluate("([t, u]) => { localStorage.setItem('ai_token', t); localStorage.setItem('ai_user', u); }",
                            [token, json.dumps(me)])

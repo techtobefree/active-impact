@@ -13,7 +13,7 @@ import socket
 import threading
 import time
 
-import httpx
+import httpx2
 import pytest
 
 from app import db, live
@@ -54,7 +54,7 @@ def test_the_page_stream_says_the_build_then_the_bell_on_connect(api, live_serve
     from app.main import VERSION
 
     guest = api.post("/api/auth/guest").json()["token"]
-    with httpx.Client(base_url=live_server, timeout=5) as h, _open(h, guest) as s:
+    with httpx2.Client(base_url=live_server, timeout=5) as h, _open(h, guest) as s:
         assert s.status_code == 200
         assert s.headers["content-type"].startswith("text/event-stream")
         events = _events(s.iter_lines())
@@ -70,7 +70,7 @@ def test_the_stream_speaks_only_when_the_count_changed(register, live_server):
     rosa, _r, _ = register("rosa_bell")
     eid = _event(rosa)
 
-    with httpx.Client(base_url=live_server, timeout=5) as h, _open(h, token) as s:
+    with httpx2.Client(base_url=live_server, timeout=5) as h, _open(h, token) as s:
         events = _events(s.iter_lines())
         assert next(events)[0] == "version"
         assert _unread(events) == 0
@@ -91,7 +91,7 @@ def test_each_source_of_the_bell_and_each_thing_that_hides_one_moves_the_stream(
     assert hector.post(f"/api/users/{ru['id']}/follow").status_code == 200
     assert hector.post(f"/api/users/{ju['id']}/follow").status_code == 200
 
-    with httpx.Client(base_url=live_server, timeout=5) as h, _open(h, token) as s:
+    with httpx2.Client(base_url=live_server, timeout=5) as h, _open(h, token) as s:
         events = _events(s.iter_lines())
         assert next(events)[0] == "version"
         assert _unread(events) == 0
@@ -115,7 +115,7 @@ def test_each_source_of_the_bell_and_each_thing_that_hides_one_moves_the_stream(
 
 def test_a_stream_whose_session_is_gone_ends_when_it_next_counts(register, live_server):
     ken, _k, token = register("ken_gone")
-    with httpx.Client(base_url=live_server, timeout=5) as h, _open(h, token) as s:
+    with httpx2.Client(base_url=live_server, timeout=5) as h, _open(h, token) as s:
         events = _events(s.iter_lines())
         assert next(events)[0] == "version"
         assert _unread(events) == 0
@@ -130,7 +130,7 @@ def test_an_open_stream_holds_no_thread_and_no_database_connection(register, liv
         return threading.active_count(), db.query_one(
             "SELECT COUNT(*) AS c FROM pg_stat_activity WHERE datname = current_database()")["c"]
 
-    with httpx.Client(base_url=live_server, timeout=5) as h, contextlib.ExitStack() as open_:
+    with httpx2.Client(base_url=live_server, timeout=5) as h, contextlib.ExitStack() as open_:
         for i, token in enumerate(tokens):
             events = _events(open_.enter_context(_open(h, token)).iter_lines())
             assert next(events)[0] == "version"
@@ -208,7 +208,7 @@ def test_a_count_that_fails_says_nothing_and_ends_with_one_line(register, live_s
 
     monkeypatch.setattr(social, "bell", down)
     _c, _u, token = register("ken_down")
-    with httpx.Client(base_url=live_server, timeout=5) as h, _open(h, token) as s:
+    with httpx2.Client(base_url=live_server, timeout=5) as h, _open(h, token) as s:
         assert list(_events(s.iter_lines())) == []
     lines = [r for r in caplog.records if r.name == "live"]
     assert [r.levelname for r in lines] == ["WARNING"], lines
@@ -236,7 +236,7 @@ def test_open_streams_live_through_postgres_dropping_its_connections(register, l
     june, ju, _ = register("june_restart")
     eid = _event(register("rosa_restart")[0])
     assert ken.post(f"/api/users/{ju['id']}/follow").status_code == 200
-    with httpx.Client(base_url=live_server, timeout=8) as h, _open(h, token) as s:
+    with httpx2.Client(base_url=live_server, timeout=8) as h, _open(h, token) as s:
         events = _events(s.iter_lines())
         assert next(events)[0] == "version"
         assert _unread(events) == 0
@@ -278,7 +278,7 @@ def test_a_wake_of_every_open_page_counts_two_at_a_time(register, live_server, m
 
     async def hold():
         held["loop"], held["stop"], seen = asyncio.get_running_loop(), asyncio.Event(), [0]
-        async with httpx.AsyncClient(base_url=live_server, timeout=20) as h:
+        async with httpx2.AsyncClient(base_url=live_server, timeout=20) as h:
             async def page(token):
                 async with h.stream("GET", "/api/me/stream",
                                     headers={"Authorization": "Bearer " + token}) as s:

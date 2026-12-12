@@ -2,6 +2,6 @@
 # requirements-dev.txt is pip-compile --generate-hashes requirements-dev.in.
 -c requirements.txt
 pytest
-httpx
+httpx2  # the tests' HTTP client, and the one starlette.testclient takes
 playwright  # the simulation; its browser is the installed Chrome
 pip-tools
