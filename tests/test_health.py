@@ -23,3 +23,13 @@ def test_schema_is_idempotent():
     from app import db
     db.init()
     db.init()
+
+
+def test_nostr_root_name_served(api):
+    """NIP-05's root name for the site, _@sidekick.center: the Nostr key Active Impact's owner
+    signs its topic on Vouch with (vouchindex.dev), so Vouch shows that topic as by its builder.
+    A static file, as NIP-05 allows: the query (?name=_) is not read."""
+    r = api.get("/.well-known/nostr.json?name=_")
+    assert r.status_code == 200
+    assert r.headers["content-type"] == "application/json"
+    assert r.json() == {"names": {"_": "c22b27d4ecf4f9e2e22f7ab6099c8a0d987f8b59c6e97d2fd9a9e074e97f3e2d"}}

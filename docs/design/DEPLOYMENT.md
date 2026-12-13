@@ -85,8 +85,8 @@ the service's own loop (its first pass, as it starts):
 scripts/box.sh 'cd /opt/active-impact && docker compose -f docker-compose.prod.yml restart backup'
 ```
 
-Off the box: no owner runs this app, so nothing here runs daily. Each deploy brings every backup
-of the box's not yet here into the dev box's `/shared/impact-live/backups/`, which keeps the newest
+Off the box: the impact owner's daily check (`/code/owners/impact/scripts/check.sh`) and each deploy
+bring every backup of the box's not yet here into the dev box's `/shared/impact-live/backups/`, which keeps the newest
 30 of each kind the same way, and says in a ✗ line when the box's newest daily backup is over 26 hours old: the service
 has stopped making them. By hand: `scripts/pull-backups.sh`.
 
@@ -129,5 +129,5 @@ scripts/box.sh 'cd /opt/active-impact && docker compose -f docker-compose.prod.y
 
 App connects as the postgres superuser · no CI · no monitoring beyond
 healthchecks + `docker ps` · single uvicorn worker · sessions pruned only on
-login · data lives in a named volume on one VM, its backups there and, as of the last deploy, on
+login · data lives in a named volume on one VM, its backups there and, at most a day old, on
 the dev box.
