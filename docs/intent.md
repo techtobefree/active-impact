@@ -1,7 +1,9 @@
 # Active Impact — Intent (verbatim)
 
 > The user's original description, word-for-word. Claude's interpretation lives in
-> [`interpreted-mvp.md`](./interpreted-mvp.md).
+> [`interpreted-mvp.md`](./interpreted-mvp.md). His decisions on the token, each with his words,
+> are section 1 of [`ideas/TOKEN_ONCHAIN.md`](./ideas/TOKEN_ONCHAIN.md): read them before asking him
+> about tokens.
 
 ---
 
