@@ -20,7 +20,7 @@
 import { api } from '../api.js';
 import {
   el, mount, esc, spinner, toast, toastErr, errMessage, fmtDate, fmtDateTime, fmtDuration, placeTag, keptHere,
-  fmtTokens, fmtCheckout, TOKEN_RULE, checkinOpen, CHECKIN_CLOSED,
+  fmtTokens, fmtEarned, fmtCheckout, SHOW_CODE, TOKEN_RULE, checkinOpen, CHECKIN_CLOSED,
 } from '../ui.js';
 import { scanQR, parseScan } from '../scan.js';
 import { nameFirst } from '../name.js';
@@ -216,7 +216,7 @@ export async function eventCheckinView(eventId) {
 // checked_in_at and attested, and, as the check-in itself answers, what it checked me out
 // of elsewhere (tokens.check_out_elsewhere), each said as a check-out's own screen says it.
 function renderCheckedIn(container, project, event, part) {
-  const { id: participationId, checked_in_at: checkedInAt, attested } = part;
+  const { id: participationId, checked_in_at: checkedInAt, attested, backed } = part;
   container.replaceChildren();
   container.append(el(
     `<div class="banner info center"><strong>✅ You're checked in</strong>${checkedInAt ? ', ' + esc(fmtDateTime(checkedInAt)) : ''}</div>`,
@@ -227,6 +227,8 @@ function renderCheckedIn(container, project, event, part) {
   container.append(el(attested
     ? '<p class="muted center">Somebody here confirmed it. You\'re all set.</p>'
     : '<p class="muted center">You\'re all set. Find the leader if you need anything.</p>'));
+  // No leader's scan yet: the hours count, but earn tokens only once a leader has scanned my code.
+  if (!backed) container.append(el(`<p class="center"><strong>${esc(SHOW_CODE)}</strong></p>`));
 
   const out = el('<button class="act block big">Check out</button>');
   out.onclick = async () => {
@@ -234,7 +236,7 @@ function renderCheckedIn(container, project, event, part) {
     try {
       const row = await api('/participations/' + participationId + '/checkout', { method: 'POST' });
       const n = (row && row.tokens_awarded) || 0;
-      toast(n > 0 ? fmtTokens(n) : 'Checked out. Thanks!');
+      toast(n > 0 || (row && row.tokens_held > 0) ? fmtEarned(row) : 'Checked out. Thanks!');
       await refreshMe();
       renderDone(container, project, event, row);
     } catch (e) {
@@ -268,7 +270,9 @@ function renderDone(container, project, event, row) {
   const n = row.tokens_awarded || 0;
   container.replaceChildren();
   container.append(el('<div class="banner info center"><strong>🎉 Checked out. Thanks for showing up!</strong></div>'));
-  container.append(n > 0
+  container.append(row.tokens_held > 0
+    ? el(`<p class="center">${esc(fmtDuration(row.minutes))} of service. <strong>${esc(fmtEarned(row))}</strong>.</p>`)
+    : n > 0
     ? el(`<p class="center">${esc(fmtDuration(row.minutes))} of service: <span class="tokens">${esc(fmtTokens(n))}</span> added to your wallet.</p>`)
     : el(`<p class="center muted">${esc(fmtDuration(row.minutes))} of service. Every minute counts. Thanks for volunteering.</p>`));
   container.append(el(`<p class="muted small center">${esc(TOKEN_RULE)}</p>`), keptHere(), links(project, event));

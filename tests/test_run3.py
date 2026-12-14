@@ -48,7 +48,7 @@ def test_the_check_in_screen_after_a_check_out_says_how_it_went_and_goes_on_to_t
     ken_qr = ken.get("/api/me").json()["qr_token"]
     _phone_guest(phone)
     choose_name(phone, "June Whitaker")
-    _check_in_by_code(phone, ev, 100)
+    _check_in_by_code(phone, ev, 100, leader=_r)
     phone.get_by_role("button", name="Check out").click()
     phone.get_by_text("Checked out. Thanks for showing up!").wait_for()
 
@@ -124,7 +124,7 @@ def test_a_guest_on_a_second_device_is_told_where_its_service_is_and_doing_so_br
     # Ken's phone, a guest: checked in, checked out, 2h 44m and 3 tokens.
     _phone_guest(phone)
     choose_name(phone, "Ken Okafor")
-    _check_in_by_code(phone, ev, 164)
+    _check_in_by_code(phone, ev, 164, leader=_r)
     phone.get_by_role("button", name="Check out").click()
     phone.get_by_text("Checked out. Thanks for showing up!").wait_for()
 

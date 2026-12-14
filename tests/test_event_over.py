@@ -15,7 +15,7 @@ import re
 from datetime import datetime, timedelta, timezone
 
 from app import db
-from tests.conftest import _chrome_page, check_in
+from tests.conftest import _chrome_page, check_in, leader_saw
 from tests.test_plain_words import CLEANUP, _event_code_check_in, _phone_guest
 from tests.test_rsvp import first_event, make_project
 
@@ -34,6 +34,9 @@ def _came_and_closed(rosa, ken, minutes=95):
     """Rosa's cleanup, Ken checked in there ``minutes`` ago by its code, then Rosa closes it."""
     ev = first_event(make_project(rosa, title=CLEANUP, location_text=PAVILION))
     _event_code_check_in(ken, ev)
+    # Rosa leads it and has scanned Ken, so his hours earn (the sighting alone: her own
+    # check-in would be a second row at the event).
+    leader_saw(ev["id"], rosa.get("/api/me").json(), ken.get("/api/me").json())
     db.query("UPDATE participations SET checked_in_at = now() - make_interval(mins => %s) "
              "WHERE event_id = %s", (minutes, ev["id"]))
     assert rosa.post(f"/api/events/{ev['id']}/close").status_code == 200
@@ -78,7 +81,7 @@ def test_a_persons_code_at_a_closed_event_resolves_as_over(register):
     assert r.json()["event"]["is_over"] and r.json()["person"]["display_name"] == "ken"
     r = check_in(ana, path + "/confirm")
     assert r.status_code == 409 and r.json()["detail"] == "event_over", r.text
-    assert db.query_one("SELECT count(*) AS n FROM attestations")["n"] == 0
+    assert db.query_one("SELECT count(*) AS n FROM attestations")["n"] == 1   # Rosa's, no new one
     # Ken scanning his own code there hears what he earned.
     [out] = ken.get(path).json()["event"]["my_checkouts"]
     assert out["tokens_awarded"] == 2

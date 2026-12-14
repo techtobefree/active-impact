@@ -20,7 +20,7 @@ from fastapi.testclient import TestClient
 
 from app import db, tokens
 from app.main import app
-from tests.conftest import check_in
+from tests.conftest import check_in, leader_saw
 from tests.test_rsvp import first_event, make_project
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -69,9 +69,11 @@ def _row_lines(phone, name):
     )
 
 
-def _worked(client, ev, minutes):
-    """The client, checked in at ``ev`` by its code ``minutes`` ago, checks out."""
+def _worked(client, ev, minutes, leader):
+    """The client, checked in at ``ev`` by its code ``minutes`` ago, checks out. ``leader``, a
+    leader of the event (a user), has scanned them there, so the hours earn tokens."""
     _event_code_check_in(client, ev)
+    leader_saw(ev["id"], leader, client.get("/api/me").json())
     p = db.query_one("SELECT id FROM participations WHERE event_id=%s ORDER BY id DESC LIMIT 1", (ev["id"],))
     db.query("UPDATE participations SET checked_in_at = now() - make_interval(mins => %s) WHERE id=%s",
              (minutes, p["id"]))
@@ -137,7 +139,7 @@ def test_a_ledger_row_earned_at_an_event_names_it_and_the_time(register):
     ev = first_event(make_project(rosa, title=CLEANUP, expected_minutes=180))
     ev = rosa.get(f"/api/events/{ev['id']}").json()
     ken, _k, _ = register("ken")
-    assert _worked(ken, ev, 162)["tokens_awarded"] == 3
+    assert _worked(ken, ev, 162, _r)["tokens_awarded"] == 3
 
     row = ken.get("/api/tokens/ledger").json()[0]
     assert row["kind"] == "earn" and row["amount"] == 3
@@ -170,7 +172,7 @@ def test_the_wallet_after_an_event_says_where_and_what_a_token_is(register, phon
     ev = first_event(make_project(rosa, title=CLEANUP, expected_minutes=180))
     ev = rosa.get(f"/api/events/{ev['id']}").json()
     ken, me = _phone_guest(phone)
-    _worked(ken, ev, 162)
+    _worked(ken, ev, 162, _r)
 
     phone.goto("/#/wallet")
     row = phone.locator(".card.row", has_text=CLEANUP)
@@ -190,7 +192,7 @@ def test_hours_beside_tokens_say_how_one_becomes_the_other(register, phone):
     ev = first_event(make_project(rosa, title=CLEANUP, expected_minutes=180))
     ev = rosa.get(f"/api/events/{ev['id']}").json()
     ken, me = _phone_guest(phone)
-    _worked(ken, ev, 162)
+    _worked(ken, ev, 162, _r)
 
     phone.goto(f"/#/u/{me['id']}")
     expect(phone.get_by_text("⏱ 2h 42m served")).to_be_visible()

@@ -72,7 +72,7 @@ function serviceCard({ event, leaders, checkIns }) {
       ? `Checked in ${at(p.checked_in_at)}, checked out ${at(p.checked_out_at)}${how}`
       : `Checked in ${at(p.checked_in_at)}, still here`;
     const served = p.checked_out_at
-      ? `<div class="small"><strong>${esc(fmtDuration(p.minutes))} of service</strong> · ＋${esc(p.tokens_awarded)} 🪙</div>`
+      ? `<div class="small"><strong>${esc(fmtDuration(p.minutes))} of service</strong> · ${p.tokens_held > 0 ? esc(`${p.tokens_held} 🪙 wait for a leader to scan your code`) : `＋${esc(p.tokens_awarded)} 🪙`}</div>`
       : '';
     return `<div style="margin-top:.3rem"><div class="small">${esc(times)}</div>${served}</div>`;
   }).join('');

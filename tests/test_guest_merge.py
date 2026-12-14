@@ -13,7 +13,7 @@ from fastapi.testclient import TestClient
 
 from app import db
 from app.main import app
-from tests.conftest import check_in, soon
+from tests.conftest import check_in, leader_saw, soon
 
 PNG = base64.b64encode(b"\x89PNG\r\n\x1a\n\x00\x00\x00\x00").decode()
 
@@ -65,7 +65,7 @@ def _ledger_sum(uid):
 
 
 def test_a_guest_with_something_everywhere_merges_whole(api, register):
-    lead, _, _ = register("lead")
+    lead, lead_user, _ = register("lead")
     june, june_user, _ = register("june")
     omar, omar_user, _ = register("omar")
     p = _project(lead, "Park cleanup")
@@ -75,6 +75,7 @@ def test_a_guest_with_something_everywhere_merges_whole(api, register):
 
     # Omar has something to tip with and something to redeem.
     check_in(omar, f"/api/events/{ev}/checkin")
+    leader_saw(ev, lead_user, omar_user)
     db.query("UPDATE participations SET checked_in_at = now() - interval '2 hours' "
              "WHERE user_id = %s", (omar_user["id"],))
     pid = omar.get(f"/api/events/{ev}").json()["my_open_participation"]["id"]
@@ -87,6 +88,7 @@ def test_a_guest_with_something_everywhere_merges_whole(api, register):
     # June's phone guest: RSVPs, signs the waiver and checks in, earns, spends.
     assert guest.post(f"/api/events/{ev}/rsvp").status_code == 200
     assert check_in(guest, f"/api/events/{ev}/checkin").status_code == 200
+    leader_saw(ev, lead_user, g)
     db.query("UPDATE participations SET checked_in_at = now() - interval '2 hours' "
              "WHERE user_id = %s", (g["id"],))
     gp = guest.get(f"/api/events/{ev}").json()["my_open_participation"]["id"]
@@ -244,6 +246,7 @@ def test_a_leaders_check_out_of_a_guest_who_signs_in_meanwhile_mints_to_the_acco
     guest, g = _guest(api)
     ev = _project(rosa, "Creek cleanup", minutes=120)["events"][0]
     assert check_in(guest, f"/api/events/{ev['id']}/checkin").status_code == 200
+    leader_saw(ev['id'], _r, g)
     db.query("UPDATE participations SET checked_in_at = now() - interval '61 minutes'")
     pid = db.query_one("SELECT id FROM participations")["id"]
     real = checkin.is_leader

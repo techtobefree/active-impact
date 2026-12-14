@@ -16,7 +16,7 @@ import json
 import httpx2
 
 from app import db
-from tests.conftest import _chrome_page, check_in
+from tests.conftest import _chrome_page, check_in, leader_saw
 from tests.test_plain_words import _bearer_client
 from tests.test_rsvp import first_event, make_project
 
@@ -50,6 +50,7 @@ def test_what_people_type_is_words_on_every_screen_and_no_wider_than_the_phone(r
     assert ken.post(f"/api/events/{ev['id']}/rsvp").status_code == 200
     assert rosa.post(f"/api/events/{ev['id']}/invite", json={"user_ids": [k["id"]]}).status_code == 200
     assert check_in(ken, f"/api/events/{ev['id']}/checkin").status_code == 200
+    leader_saw(ev["id"], {"id": r_id}, k)        # Rosa leads it and has scanned him: his hours earn
     record = ken.post("/api/service_records", json={
         "caption": MARKUP + " " + "C" * 200, "content_type": "image/png", "data_base64": PNG,
         "event_id": ev["id"]}).json()

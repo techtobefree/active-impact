@@ -20,7 +20,7 @@ import re
 from datetime import datetime, timedelta, timezone
 
 from app import db
-from tests.conftest import choose_name
+from tests.conftest import choose_name, leader_saw
 from tests.test_known_name import _tomorrow
 from tests.test_my_service import PAVILION, _served, _service_card, _session
 from tests.test_plain_words import CLEANUP, _phone_guest
@@ -129,13 +129,17 @@ def test_an_account_holders_going_says_nothing_of_it(register, phone):
         expect(phone.get_by_text(KEPT)).to_have_count(0)
 
 
-def _check_in_by_code(phone, ev, minutes):
-    """The phone checks in at the event's code, ``minutes`` ago as the server has it."""
+def _check_in_by_code(phone, ev, minutes, leader=None):
+    """The phone checks in at the event's code, ``minutes`` ago as the server has it. With
+    ``leader`` (a leader of the event's user), that leader has scanned this person there, so the
+    hours earn tokens (the sighting alone: the leader's own check-in would be a row of theirs)."""
     phone.goto(f"/#/c/{ev['checkin_code']}")
     phone.get_by_role("button", name="I agree, check me in").click()
     phone.get_by_text("You're checked in").wait_for()
     db.query("UPDATE participations SET checked_in_at = now() - make_interval(mins => %s) "
              "WHERE event_id = %s", (minutes, ev["id"]))
+    if leader:
+        leader_saw(ev["id"], leader, phone.evaluate("JSON.parse(localStorage.getItem('ai_user'))"))
 
 
 def test_a_guests_check_out_says_it_beside_the_hours_and_tokens(register, phone):
@@ -145,7 +149,7 @@ def test_a_guests_check_out_says_it_beside_the_hours_and_tokens(register, phone)
     ev = first_event(make_project(rosa, title=CLEANUP))
     _phone_guest(phone)
     choose_name(phone, "Ken Okafor")
-    _check_in_by_code(phone, ev, 164)
+    _check_in_by_code(phone, ev, 164, leader=_r)
     phone.get_by_role("button", name="Check out").click()
     done = phone.locator("#view .card", has_text="Checked out. Thanks for showing up!")
     expect(done).to_contain_text("2h 44m of service: ＋3 tokens added to your wallet.")
@@ -169,7 +173,7 @@ def test_an_account_holders_check_out_says_nothing_of_it(register, phone):
     rosa, _r, _ = register("rosa", display_name="Rosa Delgado")
     ev = first_event(make_project(rosa, title=CLEANUP))
     _signed_in(phone, register, "ken")
-    _check_in_by_code(phone, ev, 164)
+    _check_in_by_code(phone, ev, 164, leader=_r)
     phone.get_by_role("button", name="Check out").click()
     expect(phone.get_by_text("＋3 tokens added to your wallet.")).to_be_visible()
     expect(phone.get_by_text(KEPT)).to_have_count(0)

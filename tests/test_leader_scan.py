@@ -1,0 +1,196 @@
+"""Tokens need a leader's scan (prime, 2026-12-14: "Yes, require a leader's scan for tokens.").
+
+A check-in by the button or the event's code is attendance, and its tokens wait until a
+leader of the event scans that person (tokens.BACKED). Check-out works the hours out as
+ever; unbacked, it holds the tokens on the participation (tokens_held) and mints none, and a
+leader's scan later releases them, once.
+"""
+from __future__ import annotations
+
+from app import db, tokens
+from tests.conftest import check_in, leader_scans
+from tests.test_rsvp import first_event, make_project
+
+
+def _setup(register, expected_minutes=120):
+    rosa, _r, _ = register("rosa")           # the organizer
+    ev = first_event(make_project(rosa, expected_minutes=expected_minutes))
+    ana, ana_u, _ = register("ana")
+    return rosa, ev, ana, ana_u
+
+
+def _here_for(minutes, event_id, user_id):
+    """Ana has been checked in ``minutes``: the event started then, and so did she."""
+    db.query("UPDATE events SET starts_at = now() - make_interval(mins => %s) WHERE id = %s",
+             (minutes + 5, event_id))
+    db.query("UPDATE participations SET checked_in_at = now() - make_interval(mins => %s) "
+             "WHERE event_id = %s AND user_id = %s AND checked_out_at IS NULL",
+             (minutes, event_id, user_id))
+
+
+def _self_in(client, ev):
+    r = check_in(client, f"/api/events/{ev['id']}/checkin")
+    assert r.status_code == 200, r.text
+    return r.json()["my_open_participation"]["id"]
+
+
+def _balance(uid):
+    return db.query_one("SELECT balance FROM users WHERE id=%s", (uid,))["balance"]
+
+
+def _part(pid):
+    return db.query_one("SELECT * FROM participations WHERE id = %s", (pid,))
+
+
+def _earns(uid):
+    return db.query("SELECT * FROM token_entries WHERE to_user_id = %s AND kind = 'earn'", (uid,))
+
+
+def test_self_checkin_then_checkout_holds_the_tokens(register):
+    _rosa, ev, ana, ana_u = _setup(register)
+    pid = _self_in(ana, ev)
+    _here_for(90, ev["id"], ana_u["id"])
+    r = ana.post(f"/api/participations/{pid}/checkout")
+    assert r.status_code == 200, r.text
+    assert r.json()["tokens_awarded"] == 0 and r.json()["tokens_held"] == 2
+    assert _balance(ana_u["id"]) == 0 and _earns(ana_u["id"]) == []
+    assert _part(pid)["minutes"] == 90   # the hours are worked out as ever
+
+
+def test_a_leaders_scan_before_checkout_makes_checkout_mint(register):
+    rosa, ev, ana, ana_u = _setup(register)
+    pid = _self_in(ana, ev)
+    leader_scans(rosa, ana, ev["id"])
+    _here_for(90, ev["id"], ana_u["id"])
+    r = ana.post(f"/api/participations/{pid}/checkout")
+    assert r.json()["tokens_awarded"] == 2 and r.json()["tokens_held"] == 0
+    assert _balance(ana_u["id"]) == 2
+
+
+def test_a_leaders_scan_after_checkout_releases_once(register):
+    rosa, ev, ana, ana_u = _setup(register)
+    pid = _self_in(ana, ev)
+    _here_for(90, ev["id"], ana_u["id"])
+    ana.post(f"/api/participations/{pid}/checkout")
+    assert _balance(ana_u["id"]) == 0
+    leader_scans(rosa, ana, ev["id"])
+    p = _part(pid)
+    assert p["tokens_awarded"] == 2 and p["tokens_held"] == 0
+    assert _balance(ana_u["id"]) == 2
+    entry, = _earns(ana_u["id"])
+    assert entry["participation_id"] == pid and entry["amount"] == 2
+    leader_scans(rosa, ana, ev["id"])   # a repeated scan mints nothing more
+    assert _balance(ana_u["id"]) == 2 and len(_earns(ana_u["id"])) == 1
+    audited = db.query("SELECT * FROM audit_log WHERE participation_id = %s AND tokens = 2", (pid,))
+    assert [a["type"] for a in audited] == ["token_release"]
+
+
+def test_release_is_guarded_against_a_double_release(register):
+    rosa, ev, ana, ana_u = _setup(register)
+    pid = _self_in(ana, ev)
+    _here_for(90, ev["id"], ana_u["id"])
+    ana.post(f"/api/participations/{pid}/checkout")
+    leader_scans(rosa, ana, ev["id"])
+    with db.tx() as c:
+        assert tokens.release_held(c, ev["id"], [ana_u["id"]]) == []
+    assert _balance(ana_u["id"]) == 2
+
+
+def test_a_peers_scan_does_not_back(register):
+    _rosa, ev, ana, ana_u = _setup(register)
+    ben, _b, _ = register("ben")
+    pid = _self_in(ana, ev)
+    _self_in(ben, ev)
+    leader_scans(ben, ana, ev["id"])      # ben leads nothing
+    _here_for(90, ev["id"], ana_u["id"])
+    r = ana.post(f"/api/participations/{pid}/checkout")
+    assert r.json()["tokens_awarded"] == 0 and r.json()["tokens_held"] == 2
+    leader_scans(ben, ana, ev["id"])
+    assert _balance(ana_u["id"]) == 0
+
+
+def test_an_rsvp_leader_backs(register):
+    rosa, ev, ana, ana_u = _setup(register)
+    ben, ben_u, _ = register("ben")
+    ben.post(f"/api/events/{ev['id']}/rsvp")
+    r = rosa.post(f"/api/events/{ev['id']}/rsvps/{ben_u['id']}/leader", json={"is_leader": True})
+    assert r.status_code == 200, r.text
+    pid = _self_in(ana, ev)
+    leader_scans(ben, ana, ev["id"])
+    _here_for(90, ev["id"], ana_u["id"])
+    assert ana.post(f"/api/participations/{pid}/checkout").json()["tokens_awarded"] == 2
+
+
+def test_a_leader_who_scanned_someone_is_backed(register):
+    rosa, ev, ana, ana_u = _setup(register)
+    rosa_u = rosa.get("/api/me").json()
+    _self_in(ana, ev)
+    leader_scans(rosa, ana, ev["id"])     # rosa is checked in by her own scan
+    rosa_pid = db.query_one("SELECT id FROM participations WHERE user_id = %s",
+                            (rosa_u["id"],))["id"]
+    _here_for(90, ev["id"], rosa_u["id"])
+    r = rosa.post(f"/api/participations/{rosa_pid}/checkout")
+    assert r.json()["tokens_awarded"] == 2
+    assert _balance(rosa_u["id"]) == 2
+
+
+def test_a_scan_releases_the_leaders_own_held_tokens(register):
+    rosa, ev, ana, ana_u = _setup(register)
+    rosa_u = rosa.get("/api/me").json()
+    pid = _self_in(rosa, ev)              # the leader checks herself in by the button
+    _here_for(90, ev["id"], rosa_u["id"])
+    rosa.post(f"/api/participations/{pid}/checkout")
+    assert _part(pid)["tokens_held"] == 2 and _balance(rosa_u["id"]) == 0
+    _self_in(ana, ev)
+    leader_scans(rosa, ana, ev["id"])     # she scans someone: she was there
+    assert _part(pid)["tokens_held"] == 0 and _balance(rosa_u["id"]) == 2
+
+
+def test_event_close_holds_for_the_unbacked(register):
+    rosa, ev, ana, ana_u = _setup(register)
+    ben, ben_u, _ = register("ben")
+    pa, pb = _self_in(ana, ev), _self_in(ben, ev)
+    leader_scans(rosa, ben, ev["id"])
+    _here_for(90, ev["id"], ana_u["id"])
+    _here_for(90, ev["id"], ben_u["id"])
+    assert rosa.post(f"/api/events/{ev['id']}/close").status_code == 200
+    assert (_part(pa)["tokens_awarded"], _part(pa)["tokens_held"]) == (0, 2)
+    assert (_part(pb)["tokens_awarded"], _part(pb)["tokens_held"]) == (2, 0)
+
+
+def test_auto_checkout_holds_for_the_unbacked(register):
+    _rosa, ev, ana, ana_u = _setup(register, expected_minutes=60)
+    pid = _self_in(ana, ev)
+    db.query("UPDATE events SET starts_at = now() - interval '3 hours' WHERE id = %s", (ev["id"],))
+    db.query("UPDATE participations SET checked_in_at = now() - interval '170 minutes' WHERE id = %s",
+             (pid,))
+    tokens.auto_checkout()
+    p = _part(pid)
+    assert p["checked_out_at"] is not None and p["auto_checked_out"]
+    assert p["tokens_awarded"] == 0 and p["tokens_held"] > 0
+    assert _balance(ana_u["id"]) == 0
+
+
+def test_checking_in_elsewhere_holds_the_unbacked_checkout(register):
+    rosa, ev, ana, ana_u = _setup(register)
+    other = first_event(make_project(rosa, title="Other"))
+    pid = _self_in(ana, ev)
+    _here_for(90, ev["id"], ana_u["id"])
+    _self_in(ana, other)
+    p = _part(pid)
+    assert p["checked_out_at"] is not None
+    assert p["tokens_awarded"] == 0 and p["tokens_held"] == 2
+
+
+def test_a_merged_guest_keeps_held_tokens_with_the_participation(register):
+    rosa, ev, ana, ana_u = _setup(register)
+    pid = _self_in(ana, ev)
+    _here_for(90, ev["id"], ana_u["id"])
+    ana.post(f"/api/participations/{pid}/checkout")
+    acct, acct_u, _ = register("acct")
+    with db.tx() as c:
+        from app import auth
+        auth._merge(c, ana_u["id"], acct_u["id"])
+    assert _part(pid)["user_id"] == acct_u["id"] and _part(pid)["tokens_held"] == 2
+    leader_scans(rosa, acct, ev["id"])
+    assert _balance(acct_u["id"]) == 2

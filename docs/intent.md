@@ -40,3 +40,11 @@ yes build it, and handle the iOS install nudge
 ## Wire up invite (2026-08-02, verbatim)
 
 Now I need to wire up the invite button, when we click invite which field to invite other people we follow are people that follow us
+
+---
+
+## Tokens need a leader's scan (2026-12-14, verbatim)
+
+question: "Should tokens be earned only after a leader scans the person at the event? On a yes, a self check-in still counts as attendance, but its tokens wait until a leader scans that person."
+
+answer: "Yes, require a leader's scan for tokens."

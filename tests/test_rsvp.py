@@ -8,7 +8,7 @@ per-event/per-user card state carried on GET /projects (card["event"]).
 """
 
 from app import db
-from tests.conftest import check_in, soon
+from tests.conftest import check_in, leader_saw, soon
 
 
 # ---- helpers ----------------------------------------------------------------
@@ -297,6 +297,7 @@ def test_close_checks_out_open_participations(register):
     detail = make_project(owner, expected_minutes=120)
     eid, wid = first_event(detail)["id"], detail["waiver"]["id"]
     insert_participation(eid, vu["id"], wid, minutes_ago=90, open=True)
+    leader_saw(eid, _o, vu)
 
     assert owner.post(f"/api/events/{eid}/close").status_code == 200
 
@@ -415,6 +416,7 @@ def test_still_checked_in_after_the_end_keeps_the_card_and_checks_out(register):
     proj = make_project(owner, expected_minutes=180)
     pid, eid = proj["id"], first_event(proj)["id"]
     part_id = check_in(vol, f"/api/events/{eid}/checkin").json()["my_open_participation"]["id"]
+    leader_saw(eid, _o, v)
     # It is 12:05: the event began 185 minutes ago, when he checked in.
     db.query("UPDATE events SET starts_at = now() - interval '185 minutes' WHERE id = %s", (eid,))
     _backdate(part_id, 185)

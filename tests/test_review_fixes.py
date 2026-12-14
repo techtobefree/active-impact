@@ -7,14 +7,17 @@
 import threading
 
 from app import db, tokens
+from tests.conftest import back_in_sql
 
 
 def _balance(uid):
     return db.query_one("SELECT balance FROM users WHERE id=%s", (uid,))["balance"]
 
 
-def _open_participation(user_id, minutes_ago, expected_minutes=90, code="rev-code"):
-    """A backdated OPEN participation (+ its project/event/waiver) via direct SQL."""
+def _open_participation(user_id, minutes_ago, expected_minutes=90, code="rev-code", scanned_id=None):
+    """A backdated OPEN participation (+ its project/event/waiver) via direct SQL. It is
+    BACKED (it earns at check-out) when ``scanned_id`` is a second user its person, leading
+    the project, has scanned."""
     with db.tx() as c:
         pr = c.execute(
             "INSERT INTO projects(owner_id,title) VALUES (%s,'P') RETURNING id",
@@ -34,13 +37,16 @@ def _open_participation(user_id, minutes_ago, expected_minutes=90, code="rev-cod
             "VALUES (%s,%s,%s, now() - make_interval(mins => %s)) RETURNING id, checked_in_at",
             (ev["id"], user_id, w["id"], minutes_ago),
         ).fetchone()
+    if scanned_id:
+        back_in_sql(pr["id"], ev["id"], user_id, scanned_id)
     return {"id": part["id"], "user_id": user_id, "checked_in_at": part["checked_in_at"],
             "expected_minutes": expected_minutes, "event_id": ev["id"], "project_id": pr["id"]}
 
 
 def test_double_checkout_does_not_double_mint(register):
     _c, u, _t = register("revdbl")
-    p = _open_participation(u["id"], 90, code="rev-code-1")
+    _cs, su, _ = register("revdblscanned")
+    p = _open_participation(u["id"], 90, code="rev-code-1", scanned_id=su["id"])
     with db.tx() as c:
         assert tokens.do_checkout(c, dict(p)) is not None
     with db.tx() as c:
@@ -54,7 +60,8 @@ def test_double_checkout_does_not_double_mint(register):
 
 def test_concurrent_checkout_mints_once(register):
     _c, u, _t = register("revrace")
-    p = _open_participation(u["id"], 90, code="rev-code-2")
+    _cs, su, _ = register("revracescanned")
+    p = _open_participation(u["id"], 90, code="rev-code-2", scanned_id=su["id"])
     results = []
 
     def worker():
@@ -72,7 +79,8 @@ def test_concurrent_checkout_mints_once(register):
 
 def test_checkout_endpoint_second_call_409(register):
     client, u, _t = register("revapi")
-    p = _open_participation(u["id"], 90, code="rev-code-3")
+    _cs, su, _ = register("revapiscanned")
+    p = _open_participation(u["id"], 90, code="rev-code-3", scanned_id=su["id"])
     r1 = client.post(f"/api/participations/{p['id']}/checkout")
     assert r1.status_code == 200 and r1.json()["tokens_awarded"] == 2
     r2 = client.post(f"/api/participations/{p['id']}/checkout")

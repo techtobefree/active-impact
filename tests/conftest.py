@@ -138,6 +138,35 @@ def check_in(client, path, headers=None):
     return client.post(path, json=body, headers=headers)
 
 
+def leader_scans(leader, person, event_id):
+    """A leader of the event scans ``person``'s personal code there, as the confirm screen
+    does (the leader signs the waiver and is checked in): the sighting that backs the
+    person's hours, so they earn tokens (tokens.py BACKED, CHECKIN_PROOF.md P9). ``person``
+    is the client of whoever's code it is."""
+    qr = person.get("/api/me").json()["qr_token"]
+    r = check_in(leader, f"/api/scan/{qr}/{event_id}/confirm")
+    assert r.status_code == 201, r.text
+    return r
+
+
+def leader_saw(event_id, leader_user, person_user):
+    """The sighting alone, by SQL: ``leader_user`` (a leader of the event) has scanned
+    ``person_user`` there, without the scanner being checked in as a scan does (leader_scans),
+    for a test whose roster, cards or counts the leader's own check-in would change."""
+    _db.query("INSERT INTO attestations(event_id, scanner_user_id, subject_user_id) VALUES (%s, %s, %s)",
+              (event_id, leader_user["id"], person_user["id"]))
+
+
+def back_in_sql(project_id, event_id, leader_id, scanned_id):
+    """For a test that builds its rows by SQL: ``leader_id`` leads the project and has a
+    sighting of ``scanned_id`` at the event, so ``leader_id``'s own hours there are backed
+    (a leader who scanned someone was there: serializers.BACKED)."""
+    _db.query("INSERT INTO project_leaders(project_id, user_id) VALUES (%s, %s) ON CONFLICT DO NOTHING",
+              (project_id, leader_id))
+    _db.query("INSERT INTO attestations(event_id, scanner_user_id, subject_user_id) VALUES (%s, %s, %s)",
+              (event_id, leader_id, scanned_id))
+
+
 def choose_name(page, name):
     """The page's guest puts its own name, as the app asks it the first time it acts
     where others see (F8, tests/test_known_name.py), so a test about something else

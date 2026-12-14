@@ -61,7 +61,7 @@ and that is exactly what gets stored.
 | P6 | **Both parties are recorded, attributed to the scanner.** `attestations(event_id, scanner_user_id, subject_user_id)` | This is the founder's definition of a check-in. Keeping the direction (who reported whom) costs one column and preserves who-said-what for any later dispute or reputation work. |
 | P7 | **A scan never forges a waiver signature.** The scanner signs, on their own device, as part of confirming. The subject's participation is only *upgraded* if it already exists. | `participations.waiver_id` **is** the signature (I6). Creating one for someone who never tapped agree would fabricate a legal record. See §5.3. |
 | P8 | **A sighting for someone not yet checked in is still stored**, and upgrades their participation when they do check in. | The evidence is real the moment it happens; it should not be thrown away because of ordering. |
-| P9 | **`attested` changes no token math.** Hours and minting are untouched. | This release adds a *proof* dimension. What the platform eventually does with it (trust tiers, disputed hours) is a later, separate decision. |
+| P9 | **`attested` changes no token math.** Hours are untouched, and the flag decides nothing about minting. What does is a *leader's* sighting (BACKED, DOMAIN.md § Tokens need a leader's scan): any sighting at the event by a leader of it, of the person or by the person. | The flag says a peer saw you, which anyone can arrange. Prime (2026-12-14): "Yes, require a leader's scan for tokens." |
 | P10 | **Self-scanning is rejected** (409 `self_scan`). | A sighting of yourself is not evidence. |
 
 ---
@@ -240,7 +240,7 @@ Changed shapes:
 - `GET /api/me` gains **`qr_token`** (my own token — private view only, so a code
   is only ever handed out by its owner).
 - The participation shapes in `GET /api/events/{id}/roster` and every
-  `my_open_participation` gain **`attested`**.
+  `my_open_participation` gain **`attested`**; every `my_open_participation` also `backed`, and the roster `tokens_held` (DOMAIN.md § Tokens need a leader's scan).
 - `GET /api/events/{id}/rsvps` rows gain **`is_attested`**, so an organizer can
   see at a glance who is corroborated.
 
@@ -352,6 +352,6 @@ roster is where the distinction earns its keep.
 ## 8. Non-goals
 
 Rotating / signed / expiring codes · proximity or geofence checks · scoring or
-ranking people by attestation count · any effect on token minting (P9) · a public
+ranking people by attestation count · any effect of `attested` itself on token minting (P9) · a public
 attestation graph · offline scan queueing · retroactively attesting a *closed*
 participation · scanning to check somebody **out**.

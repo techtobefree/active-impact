@@ -31,7 +31,7 @@ from app import activity, audit, db, push, serializers
 from app.auth import current_user
 from app.deps import api_error
 from app.projects import Agreement, agreed_waiver_id, current_waiver
-from app.tokens import check_out_elsewhere
+from app.tokens import check_out_elsewhere, release_held
 
 router = APIRouter()
 
@@ -246,7 +246,12 @@ def confirm(
         # 4. The SUBJECT is present, but has agreed to nothing here — only ever
         #    upgrade an existing participation, never create one (I14).
         _mark_open_attested(c, event_id, subject)
-        # 5. The sighting goes in the append-only trail on its own account, so the
+        # 5. A leader's scan backs the subject, and the scanner when the scanner leads: each
+        #    closed check-in here still holding tokens releases them now (tokens.release_held;
+        #    who is backed is serializers.BACKED, so a scan by someone who leads nothing frees none).
+        release_held(c, event_id, [me, subject], actor_user_id=me)
+        backed = serializers.is_backed(c, row["id"])
+        # 6. The sighting goes in the append-only trail on its own account, so the
         #    record survives even when neither side's participation changed.
         audit.log(
             c, "attest", actor_user_id=me, subject_user_id=subject,
@@ -255,4 +260,4 @@ def confirm(
 
     if announced:
         push.announce_activity(user, "checked_in", event_id)   # after the commit (P5)
-    return {"participation": row | {"checked_out_elsewhere": closed}, "person": person, "attested": True}
+    return {"participation": row | {"checked_out_elsewhere": closed, "backed": backed}, "person": person, "attested": True}

@@ -153,25 +153,58 @@ def do_checkout(c, participation: dict, actor_user_id: int | None = None,
     # each mint again for one participation (free money; violates I4 / "tokens set
     # once at checkout").
     row = c.execute(
-        "UPDATE participations SET checked_out_at = %s, minutes = %s, tokens_awarded = %s, "
-        "auto_checked_out = %s WHERE id = %s AND checked_out_at IS NULL RETURNING *",
+        "UPDATE participations SET checked_out_at = %s, minutes = %s, tokens_awarded = 0, "
+        "tokens_held = %s, auto_checked_out = %s WHERE id = %s AND checked_out_at IS NULL "
+        "RETURNING *",
         (out_at, minutes, tokens, at is not None, participation["id"]),
     ).fetchone()
     if row is None:
         return None  # already checked out by a concurrent request
-    # The tokens go to whose check-in it is as it closes (row), not as the caller read it:
-    # a guest who signed in meanwhile made it the account's (auth._merge).
+    # The tokens are held first and released at once when a leader's sighting backs the person
+    # (release_held), which mints them to whose check-in it is as it closes (row), not as the
+    # caller read it: a guest who signed in meanwhile made it the account's (auth._merge).
+    # A leader's scan whose transaction overlaps this check-out sees neither side's uncommitted
+    # row, so the tokens may stay held until a leader scans the person again (the person sees
+    # "tokens wait for a leader to scan your code"); the guard lets only one release mint.
     if tokens > 0:
-        mint(c, row["user_id"], tokens, participation_id=participation["id"])
+        release_held(c, row["event_id"], [row["user_id"]], audited=False)
+        row = c.execute("SELECT * FROM participations WHERE id = %s", (row["id"],)).fetchone()
     # Audit the real transition ONLY (never on the None path). A 0-minute /
     # 0-token checkout still logs -- the row records that it happened. Carries the
     # occurrence (event_id) and its project (project_id) for later reporting.
     audit.log(
         c, "check_out", actor_user_id=actor_user_id, subject_user_id=row["user_id"],
         project_id=participation["project_id"], event_id=participation["event_id"],
-        participation_id=row["id"], minutes=minutes, tokens=tokens,
+        participation_id=row["id"], minutes=minutes, tokens=row["tokens_awarded"],
     )
     return row
+
+
+def release_held(c, event_id: int, user_ids: list[int], actor_user_id: int | None = None,
+                 audited: bool = True) -> list[dict]:
+    """Mint the tokens held on these people's CLOSED check-ins at this event that a leader's
+    sighting now backs (serializers.BACKED), in the caller's tx. Each is moved from held to
+    awarded by a guarded UPDATE (``tokens_held > 0``), so a repeated scan, or a check-out
+    racing a scan, mints it once. Returns the rows it released, each audited as a
+    'token_release' like a check-out's mint (``audited`` false for do_checkout, whose own
+    'check_out' row says it). An open check-in needs nothing: it mints at
+    check-out, backed by then."""
+    released = c.execute(
+        "UPDATE participations p SET tokens_awarded = p.tokens_held, tokens_held = 0 "
+        "FROM events e WHERE e.id = p.event_id AND p.event_id = %s AND p.user_id = ANY(%s) "
+        f"AND p.checked_out_at IS NOT NULL AND p.tokens_held > 0 AND {serializers.BACKED} "
+        "RETURNING p.*, e.project_id",
+        (event_id, user_ids),
+    ).fetchall()
+    for row in released:
+        mint(c, row["user_id"], row["tokens_awarded"], participation_id=row["id"])
+        if audited:
+            audit.log(
+                c, "token_release", actor_user_id=actor_user_id, subject_user_id=row["user_id"],
+                project_id=row["project_id"], event_id=event_id, participation_id=row["id"],
+                minutes=row["minutes"], tokens=row["tokens_awarded"],
+            )
+    return released
 
 
 # The open check-ins and when each would run to untapped: the planned end, or the check-in
@@ -202,7 +235,7 @@ def check_out_elsewhere(c, user_id: int, event_id: int) -> list[dict]:
             row = do_checkout(c, part, at=part["ends_at"])
         if row:
             closed.append({k: row[k] for k in ("id", "event_id", "checked_out_at", "minutes",
-                                               "tokens_awarded", "auto_checked_out")}
+                                               "tokens_awarded", "tokens_held", "auto_checked_out")}
                           | {"title": part["title"]})
     return closed
 

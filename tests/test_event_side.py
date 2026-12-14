@@ -100,7 +100,7 @@ def test_time_is_written_one_way_and_a_check_out_gives_the_rule_to_its_tokens(re
     choose_name(phone, "Ken Okafor")
 
     # At check-in: the tokens come at check-out.
-    _check_in_by_code(phone, ev, 164)
+    _check_in_by_code(phone, ev, 164, leader=_r)
     expect(phone.locator("#view")).to_contain_text("Your tokens come when you check out, 1 🪙 an hour.")
 
     # At check-out: the time, the tokens, and the rule from the one to the other.
@@ -130,7 +130,7 @@ def test_time_is_written_one_way_and_a_check_out_gives_the_rule_to_its_tokens(re
 
     # One token is a token.
     hall = first_event(make_project(rosa, title="Food bank sort"))
-    _check_in_by_code(phone, hall, 60)
+    _check_in_by_code(phone, hall, 60, leader=_r)
     phone.get_by_role("button", name="Check out").click()
     expect(phone.locator("#view")).to_contain_text("1h of service: ＋1 token added to your wallet.")
     expect(phone.locator("#toast")).to_have_text("＋1 token")
@@ -174,7 +174,7 @@ def test_checked_out_with_the_event_still_on_says_how_it_went_beside_check_in_ag
     ev = first_event(creek)
     _phone_guest(phone)
     choose_name(phone, "June Whitaker")
-    _check_in_by_code(phone, ev, 115)
+    _check_in_by_code(phone, ev, 115, leader=_r)
     phone.get_by_role("button", name="Check out").click()
     phone.get_by_text("Checked out. Thanks for showing up!").wait_for()
 
@@ -199,7 +199,7 @@ def test_check_in_again_leaves_the_details_the_width_check_in_left_them(register
     ev = first_event(creek)
     _phone_guest(phone)
     choose_name(phone, "June Whitaker")
-    _check_in_by_code(phone, ev, 115)
+    _check_in_by_code(phone, ev, 115, leader=_r)
     phone.get_by_role("button", name="Check out").click()
     phone.get_by_text("Checked out. Thanks for showing up!").wait_for()
 

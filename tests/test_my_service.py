@@ -11,7 +11,7 @@ from __future__ import annotations
 import re
 
 from app import db
-from tests.conftest import choose_name
+from tests.conftest import choose_name, leader_saw
 from tests.test_plain_words import CLEANUP, _event_code_check_in, _phone_guest
 from tests.test_rsvp import first_event, make_project
 
@@ -19,9 +19,12 @@ PAVILION = "Govalle Park pavilion"
 
 
 def _served(rosa, ken, minutes=182, title=CLEANUP):
-    """Rosa's event, Ken checked in there by its code ``minutes`` ago, then out himself."""
+    """Rosa's event, Ken checked in there by its code ``minutes`` ago, then out himself.
+    Rosa leads it and has scanned him (the sighting alone, her own check-in would be a
+    row of hers), so his hours earn."""
     ev = first_event(make_project(rosa, title=title, location_text=PAVILION))
     _event_code_check_in(ken, ev)
+    leader_saw(ev["id"], rosa.get("/api/me").json(), ken.get("/api/me").json())
     part = db.query_one(
         "UPDATE participations SET checked_in_at = now() - make_interval(mins => %s) "
         "WHERE event_id = %s RETURNING id", (minutes, ev["id"]))

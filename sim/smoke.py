@@ -2,7 +2,7 @@
 `sim/smoke`"). Rosa, a leader on an iPhone, posts a project with an event and a waiver and shares it
 by text; Ken, a guest on an Android phone, opens the link, RSVPs under the name he puts when the app
 asks, at the park at the time scans Rosa's code, agrees to the waiver, logs a service with a photo,
-checks out after the event's time has passed, and holds the tokens for the hours. It drives
+is scanned by Rosa, checks out after the event's time has passed, and holds the tokens for the hours. It drives
 sim/world and sim/act as a run does, printing each step and what came back. The first step that goes
 wrong stops it, loudly, and leaves its world up to look at; when all pass it stops the world (its
 folder and database stay)."""
@@ -133,11 +133,24 @@ def smoke(day: dt.date):
     act("ken", "click", "Post", expect="Logged to Govalle Park creek cleanup")
     act("ken", "look", expect=r"\[photo: three full black trash bags")
 
+    # Tokens need a leader's scan (docs/design/DOMAIN.md, "Tokens need a leader's scan"), and
+    # Rosa's confirm refuses an event that is over: so before noon Ken holds up his own code.
+    step("Ken holds up his own code and Rosa, who leads the event, scans it, so his hours earn tokens")
+    act("ken", "goto", link[0])
+    act("ken", "click", "Open event", expect=r"/#/events/\d+")
+    act("ken", "click", "Show my code")
+    act("rosa", "scan", "ken", expect=r"/#/s/")
+    act("rosa", "click", "Confirm, we're both here")
+    act("rosa", "look", expect=r"Ken Okafor")
+
     # Once an event is over its page says Ended and, to someone still checked in, offers Check out,
     # as the check-in page a code opens does.
     step("noon: the cleanup is over; Ken scans Rosa's code again from the app bar, checks out, "
          "and holds two tokens for two hours")
     world("advance", f"{day}T12:00", expect="12:00 PM")
+    act("rosa", "goto", link[0])
+    act("rosa", "click", "Open event", expect=r"/#/events/\d+")
+    act("rosa", "click", "Manage event", expect=r"/#/events/\d+/lead")
     act("rosa", "scroll", "Check-in QR code")
     act("ken", "click", "Scan a code to check in", expect="/#/scan")
     act("ken", "scan", "rosa", expect=r"/#/c/")

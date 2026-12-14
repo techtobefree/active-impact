@@ -350,7 +350,10 @@ class Participation(Base):
     checked_in_at: Mapped[datetime] = mapped_column(TS, nullable=False, server_default=func.now())
     checked_out_at: Mapped[datetime | None] = mapped_column(TS)
     minutes: Mapped[int | None] = mapped_column(Integer)  # half-up elapsed
-    tokens_awarded: Mapped[int | None] = mapped_column(Integer)  # from capped minutes
+    tokens_awarded: Mapped[int | None] = mapped_column(Integer)  # what was minted, from capped minutes
+    # Worked out at check-out but not minted: nobody a leader scanned vouched for the hours
+    # (serializers.BACKED). A leader's scan later moves it to tokens_awarded (tokens.release_held).
+    tokens_held: Mapped[int] = mapped_column(Integer, nullable=False, server_default="0")
     # Did anyone else's QR corroborate this? false = ASSERTED (the button, the event
     # code); true = ATTESTED (a peer scan). Pinned to THIS participation, so a
     # sighting today never vouches for a shift closed last week. CHECKIN_PROOF.md I15.
@@ -362,6 +365,7 @@ class Participation(Base):
     __table_args__ = (
         CheckConstraint("minutes >= 0", name="minutes_nonneg"),
         CheckConstraint("tokens_awarded >= 0", name="tokens_nonneg"),
+        CheckConstraint("tokens_held >= 0", name="tokens_held_nonneg"),
         # One OPEN participation per (event, user); re-check-in after checkout is fine.
         Index("idx_participations_open", "event_id", "user_id",
               unique=True, postgresql_where=text("checked_out_at IS NULL")),
@@ -480,7 +484,7 @@ class AuditLog(Base):
     """
     __tablename__ = "audit_log"
     id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
-    type: Mapped[str] = mapped_column(Text, nullable=False)  # 'check_in' | 'check_out'
+    type: Mapped[str] = mapped_column(Text, nullable=False)  # 'check_in' | 'check_out' | 'token_release'
     actor_user_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"))  # who performed it
     subject_user_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"))  # the volunteer it is about
     project_id: Mapped[int | None] = mapped_column(ForeignKey("projects.id", ondelete="SET NULL"))

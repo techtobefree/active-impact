@@ -11,7 +11,7 @@ checkout still logs.
 """
 
 from app import db
-from tests.conftest import check_in, soon
+from tests.conftest import check_in, leader_saw, soon
 
 
 # ---- helpers ----------------------------------------------------------------
@@ -101,6 +101,7 @@ def test_self_checkout_logs_check_out(register):
     ev = first_event(proj)
     vol, vu, _ = register("vol")
     p = check_in(vol, f"/api/checkin/{ev['checkin_code']}/agree").json()
+    leader_saw(ev["id"], _o, vu)                # the owner leads it and has scanned them: tokens
     _backdate(p["id"], 90)
     assert vol.post(f"/api/participations/{p['id']}/checkout").status_code == 200
 
@@ -122,6 +123,7 @@ def test_leader_checkout_logs_actor_leader_subject_volunteer(register):
     ev = first_event(proj)
     vol, vu, _ = register("vol")
     p = check_in(vol, f"/api/checkin/{ev['checkin_code']}/agree").json()
+    leader_saw(ev["id"], ou, vu)
     _backdate(p["id"], 30)
     assert owner.post(f"/api/participations/{p['id']}/checkout").status_code == 200
 

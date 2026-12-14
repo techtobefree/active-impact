@@ -107,12 +107,24 @@ export function fmtTokens(n) {
   return `＋${n} ${n === 1 ? 'token' : 'tokens'}`;
 }
 
+// Said while I am checked in and no leader has scanned my code: the hours earn nothing until one has.
+export const SHOW_CODE = 'Show your code to a leader so your hours earn tokens.';
+
+// What a check-out came to, in words: "＋2 tokens", or, where a leader has not scanned the
+// person yet (app/tokens.py tokens_held), "2 tokens wait for a leader to scan your code" (to
+// a leader reading someone else's, `you` false, "their code").
+export function fmtEarned(o, { you = true } = {}) {
+  const held = o.tokens_held || 0;
+  if (held > 0) return `${held} ${held === 1 ? 'token waits' : 'tokens wait'} for a leader to scan ${you ? 'your' : 'their'} code`;
+  return fmtTokens(o.tokens_awarded || 0);
+}
+
 // One check-out of mine (a participation, as my_checkouts and a check-out give it): when, how
 // long, its tokens, and whether the app did it at the planned end as I had not
 // (tokens.auto_checkout). `you`: said to me on an event's own screens; `day`: the event's
 // (fmtDate), a time on it said without its date.
 export function fmtCheckout(o, { you = false, day = null } = {}) {
-  const got = `${fmtDuration(o.minutes)}, ${fmtTokens(o.tokens_awarded || 0)}`;
+  const got = `${fmtDuration(o.minutes)}, ${fmtEarned(o)}`;
   const sameDay = day && fmtDate(o.checked_out_at) === day;
   const when = fmtAt(o.checked_out_at, day);
   if (o.auto_checked_out) return `You hadn't checked out, so the app did it for you at ${when}, the event's planned end: ${got}.`;

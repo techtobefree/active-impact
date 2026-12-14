@@ -7,7 +7,7 @@ import { api, apiBlobURL, currentUser, watch } from '../api.js';
 import {
   el, esc, mount, clear, addForm, avatarEl, statusPill, emptyState, spinner,
   toast, toastErr, errMessage, fmtDate, fmtAt, fmtDateTime, fmtDuration, imagesStrip, locationControl, placeTag,
-  TOKEN_RULE, fmtTokens, fmtCheckout, keptHere, printedFrom, pressed, checkinOpen, CHECKIN_CLOSED,
+  TOKEN_RULE, fmtEarned, fmtCheckout, keptHere, printedFrom, pressed, checkinOpen, CHECKIN_CLOSED,
 } from '../ui.js';
 import { recordStrip, recordFeed } from './records.js';
 import { activityCard } from './social.js';
@@ -170,7 +170,7 @@ function actionEl(evt, onDone, { stopNav = false } = {}) {
       try {
         const row = await api(`/participations/${evt.my_open_participation.id}/checkout`, { method: 'POST' });
         const n = row && row.tokens_awarded != null ? row.tokens_awarded : 0;
-        toast(n > 0 ? `🎉 ${fmtTokens(n)}` : 'Checked out. Thanks!');
+        toast(n > 0 || row.tokens_held > 0 ? `🎉 ${fmtEarned(row)}` : 'Checked out. Thanks!');
         onDone();
       } catch (err) { btn.disabled = false; toastErr(err); }
     };
@@ -1210,7 +1210,7 @@ function rosterRow(r, day, onDone) {
   if (r.checked_out_at) {
     // Out at the planned end by the app when they never tapped Check out (tokens.auto_checkout).
     const how = r.auto_checked_out ? ', at the planned end, by the app' : '';
-    mid.append(el(`<div class="muted small">Checked out ${esc(fmtAt(r.checked_out_at, day))}${how} · ${esc(fmtDuration(r.minutes))} · ＋${esc(r.tokens_awarded)} 🪙</div>`));
+    mid.append(el(`<div class="muted small">Checked out ${esc(fmtAt(r.checked_out_at, day))}${how} · ${esc(fmtDuration(r.minutes))} · ${r.tokens_held > 0 ? esc(`${r.tokens_held} 🪙 held, not scanned by a leader`) : `＋${esc(r.tokens_awarded)} 🪙`}</div>`));
   } else {
     mid.append(el('<div class="small" style="color:var(--green)">● Still here</div>'));
   }
@@ -1221,7 +1221,7 @@ function rosterRow(r, day, onDone) {
       co.disabled = true;
       try {
         const out = await api(`/participations/${r.id}/checkout`, { method: 'POST' });
-        toast(`🎉 ${fmtTokens(out && out.tokens_awarded != null ? out.tokens_awarded : 0)}`);
+        toast(`🎉 ${fmtEarned(out || {})}`);
         await refreshMe();
         await onDone();
       } catch (e) { co.disabled = false; toastErr(e); }

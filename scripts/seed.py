@@ -61,7 +61,7 @@ def project(owner, title, location, minutes, hours_ago_start=0):
 
 
 def volunteered(event_row, u, minutes_ago_in):
-    """A completed participation on an event: checked in `minutes_ago_in` ago, then out now."""
+    """A completed participation on an event, a leader's scan behind it: checked in `minutes_ago_in` ago, then out now."""
     with db.tx() as c:
         waiver = c.execute("SELECT id FROM waivers WHERE project_id=%s ORDER BY version DESC LIMIT 1",
                            (event_row["project_id"],)).fetchone()
@@ -70,6 +70,12 @@ def volunteered(event_row, u, minutes_ago_in):
             "VALUES (%s, %s, %s, now() - make_interval(mins => %s)) RETURNING *",
             (event_row["id"], u["id"], waiver["id"], minutes_ago_in),
         ).fetchone()
+        # A leader of the event has scanned them (tokens need that: serializers.BACKED), so the
+        # check-out below mints.
+        c.execute(
+            "INSERT INTO attestations(event_id, scanner_user_id, subject_user_id) "
+            "SELECT %s, pl.user_id, %s FROM project_leaders pl WHERE pl.project_id = %s "
+            "ORDER BY pl.added_at LIMIT 1", (event_row["id"], u["id"], event_row["project_id"]))
         # Reuse the real checkout math + mint.
         do_row = c.execute(
             "SELECT p.id, p.user_id, p.checked_in_at, p.event_id, e.project_id, e.expected_minutes "

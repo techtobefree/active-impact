@@ -250,7 +250,7 @@ CREATE TABLE IF NOT EXISTS waivers (
 
 -- A participation is the check-in record, the signed waiver, and the time sheet,
 -- on an EVENT. Created by a check-in (API.md § Check-in, the gate); closed by checkout
--- (self, leader, event close, a check-in at another event, or auto-checkout, D6b). tokens_awarded is set exactly once, at checkout.
+-- (self, leader, event close, a check-in at another event, or auto-checkout, D6b). tokens_awarded is minted once: at checkout when a leader's scan backs the person, else when that scan lands (§ Tokens need a leader's scan).
 CREATE TABLE IF NOT EXISTS participations (
   id              SERIAL PRIMARY KEY,
   event_id        BIGINT NOT NULL REFERENCES events(id) ON DELETE CASCADE,
@@ -259,7 +259,8 @@ CREATE TABLE IF NOT EXISTS participations (
   checked_in_at   TIMESTAMPTZ NOT NULL DEFAULT now(),      -- agreement timestamp = signature
   checked_out_at  TIMESTAMPTZ,
   minutes         INTEGER CHECK (minutes >= 0),            -- actual elapsed, half-up
-  tokens_awarded  INTEGER CHECK (tokens_awarded >= 0),     -- from CAPPED minutes; may be 0
+  tokens_awarded  INTEGER CHECK (tokens_awarded >= 0),     -- what was MINTED, from CAPPED minutes; may be 0
+  tokens_held     INTEGER NOT NULL DEFAULT 0 CHECK (tokens_held >= 0), -- worked out at checkout, waiting for a leader's scan
   attested        BOOLEAN NOT NULL DEFAULT false,          -- someone else's QR corroborates this (CHECKIN_PROOF.md)
   auto_checked_out BOOLEAN NOT NULL DEFAULT false,         -- checked out by the app at the planned end (D6b)
   created_at      TIMESTAMPTZ NOT NULL DEFAULT now()
@@ -625,10 +626,37 @@ checkout(participation, at=now):              # runs inside one tx, self/leader/
   credited = min(minutes, 2 * event.expected_minutes)   # MINT CAP: forgotten checkouts
                                                         # cannot inflate the token supply (D6/D7)
   tokens   = (credited + 30) // 60                      # nearest hour, half-up; may be 0
-  UPDATE participations SET checked_out_at = at, minutes = minutes, tokens_awarded = tokens,
-                            auto_checked_out = (the app set `at`)
-  if tokens > 0: mint(...)
+  UPDATE participations SET checked_out_at = at, minutes = minutes, tokens_awarded = 0,
+                            tokens_held = tokens, auto_checked_out = (the app set `at`)
+  if tokens > 0: release_held(...)                      # mints at once if the person is BACKED
 ```
+
+### Tokens need a leader's scan
+
+Prime (2026-12-14, [intent.md](../intent.md)): "Yes, require a leader's scan for tokens." A
+self check-in (the button, the event's code) is attendance, and its hours are worked out as
+above, but its tokens wait for a leader's scan.
+
+- A **leader of an event** is an organizer of its project (`project_leaders`) or an RSVP
+  made its leader (`rsvps.is_leader`).
+- A participation is **BACKED** when a sighting (`attestations`) at its event has a leader of the
+  event as its scanner and the person as its subject **or** as that scanner: a leader who
+  scanned someone there was there, so leaders earn as everyone does. One predicate,
+  `serializers.BACKED`. A scan by anyone else backs nobody. The `attested` flag is a
+  different, wider thing (any peer, either direction) and changes no tokens.
+- Check-out, by every path, works out minutes and tokens as above and stores the tokens in
+  `tokens_held`. If the person is backed, `tokens.release_held` moves them to `tokens_awarded`
+  and mints them in that same transaction; if not, nothing is minted.
+- When a leader's scan lands (`scan.confirm`), in its transaction, `release_held` runs for the
+  subject and for the scanner (backed only if the scanner leads): each **closed**
+  participation at that event still holding tokens moves held to awarded and mints, audited as
+  a `token_release`. The UPDATE is guarded `WHERE tokens_held > 0`, so a repeated scan, or a
+  scan racing a check-out, mints once. A scan whose transaction overlaps a check-out's sees
+  neither side's uncommitted row (READ COMMITTED), so then the tokens stay held until a leader
+  scans the person again; the person's screen says "tokens wait for a leader to scan your
+  code". An open participation needs nothing: it mints at
+  check-out, backed by then.
+- A guest's merge (`auth._merge`) re-points participations to the account, held tokens with them.
 
 **One check-in open at a time** (`tokens.check_out_elsewhere`): checking in at an event,
 by any way in (its button, its code, a peer's code), first runs this same checkout for any
@@ -666,7 +694,7 @@ volunteers (flat rate is intent).
 | I1b | Circulating supply = Σ `earn` − Σ `burn` = Σ all balances. Tokens enter only through service and leave only through redemption; a `tip` moves one between people and changes neither side of that equation (T1) |
 | I2 | `token_entries` is append-only: no DELETE, and one UPDATE, `tokens.merge`, which on a guest's merge changes whose entries they are, never an amount or a kind. Asserted by a static source check that only `app/tokens.py` writes the table (BUILD_PLAN M4) |
 | I3 | At most one open participation per (event, user) — enforced by partial unique index |
-| I4 | `minutes`/`tokens_awarded` are set exactly once, **atomically** with `checked_out_at` — the checkout UPDATE is guarded `… WHERE checked_out_at IS NULL`, so concurrent checkouts (double-tap / self-vs-leader / checkout-vs-close / any of them vs auto-checkout) mint once, never twice |
+| I4 | `minutes` and the tokens (`tokens_awarded` + `tokens_held`) are set exactly once, **atomically** with `checked_out_at`: the checkout UPDATE is guarded `… WHERE checked_out_at IS NULL`, so concurrent checkouts (double-tap / self-vs-leader / checkout-vs-close / any of them vs auto-checkout) mint once, never twice; held tokens move to `tokens_awarded` by a guarded `WHERE tokens_held > 0` UPDATE, so a release mints once too |
 | I5 | Waiver rows are never mutated; a text edit inserts version n+1 |
 | I6 | Every participation's `waiver_id` belongs to its event's `project_id` and is the version the person agreed to at check-in, which was then the project's current one (waivers are project-scoped) |
 | I7 | A claim has no transitions: it is inserted `redeemed` with `decided_at` already stamped, and is never updated. No endpoint accepts, declines or cancels one (T11) |
@@ -704,7 +732,7 @@ volunteers (flat rate is intent).
   here has done is not finished yet), `going_count` (everyone who RSVPed), `record_count` (non-hidden),
   `records` (the **≤2 most recent non-hidden record_cards** of this event,
   newest-first, `[]` when none — FEED.md F3) + per-requesting-user state
-  `my_rsvp {is_leader}|null`, `my_open_participation {id, checked_in_at, attested}|null`,
+  `my_rsvp {is_leader}|null`, `my_open_participation {id, checked_in_at, attested, backed}|null`,
   `my_checkouts` (`[{id, checked_out_at, minutes, tokens_awarded, auto_checked_out}]`,
   oldest first), `my_minutes_here` (Σ their minutes), `am_leader` (I lead its project) (all batched by event id,
   no N+1). Minutes,

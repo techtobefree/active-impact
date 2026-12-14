@@ -18,20 +18,21 @@ from fastapi.testclient import TestClient
 
 from app import db
 from app.main import app
-from tests.conftest import check_in
+from tests.conftest import check_in, leader_saw
 from tests.test_rsvp import first_event, make_project
 
 
 def _event_with(register, *names, expected_minutes=120):
     """Rosa's project and its event; each of ``names`` checked in there by its button.
     Returns (rosa's client, the event, {name: (client, user, participation id)})."""
-    rosa, _r, _ = register("rosa")
+    rosa, rosa_user, _ = register("rosa")
     ev = first_event(make_project(rosa, expected_minutes=expected_minutes))
     people = {}
     for name in names:
         client, user, _t = register(name)
         r = check_in(client, f"/api/events/{ev['id']}/checkin")
         assert r.status_code == 200, r.text
+        leader_saw(ev["id"], rosa_user, user)    # Rosa leads it and has scanned them: their hours earn
         people[name] = (client, user, r.json()["my_open_participation"]["id"])
     return rosa, ev, people
 
@@ -227,6 +228,7 @@ def test_the_check_in_screen_says_so_before_and_after(register, phone):
     ev = first_event(make_project(rosa, expected_minutes=120))
     ken, _me = _phone_guest(phone)
     assert check_in(ken, f"/api/events/{ev['id']}/checkin").status_code == 200
+    leader_saw(ev["id"], _r, _me)
 
     phone.goto(f"/#/events/{ev['id']}/checkin")
     phone.get_by_text("You're checked in").wait_for()
@@ -386,6 +388,7 @@ def test_his_balance_on_the_phone_counts_what_checking_in_elsewhere_paid(registe
     ken, k, token = register("ken")
     cleanup = first_event(make_project(rosa, title="Creek cleanup", expected_minutes=180))
     assert check_in(ken, f"/api/events/{cleanup['id']}/checkin").status_code == 200
+    leader_saw(cleanup["id"], _r, k)
     _started(cleanup["id"], 300)
     drive = first_event(make_project(rosa, title="Food drive"))
     _on_his_phone(phone, ken, token)
@@ -410,6 +413,7 @@ def test_checking_in_says_under_youre_checked_in_what_it_checked_him_out_of(regi
     ken, k, token = register("ken")
     cleanup = first_event(make_project(rosa, title="Creek cleanup", expected_minutes=180))
     assert check_in(ken, f"/api/events/{cleanup['id']}/checkin").status_code == 200
+    leader_saw(cleanup["id"], _r, k)
     _started(cleanup["id"], minutes_ago)
     drive = first_event(make_project(rosa, title="Food drive"))
     _on_his_phone(phone, ken, token)
@@ -426,6 +430,7 @@ def test_each_way_in_says_what_it_checked_him_out_of_and_a_first_check_in_says_n
     ken, k, ken_token = register("ken")
     cleanup = first_event(make_project(rosa, title="Creek cleanup", expected_minutes=180))
     assert check_in(ken, f"/api/events/{cleanup['id']}/checkin").status_code == 200
+    leader_saw(cleanup["id"], _r, k)
     _started(cleanup["id"], 300)
     a, b, c = (first_event(make_project(rosa, title=f"Drive {x}")) for x in "ABC")
 

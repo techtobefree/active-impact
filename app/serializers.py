@@ -148,6 +148,26 @@ def project_state_maps(project_ids: list[int]) -> dict[int, dict]:
 # An event's planned end, and whether it is over: completed, or now() past that end. SQL
 # over the alias ``e``, every query's that asks (``{IS_OVER} AS is_over``).
 PLANNED_END = "e.starts_at + make_interval(mins => e.expected_minutes)"
+# A participation (alias p) is BACKED when a sighting at its event has a leader of the event as
+# its scanner and the person as its subject or as that scanner: a leader who scanned someone
+# there was there. A leader of an event is an organizer of its project (project_leaders) or an
+# RSVP made its leader (rsvps.is_leader). Only a backed participation earns tokens (tokens.py).
+BACKED = (
+    "EXISTS (SELECT 1 FROM attestations a WHERE a.event_id = p.event_id "
+    "  AND (a.subject_user_id = p.user_id OR a.scanner_user_id = p.user_id) "
+    "  AND (EXISTS (SELECT 1 FROM events le JOIN project_leaders pl ON pl.project_id = le.project_id "
+    "               WHERE le.id = a.event_id AND pl.user_id = a.scanner_user_id) "
+    "       OR EXISTS (SELECT 1 FROM rsvps lr WHERE lr.event_id = a.event_id "
+    "                  AND lr.user_id = a.scanner_user_id AND lr.is_leader)))"
+)
+
+
+def is_backed(c, participation_id: int) -> bool:
+    """Whether this check-in is BACKED now, in the caller's tx (what a check-in's answer says)."""
+    return c.execute(f"SELECT {BACKED} AS b FROM participations p WHERE p.id = %s",
+                     (participation_id,)).fetchone()["b"]
+
+
 IS_OVER = f"(e.status = 'completed' OR now() > {PLANNED_END})"
 
 
@@ -236,10 +256,12 @@ def event_state_maps(event_ids: list[int], user_id: int) -> dict[int, dict]:
             # false = asserted ("I say I was here"), true = a peer scan
             # corroborated it (CHECKIN_PROOF.md §1).
             "attested": bool(r["attested"]),
+            # a leader's scan backs it, so its hours earn tokens at check-out (BACKED)
+            "backed": r["backed"],
         }
         for r in db.query(
-            "SELECT DISTINCT ON (event_id) event_id, id, checked_in_at, attested "
-            "FROM participations "
+            f"SELECT DISTINCT ON (event_id) event_id, id, checked_in_at, attested, {BACKED} AS backed "
+            "FROM participations p "
             "WHERE user_id=%s AND checked_out_at IS NULL AND event_id = ANY(%s) "
             "ORDER BY event_id",
             (user_id, event_ids),
@@ -250,7 +272,7 @@ def event_state_maps(event_ids: list[int], user_id: int) -> dict[int, dict]:
     # is over can say what I did there.
     checkouts_map: dict[int, list[dict]] = {}
     for r in db.query(
-        "SELECT event_id, id, checked_out_at, minutes, tokens_awarded, auto_checked_out "
+        "SELECT event_id, id, checked_out_at, minutes, tokens_awarded, tokens_held, auto_checked_out "
         "FROM participations "
         "WHERE user_id=%s AND checked_out_at IS NOT NULL AND event_id = ANY(%s) "
         "ORDER BY checked_out_at, id",

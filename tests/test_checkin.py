@@ -11,7 +11,7 @@ I1 (a zero-minute checkout mints nothing and leaves balance == ledger sum).
 import pytest
 
 from app import db
-from tests.conftest import check_in, soon
+from tests.conftest import check_in, leader_scans, soon
 
 
 # ---- helpers ----------------------------------------------------------------
@@ -204,6 +204,7 @@ def test_checkout_by_self(register):
     code = first_event(make_project(owner, expected_minutes=120))["checkin_code"]
     vol, vu, _ = register("vol")
     p = check_in(vol, f"/api/checkin/{code}/agree").json()
+    leader_scans(owner, vol, p["event_id"])
     _backdate(p["id"], 90)
     r = vol.post(f"/api/participations/{p['id']}/checkout")
     assert r.status_code == 200, r.text
@@ -219,6 +220,7 @@ def test_checkout_by_leader(register):
     code = first_event(make_project(owner, expected_minutes=120))["checkin_code"]
     vol, vu, _ = register("vol")
     p = check_in(vol, f"/api/checkin/{code}/agree").json()
+    leader_scans(owner, vol, p["event_id"])
     _backdate(p["id"], 30)
     r = owner.post(f"/api/participations/{p['id']}/checkout")
     assert r.status_code == 200, r.text
@@ -265,6 +267,7 @@ def test_mint_boundaries(register, minutes, tokens):
     code = first_event(make_project(owner, expected_minutes=120))["checkin_code"]
     vol, vu, _ = register("vol")
     p = check_in(vol, f"/api/checkin/{code}/agree").json()
+    leader_scans(owner, vol, p["event_id"])
     _backdate(p["id"], minutes)
     body = vol.post(f"/api/participations/{p['id']}/checkout").json()
     # actual elapsed is stored truthfully; tokens are the half-up hours.
@@ -279,6 +282,7 @@ def test_mint_cap_backdated_checkout(register):
     code = first_event(make_project(owner, expected_minutes=120))["checkin_code"]
     vol, vu, _ = register("vol")
     p = check_in(vol, f"/api/checkin/{code}/agree").json()
+    leader_scans(owner, vol, p["event_id"])
     _backdate(p["id"], 600)
     body = vol.post(f"/api/participations/{p['id']}/checkout").json()
     assert body["minutes"] == 600            # stored truthfully
@@ -316,6 +320,7 @@ def test_earn_row_matches_balance_after_mint(register):
     code = first_event(make_project(owner, expected_minutes=120))["checkin_code"]
     vol, vu, _ = register("vol")
     p = check_in(vol, f"/api/checkin/{code}/agree").json()
+    leader_scans(owner, vol, p["event_id"])
     _backdate(p["id"], 90)
     body = vol.post(f"/api/participations/{p['id']}/checkout").json()
     rows = db.query(
