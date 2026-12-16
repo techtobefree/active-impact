@@ -194,3 +194,36 @@ def test_a_merged_guest_keeps_held_tokens_with_the_participation(register):
     assert _part(pid)["user_id"] == acct_u["id"] and _part(pid)["tokens_held"] == 2
     leader_scans(rosa, acct, ev["id"])
     assert _balance(acct_u["id"]) == 2
+
+
+# ---- on the leader's phone: each code scanned backs its person -------------------------
+
+def test_a_leader_backs_every_volunteer_she_scans_on_her_phone(register, phone):
+    """Rosa leads the cleanup. She scans Ana's code and confirms, which checks her in, her own
+    check-in attested by it; then Ben's: his screen still offers Confirm, and it backs him, as
+    the first backed Ana. Ana's code again has nothing left to confirm."""
+    from playwright.sync_api import expect
+    from tests.test_auto_checkout import _checks_in, _on_his_phone
+
+    rosa, ev, ana, _ana_u = _setup(register)
+    rosa_token = rosa.headers["Authorization"].split()[1]
+    ben, _ben_u, _ = register("ben")
+    _self_in(ana, ev)
+    _self_in(ben, ev)
+    code = lambda who: f"#/s/{who.get('/api/me').json()['qr_token']}/{ev['id']}"   # noqa: E731
+    confirm = "Confirm, we're both here"
+
+    _on_his_phone(phone, rosa, rosa_token)
+    _checks_in(phone, code(ana), confirm)
+    phone.goto("/" + code(ben))
+    expect(phone.locator("#view")).to_contain_text("Checking in with ben")
+    expect(phone.get_by_role("button", name=confirm)).to_be_visible()
+    assert "signs the waiver" not in phone.inner_text("#view")   # she signed it with Ana's
+    phone.get_by_role("button", name=confirm).click()
+    phone.get_by_text("You're checked in").wait_for()
+    assert ben.get(f"/api/events/{ev['id']}").json()["my_open_participation"]["backed"] is True
+
+    phone.goto("/" + code(ana))
+    expect(phone.locator("#view")).to_contain_text("Checking in with ana")
+    assert "You're checked in" in phone.inner_text("#view")
+    assert phone.get_by_role("button", name=confirm).count() == 0

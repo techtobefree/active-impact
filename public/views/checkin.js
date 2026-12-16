@@ -68,13 +68,15 @@ export async function scanView(qrToken, eventId) {
     return;
   }
 
-  const { person, is_self: isSelf, event, project, waiver, my_open_participation: mine } = data;
+  const { person, is_self: isSelf, event, project, waiver, my_open_participation: mine,
+    already_attested: seen } = data;
   const action = el('<div class="card stack center"></div>');
   if (isSelf && !event.is_over) {
     renderOwnCode(action, project, event);
-  } else if (mine && (mine.attested || event.is_over)) {
-    // Already checked in with someone here, nothing to gain from confirming again; or the event
-    // is over and all that is left is to check out.
+  } else if (mine && (seen || event.is_over)) {
+    // Checked in, and this person's sighting by me is already recorded here; or the event is
+    // over and all that is left is to check out. Checked in and not yet seen them, Confirm:
+    // each sighting is its own (a leader's backs that person, tokens.BACKED).
     renderCheckedIn(action, project, event, mine);
   } else if (event.is_over) {
     renderOver(action, project, event);
@@ -84,8 +86,9 @@ export async function scanView(qrToken, eventId) {
       toast(`🤝 Checked in with ${person.display_name}`);
       return res.participation;
     }, {
-      intro: `${esc(person.display_name)} is here with you. Confirming records you both as present, and signs the waiver above for you.`,
+      intro: `${esc(person.display_name)} is here with you. Confirming records you both as present${mine ? '' : ', and signs the waiver above for you'}.`,
       label: "Confirm, we're both here",
+      checkedIn: !!mine,
     });
   }
 
@@ -147,10 +150,12 @@ function waiverBox(waiver, event) {
 // records as the signature. Before check-in opens the screen says so instead of
 // offering it; an event that is over is renderOver's. Checked out here already, the
 // event still on: first how each check-out went, as the event's page says it (myOutcome,
-// projects.js), the button is Check in again, and under it the way on to the event's page.
+// projects.js), the button is Check in again, and under it the way on to the event's page;
+// not when I am `checkedIn` here now (a peer's scan, where Confirm records the sighting).
 function renderAgree(container, event, waiver, project, post, {
   intro = 'Ready when you are. Tap below to sign the waiver and check in.',
   label = 'I agree, check me in',
+  checkedIn = false,
 } = {}) {
   container.replaceChildren();
   if (!checkinOpen(event)) {
@@ -161,7 +166,7 @@ function renderAgree(container, event, waiver, project, post, {
     );
     return;
   }
-  const outs = event.my_checkouts || [];
+  const outs = checkedIn ? [] : event.my_checkouts || [];
   for (const o of outs) {
     container.append(el(`<p class="center">${esc(fmtCheckout(o, { you: true, day: fmtDate(event.starts_at) }))}</p>`));
   }
