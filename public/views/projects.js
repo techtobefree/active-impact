@@ -851,11 +851,13 @@ export async function eventDetailView(eventId) {
 
   // My personal code for this event, the thing OTHER people scan to check in
   // (CHECKIN_PROOF.md §5.2). Any attendee, not just leaders, until the event is over,
-  // when it checks no one in. It appears the moment you become one, and is never
+  // when it checks no one in; after, while my check-outs here hold tokens, for a leader's
+  // scan to release them (scan.py _back_after). It appears the moment you become one, and is never
   // rebuilt once shown: rebuilding it would close a card somebody is holding up to a camera.
   const syncCodeCard = (e) => {
-    const attending = !e.is_over && !!(e.my_rsvp || e.my_open_participation);
-    if (attending && !codeSlot.firstChild) codeSlot.append(myCodeCard(eventId));
+    const held = (e.my_checkouts || []).reduce((n, o) => n + (o.tokens_held || 0), 0);
+    const attending = e.is_over ? held > 0 : !!(e.my_rsvp || e.my_open_participation);
+    if (attending && !codeSlot.firstChild) codeSlot.append(myCodeCard(eventId, e.is_over && held));
     else if (!attending) clear(codeSlot);
   };
 
@@ -890,18 +892,23 @@ export async function eventDetailView(eventId) {
 // My personal QR for one event, collapsed by default: it is only needed at the moment
 // somebody is standing in front of you, which its name says before it is opened. Static
 // and printable by design (CHECKIN_PROOF.md P5), so "print it and pin it up" is real
-// advice, not a hint.
-function myCodeCard(eventId) {
+// advice, not a hint. `held`: the event is over and my check-outs here hold that many tokens,
+// which a leader's scan of it releases.
+function myCodeCard(eventId, held = 0) {
   const me = currentUser() || {};
-  const det = el('<details class="card"><summary>Show my code'
-    + '<span class="muted small summary-note">Not needed to check in yourself. At the event, someone arriving can scan it to check in with you.</span></summary></details>');
+  const note = held
+    ? `${fmtEarned({ tokens_held: held })}.`
+    : 'Not needed to check in yourself. At the event, someone arriving can scan it to check in with you.';
+  const det = el(`<details class="card"><summary>Show my code<span class="muted small summary-note">${esc(note)}</span></summary></details>`);
   const body = el('<div class="stack center" style="margin-top:.75rem"></div>');
   const box = el('<div class="qr"></div>');
   const img = el('<img alt="My personal check-in QR code">');
   box.append(img);
   body.append(box);
   if (me.display_name) body.append(el(`<div><strong>${esc(me.display_name)}</strong></div>`));
-  body.append(el('<p class="muted small center">Hold this up for someone arriving: scanning it checks you both in. You can print it and pin it up instead.</p>'));
+  body.append(el(`<p class="muted small center">${held
+    ? 'Hold this up for a leader of this event: their scan releases your tokens.'
+    : 'Hold this up for someone arriving: scanning it checks you both in. You can print it and pin it up instead.'}</p>`));
   det.append(body);
   // Authed fetch → blob (a Bearer header can't ride on <img src>), and only once
   // the card is actually opened.

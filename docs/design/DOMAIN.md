@@ -656,6 +656,10 @@ above, but its tokens wait for a leader's scan.
   scans the person again; the person's screen says "tokens wait for a leader to scan your
   code". An open participation needs nothing: it mints at
   check-out, backed by then.
+- Once the event is over (closed, or its planned end passed) its codes check no one in, but
+  held tokens wait for as long as they are held: a leader of the event scanning someone who
+  checked in there records the sighting and releases as above, checking no one in
+  (`scan._backs_after`); the person's event page shows their code while they hold any.
 - A guest's merge (`auth._merge`) re-points participations to the account, held tokens with them.
 
 **One check-in open at a time** (`tokens.check_out_elsewhere`): checking in at an event,

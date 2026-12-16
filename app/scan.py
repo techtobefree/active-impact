@@ -116,6 +116,20 @@ def _attested_between(event_id: int, scanner_id: int, subject_id: int) -> bool:
     ) is not None
 
 
+def _backs_after(event: dict, scanner_id: int, subject_id: int) -> bool:
+    """Once the event is over its codes check no one in, but a leader of it (serializers.BACKED's:
+    an organizer of its project or an RSVP made its leader) who scans someone who checked in
+    there still backs them: what their check-outs hold waits for a leader's scan (tokens_held)
+    for as long as it is held, and the app tells them so."""
+    return scanner_id != subject_id and serializers.event_is_over(event) and db.query_one(
+        "SELECT 1 FROM participations WHERE event_id = %s AND user_id = %s "
+        "AND (EXISTS (SELECT 1 FROM project_leaders WHERE project_id = %s AND user_id = %s) "
+        "     OR EXISTS (SELECT 1 FROM rsvps WHERE event_id = %s AND user_id = %s AND is_leader)) "
+        "LIMIT 1",
+        (event["id"], subject_id, event["project_id"], scanner_id, event["id"], scanner_id),
+    ) is not None
+
+
 def _is_attending(event_id: int, user_id: int) -> bool:
     """RSVP'd or checked in — who may show a code for this event (§5.2)."""
     return db.query_one(
@@ -157,9 +171,11 @@ def resolve(qr_token: str, event_id: int, user: dict = Depends(current_user)):
 
     Scanning your own code resolves fine and is flagged ``is_self`` — the UI can
     then say something kind instead of showing a dead end. Only *confirming* it
-    is refused (409 ``self_scan``).
+    is refused (409 ``self_scan``). ``can_back``: the event is over, and a confirm now
+    would back this person, not seen by me yet (_backs_after).
     """
     person, event = _resolve(qr_token, event_id)
+    seen = _attested_between(event["id"], user["id"], person["id"])
     pid = event["project_id"]
     project = db.query_one("SELECT * FROM projects WHERE id = %s", (pid,))
     state = serializers.event_state(event["id"], user["id"])
@@ -173,7 +189,8 @@ def resolve(qr_token: str, event_id: int, user: dict = Depends(current_user)):
         ),
         "waiver": current_waiver(pid),
         "my_open_participation": state["my_open_participation"],
-        "already_attested": _attested_between(event["id"], user["id"], person["id"]),
+        "already_attested": seen,
+        "can_back": not seen and _backs_after(event, user["id"], person["id"]),
     }
 
 
@@ -193,6 +210,8 @@ def confirm(
     person, event = _resolve(qr_token, event_id)
     if person["id"] == user["id"]:
         raise api_error(409, "self_scan")
+    if _backs_after(event, user["id"], person["id"]):
+        return _back_after(event, user["id"], person)
     waiver_id = agreed_waiver_id(event, body)
 
     pid = event["project_id"]
@@ -261,3 +280,24 @@ def confirm(
     if announced:
         push.announce_activity(user, "checked_in", event_id)   # after the commit (P5)
     return {"participation": row | {"checked_out_elsewhere": closed, "backed": backed}, "person": person, "attested": True}
+
+
+def _back_after(event: dict, me: int, person: dict) -> dict:
+    """A leader's scan once the event is over (_backs_after): the sighting, and what it releases
+    of both people's held tokens there (tokens.release_held), checking no one in. ``released``:
+    the tokens it gave the person scanned."""
+    with db.tx() as c:
+        c.execute(
+            "INSERT INTO attestations(event_id, scanner_user_id, subject_user_id) "
+            "VALUES (%s, %s, %s) ON CONFLICT DO NOTHING",
+            (event["id"], me, person["id"]),
+        )
+        released = release_held(c, event["id"], [me, person["id"]], actor_user_id=me)
+        audit.log(
+            c, "attest", actor_user_id=me, subject_user_id=person["id"],
+            project_id=event["project_id"], event_id=event["id"],
+        )
+    return {
+        "participation": None, "person": person, "attested": True,
+        "released": sum(r["tokens_awarded"] for r in released if r["user_id"] == person["id"]),
+    }

@@ -227,3 +227,76 @@ def test_a_leader_backs_every_volunteer_she_scans_on_her_phone(register, phone):
     expect(phone.locator("#view")).to_contain_text("Checking in with ana")
     assert "You're checked in" in phone.inner_text("#view")
     assert phone.get_by_role("button", name=confirm).count() == 0
+
+
+# ---- once the event is over, a leader's scan still backs ----------------------------------
+
+def _closed_holding(register):
+    """Rosa closed the cleanup: Ana's 90 minutes hold their 2 tokens, as no leader scanned her."""
+    rosa, ev, ana, ana_u = _setup(register)
+    pid = _self_in(ana, ev)
+    _here_for(90, ev["id"], ana_u["id"])
+    assert rosa.post(f"/api/events/{ev['id']}/close").status_code == 200
+    assert _part(pid)["tokens_held"] == 2
+    return rosa, ev, ana, ana_u, pid
+
+
+def _scan(client, person, ev):
+    return f"/api/scan/{person.get('/api/me').json()['qr_token']}/{ev['id']}"
+
+
+def test_a_leaders_scan_after_close_releases_and_checks_no_one_in(register):
+    rosa, ev, ana, ana_u, pid = _closed_holding(register)
+    rosa_u = rosa.get("/api/me").json()
+    assert rosa.get(_scan(rosa, ana, ev)).json()["can_back"] is True
+    r = rosa.post(_scan(rosa, ana, ev) + "/confirm")     # no waiver: she checks in to nothing
+    assert r.status_code == 201, r.text
+    assert r.json()["released"] == 2 and r.json()["participation"] is None
+    assert (_part(pid)["tokens_awarded"], _part(pid)["tokens_held"]) == (2, 0)
+    assert _balance(ana_u["id"]) == 2
+    assert db.query("SELECT 1 FROM participations WHERE user_id = %s", (rosa_u["id"],)) == []
+    assert rosa.get(_scan(rosa, ana, ev)).json()["can_back"] is False   # seen: nothing left
+    assert rosa.post(_scan(rosa, ana, ev) + "/confirm").status_code == 201
+    assert _balance(ana_u["id"]) == 2 and len(_earns(ana_u["id"])) == 1
+
+
+def test_after_the_event_only_a_leader_backs_and_only_who_came(register):
+    rosa, ev, ana, ana_u = _setup(register)
+    ben, ben_u, _ = register("ben")                       # came too, and leads nothing
+    june, june_u, _ = register("june")                    # going, and never came
+    pid = _self_in(ana, ev)
+    _self_in(ben, ev)
+    june.post(f"/api/events/{ev['id']}/rsvp")
+    _here_for(90, ev["id"], ana_u["id"])
+    _here_for(90, ev["id"], ben_u["id"])
+    assert rosa.post(f"/api/events/{ev['id']}/close").status_code == 200
+    for scanner, person in ((ben, ana), (rosa, june)):
+        assert scanner.get(_scan(scanner, person, ev)).json()["can_back"] is False
+        r = scanner.post(_scan(scanner, person, ev) + "/confirm")
+        assert r.status_code == 409 and r.json()["detail"] == "event_over"
+    assert _part(pid)["tokens_held"] == 2 and _balance(ana_u["id"]) == 0
+    assert db.query("SELECT 1 FROM attestations WHERE event_id = %s", (ev["id"],)) == []
+
+
+def test_after_close_her_code_is_on_her_event_page_and_his_scan_backs_her(register, phone):
+    """Ana's 2 tokens wait for a leader's scan after Rosa closed the cleanup: her event page
+    still shows her code, and Rosa's phone on it offers Confirm, which releases them."""
+    from playwright.sync_api import expect
+    from tests.test_auto_checkout import _on_his_phone
+
+    rosa, ev, ana, ana_u, _pid = _closed_holding(register)
+    token = lambda c: c.headers["Authorization"].split()[1]   # noqa: E731
+    view = phone.locator("#view")
+
+    _on_his_phone(phone, ana, token(ana))
+    phone.goto(f"/#/events/{ev['id']}")
+    expect(view).to_contain_text("2 tokens wait for a leader to scan your code")
+    phone.get_by_text("Show my code").click()
+    phone.locator("#view .qr img[src^='blob:']").wait_for()
+
+    _on_his_phone(phone, rosa, token(rosa))
+    phone.goto("/#/s/" + _scan(rosa, ana, ev).split("/api/scan/")[1])
+    expect(view).to_contain_text("ana's code")
+    phone.get_by_role("button", name="Confirm, ana was here").click()
+    expect(view).to_contain_text("ana's hours here are backed: ＋2 tokens")
+    assert _balance(ana_u["id"]) == 2

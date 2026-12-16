@@ -69,10 +69,12 @@ export async function scanView(qrToken, eventId) {
   }
 
   const { person, is_self: isSelf, event, project, waiver, my_open_participation: mine,
-    already_attested: seen } = data;
+    already_attested: seen, can_back: canBack } = data;
   const action = el('<div class="card stack center"></div>');
   if (isSelf && !event.is_over) {
     renderOwnCode(action, project, event);
+  } else if (canBack) {
+    renderBack(action, project, event, person, path);
   } else if (mine && (seen || event.is_over)) {
     // Checked in, and this person's sighting by me is already recorded here; or the event is
     // over and all that is left is to check out. Checked in and not yet seen them, Confirm:
@@ -105,6 +107,29 @@ function withWhoCard(project, event, person, isSelf) {
     ? '<div class="banner warn center">This is <strong>your own</strong> code</div>'
     : `<div class="banner info center">${event.is_over ? `${who}'s code` : `Checking in with ${who}`}</div>`));
   return c;
+}
+
+// The event is over and I lead it: my scan of someone who came backs their hours there and
+// releases the tokens their check-outs hold (scan.py _back_after), checking no one in.
+function renderBack(container, project, event, person, path) {
+  const name = esc(person.display_name);
+  container.replaceChildren();
+  container.append(el(`<p class="muted">This event is over. You lead it, so confirming backs ${name}'s hours here and releases any tokens they wait for.</p>`));
+  const btn = el(`<button class="act primary block big">Confirm, ${name} was here</button>`);
+  btn.onclick = async () => {
+    btn.disabled = true;
+    try {
+      const { released } = await api(path + '/confirm', { method: 'POST' });
+      container.replaceChildren(
+        el(`<div class="banner info center"><strong>✅ ${name}'s hours here are backed${released ? `: ${esc(fmtTokens(released))} released to them` : ''}</strong></div>`),
+        links(project, event),
+      );
+    } catch (e) {
+      btn.disabled = false;
+      toastErr(e);
+    }
+  };
+  container.append(btn, links(project, event));
 }
 
 function renderOwnCode(container, project, event) {
