@@ -355,6 +355,11 @@ export async function listView() {
       ? (q ? `Nothing from the people you follow matches "${q}".`
            : "Nothing yet. Open somebody's profile and follow them to see what they do.")
       : 'No projects yet. Post the first one.';
+  // Home with nothing upcoming and no search is a visitor's first sight of the app, sent by a
+  // note or a post: it says first what the app does for an organizer and for a volunteer.
+  const firstVisit = () => el(`<div class="empty"><p>Organizers post a service project with a time
+    and place. Volunteers RSVP, check in at the site by QR code, and get their hours on a record
+    they can print.</p><p>${esc(emptyMsg())}</p></div>`);
 
   // Tab taps and keystrokes both call load(), so two can be in flight at once —
   // and the slower one used to win the paint, putting project cards under the
@@ -382,7 +387,10 @@ export async function listView() {
     // more disorienting than one that changes what it searches. Following
     // matches the person or the project; the others match projects.
     search.placeholder = following ? 'Search people and projects' : 'Search projects';
-    if (!rows.length) { results.append(emptyState(emptyMsg())); return; }
+    if (!rows.length) {
+      results.append(scope === 'upcoming' && !q ? firstVisit() : emptyState(emptyMsg()));
+      return;
+    }
     for (const row of rows) results.append(following ? activityCard(row) : projectCard(row));
   }
 
