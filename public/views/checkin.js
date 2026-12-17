@@ -276,7 +276,9 @@ function renderCheckedIn(container, project, event, part) {
     }
   };
   const ends = new Date(new Date(event.starts_at).getTime() + event.expected_minutes * 60000);
-  container.append(out, el(`<p class="muted small center">Your tokens come when you check out, 1 🪙 an hour. If you forget to check out, your time counts to ${esc(fmtDateTime(ends))}, the event's planned end.</p>`), links(project, event));
+  // Unbacked, a check-out holds them till that scan (participations.tokens_held): said with when they come.
+  const waitsOn = backed ? '' : part.leads ? ' and you have scanned a volunteer\'s code' : ' and a leader has scanned your code';
+  container.append(out, el(`<p class="muted small center">Your tokens come when you check out${waitsOn}, 1 🪙 an hour. If you forget to check out, your time counts to ${esc(fmtDateTime(ends))}, the event's planned end.</p>`), links(project, event));
 }
 
 // The event is over, so check-in is closed: what I did there, each check-out (event.my_checkouts)

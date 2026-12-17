@@ -6,7 +6,8 @@ findings 4, 9, 10, 11 and 14), each said where it bites.
    Who's coming for someone not checked in yet. Nothing to sign ahead of the day.
 2. A length of time is written one way, fmtDuration's (2h 44m), wherever a person sees their
    own or an event's; a check-out gives the rule from the time to the tokens; one token is
-   "＋1 token"; the check-in screen says the tokens come at check-out.
+   "＋1 token"; the check-in screen says the tokens come at check-out, once a leader has scanned
+   the person.
 3. An event's time while someone is still there says it is so far, theirs not in it.
 4. Checked out, the event still on: the button says Check in again, and beside it how the
    check-out went: when, how long, the tokens.
@@ -99,9 +100,10 @@ def test_time_is_written_one_way_and_a_check_out_gives_the_rule_to_its_tokens(re
     _ken, ken_me = _phone_guest(phone)
     choose_name(phone, "Ken Okafor")
 
-    # At check-in: the tokens come at check-out.
+    # At check-in, before the leader's scan (by SQL after it): the tokens come at check-out, once she has.
     _check_in_by_code(phone, ev, 164, leader=_r)
-    expect(phone.locator("#view")).to_contain_text("Your tokens come when you check out, 1 🪙 an hour.")
+    expect(phone.locator("#view")).to_contain_text(
+        "Your tokens come when you check out and a leader has scanned your code, 1 🪙 an hour.")
 
     # At check-out: the time, the tokens, and the rule from the one to the other.
     phone.get_by_role("button", name="Check out").click()

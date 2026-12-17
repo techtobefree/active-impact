@@ -388,3 +388,28 @@ def test_a_leader_is_told_to_scan_a_volunteers_code_for_her_tokens(register, pho
     phone.goto("/#/me")
     expect(phone.locator("#view")).to_contain_text("2 🪙 wait for you to scan a volunteer's code")
     assert "for a leader to scan your code" not in phone.inner_text("#view")
+
+
+def test_the_check_in_screen_says_her_tokens_come_once_a_leader_has_scanned_her(register, phone):
+    """Ana checked herself in by the button: her check-in screen said 'Your tokens come when you
+    check out', untrue till a leader scans her code. It says so, and plainly once one has; Rosa,
+    who leads the event, checked in by the button too, is told it waits on her own scan of a
+    volunteer's code, and plainly once she has scanned Ana's."""
+    from playwright.sync_api import expect
+    from tests.test_auto_checkout import _on_his_phone
+
+    rosa, ev, ana, _ana_u = _setup(register)
+    view, checkin = phone.locator("#view"), f"/#/events/{ev['id']}/checkin"
+    _self_in(rosa, ev)
+    _self_in(ana, ev)
+    for who, waits_on in ((rosa, "you have scanned a volunteer's code"),
+                          (ana, "a leader has scanned your code")):
+        _on_his_phone(phone, who, who.headers["Authorization"].split()[1])
+        phone.goto(checkin)
+        expect(view).to_contain_text(f"Your tokens come when you check out and {waits_on}, 1 🪙 an hour.")
+
+    leader_scans(rosa, ana, ev["id"])
+    for who in (ana, rosa):
+        _on_his_phone(phone, who, who.headers["Authorization"].split()[1])
+        phone.goto(checkin)
+        expect(view).to_contain_text("Your tokens come when you check out, 1 🪙 an hour.")
