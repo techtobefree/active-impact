@@ -965,10 +965,10 @@ def test_a_follower_gets_the_buzz_on_android_and_on_an_iphone_once_installed(tmp
         second = post_project(w, "rosa", "Boggy Creek trail cleanup", "Boggy Creek", 72)
         act(w, "rosa", "goto", second)
         act(w, "rosa", "click", "RSVP")
-        for _ in range(50):
-            if "Boggy Creek" in act(w, "june", "notifications"):
-                break
-            time.sleep(0.1)
+        deadline = time.monotonic() + 10  # as Ken's: 5 s ran out under the full suite's load
+        while "Boggy Creek" not in act(w, "june", "notifications"):
+            assert time.monotonic() < deadline, "the notification never came"
+            time.sleep(0.2)
         assert act(w, "june", "tap", "1") == "now at /#/events/2"
         got = w.inbox("ken")  # a run's next turn: what reached his phone since, told once
         assert [(m["kind"], m["on"]) for m in got] == [("notification", "phone")]
