@@ -46,8 +46,11 @@ The world's time begins at `--at` (`2026-12-09T08:30`, on America/Chicago's cloc
 its offset), else now, and runs in real seconds. `advance` moves it forward only, by whole days or
 hours, or to a time as `--at` takes it, there exactly however long the world has run (so
 `sim/smoke`'s 10:00 AM is 10:00 AM on a slow box): the database's clock and every browser's
-together, then every open page reloads, as a phone opens the app afresh later, and has drawn itself
-before `advance` answers with the time it moved to.
+together, and `advance` answers with the time it moved to. Each open page reloads as its person
+next picks the phone up (their next command), as a phone opens the app afresh later, and has drawn
+itself before that command runs; till then it lies as they left it, as a camera pointed at it sees
+(run 5's Rosa held her code up at 9:20, and the clock's move to Ken's 9:21 reloaded her page and
+closed it).
 
 ## A person
 
@@ -313,7 +316,8 @@ desktop's copies; a group text takes one share to those of the cast on it, the r
 and whoever is on it answers into it; Print opens a print sheet, canceled, saved as a PDF (where the
 device keeps it, no sign) or printed on paper (the sign); a date and time picker reads as a person
 reads it and takes their words; a switch drawn beside its words is one control; `wait 15` is the
-world's minutes, its page kept as time passes, and it ends where the turn's time does; a route held
+world's minutes, its page kept as time passes, and it ends where the turn's time does; a page put down
+lies as it was left till its person picks it up; a route held
 while a page reloads is answered; the push service opens a real send to an endpoint it made, and
 answers 410 once it is unsubscribed; Ken (Android, allowed) follows Rosa, she RSVPs, his `wait`
 wakes, his lock screen shows it and tapping it opens the event, and a run's next turn is told it

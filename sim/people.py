@@ -278,6 +278,7 @@ class Person:
     push: dict | None = None  # its push subscription: an endpoint of the world's push service
     cdp: object = None  # its DevTools session: how a push reaches its service worker
     workers: dict = field(default_factory=dict)  # its service worker registrations, by id
+    stale: bool = False  # time passed since its pages were drawn: they reload as it is picked up
     lock: list = field(default_factory=list)  # its notifications as the phone shows them, newest first
     shown: set = field(default_factory=set)  # each notification it has shown, by its timestamp
 
@@ -567,6 +568,8 @@ class People:
         lock = self.locks.setdefault(key, asyncio.Lock())
         async with lock:
             p = await self.open(key)
+            if p.stale:
+                await self.picked_up(p)
             p.step += 1
             cmd, rest = args[0], args[1:]
             self.log(person=key, step=p.step, kind="act", cmd=cmd, args=rest)
@@ -1228,22 +1231,28 @@ class People:
             await p.ctx.clock.set_system_time(at)
 
     async def reload(self, keep=()):
-        """Later a phone opens the app afresh: each open page reloads at the new time, and has
-        drawn itself (its requests done) before time is said to have moved. The ones in their
-        hands (keep: sat waiting as it passed) stay as they are."""
+        """Time passed: each browser's pages reload as its person picks it up again (their next
+        command, picked_up), a phone opening the app afresh later; till then it lies as they left
+        it, as a camera pointed at it sees (run 5's Rosa held her code up at 9:20, the clock
+        moved to Ken's 9:21 reloaded her page and closed it). The ones in their hands (keep: sat
+        waiting as it passed) stay as they are."""
         for p in self.browsers():
-            if p.card.key in keep and self.all.get(p.card.key) is p:
-                continue
-            if p.dialog:
-                d, p.dialog, p.pending = p.dialog, None, None
-                await (d.ignore() if isinstance(d, Prompt) else d.dismiss())
-            for pg in p.ctx.pages:
-                if pg.url != "about:blank":
-                    try:
-                        await pg.reload(wait_until="domcontentloaded")
-                    except PlaywrightError:
-                        pass
-            await self.settle(p)
+            if not (p.card.key in keep and self.all.get(p.card.key) is p):
+                p.stale = True
+
+    async def picked_up(self, p):
+        """Each open page reloads at the world's time, and has drawn itself (its requests done)."""
+        p.stale = False
+        if p.dialog:
+            d, p.dialog, p.pending = p.dialog, None, None
+            await (d.ignore() if isinstance(d, Prompt) else d.dismiss())
+        for pg in p.ctx.pages:
+            if pg.url != "about:blank":
+                try:
+                    await pg.reload(wait_until="domcontentloaded")
+                except PlaywrightError:
+                    pass
+        await self.settle(p)
 
     async def close(self):
         self.push.close()

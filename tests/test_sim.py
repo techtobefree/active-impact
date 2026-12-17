@@ -230,8 +230,8 @@ def test_each_on_the_device_their_card_says(world):
 
 @browser
 def test_a_request_cancelled_as_the_page_reloads_is_no_problem(world):
-    """Time passing reloads every open page, and the browser cancels what was still on its way,
-    as it does: the side log keeps problems, and that is none (run 1 logged two). The request
+    """Time passed reloads a page as its person picks it up, and the browser cancels what was
+    still on its way, as it does: the side log keeps problems, and that is none (run 1 logged two). The request
     is held unanswered till then, and answered after, so no route is left waiting on the
     world's loop (one never answered was the suite's last line: "Task was destroyed but it is
     pending")."""
@@ -245,6 +245,7 @@ def test_a_request_cancelled_as_the_page_reloads_is_no_problem(world):
             break
         time.sleep(0.1)
     world.advance(hours=1)
+    act(world, "ken", "look")  # picked up: the page reloads
     world.call(held[0].abort())  # cancelled by the reload already: answered, it ends
     world.call(ctx.unroute("**/api/hang"))
     assert "/api/hang" not in (world.dir / "log.jsonl").read_text()
@@ -252,6 +253,20 @@ def test_a_request_cancelled_as_the_page_reloads_is_no_problem(world):
     async def routes_waiting():
         return [t for t in asyncio.all_tasks() if "_on_route" in repr(t.get_coro())]
     assert world.call(routes_waiting()) == []
+
+
+@browser
+def test_a_page_lies_as_it_was_left_till_its_person_picks_it_up(world):
+    """Run 5's Rosa held her code up at 9:20 and her turn ended; the clock's move to Ken's 9:21
+    reloaded her page, which closed its card, and his camera saw an event page. Time passed
+    reloads a page as its person next picks the phone up (a command of theirs), not before:
+    what a camera pointed at it sees till then is as they left it."""
+    act(world, "rosa", "goto", "/#/projects")
+    world.evaluate("rosa", "() => { window.__left = true; }")
+    world.advance(hours=1)
+    assert world.evaluate("rosa", "() => window.__left") is True
+    act(world, "rosa", "look")
+    assert world.evaluate("rosa", "() => window.__left") is None
 
 
 @browser

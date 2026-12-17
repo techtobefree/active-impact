@@ -167,9 +167,9 @@ class World:
 
     def advance_to(self, at: float, keep=()) -> str:
         """Time passes to `at`, forward only (a time already past moves nothing): the app's clock
-        and every browser's together, and every open page reloads, as a phone opens the app
-        afresh later; but the page of each one in keep, who sat watching it as time passed.
-        It says the time it moved to, however long the pages take."""
+        and every browser's together, and every open page reloads as its person next picks the
+        phone up, as a phone opens the app afresh later (people.reload); but the page of each
+        one in keep, who sat watching it as time passed. It says the time it moved to."""
         if at <= self.clock():
             return self.now()
         self.clock.move_to(at)
