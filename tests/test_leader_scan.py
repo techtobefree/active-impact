@@ -328,3 +328,63 @@ def test_while_it_is_on_her_code_says_a_leaders_scan_earns_her_tokens(register, 
     expect(code.locator("summary")).to_contain_text("2 tokens wait for a leader to scan your code.")
     expect(code).to_contain_text("Hold this up for a leader of this event: their scan releases "
                                  "your tokens.")
+
+
+# ---- a leader is told to scan, a volunteer to show her code ----------------------------------
+
+def test_each_check_in_says_whether_its_person_leads_the_event(register):
+    """Run 5's Rosa, the organizer, checked herself in by the button, and her 4 tokens waited
+    'for a leader to scan your code': what backs a leader is her own scan of anyone there
+    (serializers.BACKED). So each of my check-ins says whether I lead its event (``leads``:
+    an organizer of its project or an RSVP made its leader), wherever the app gets it: the
+    event's, the check-in's, the check-out's, the scan's and My service's."""
+    rosa, ev, ana, ana_u = _setup(register)
+    rosa_u = rosa.get("/api/me").json()
+    ben, ben_u, _ = register("ben")
+    ben.post(f"/api/events/{ev['id']}/rsvp")
+    rosa.post(f"/api/events/{ev['id']}/rsvps/{ben_u['id']}/leader", json={"is_leader": True})
+    pid = _self_in(rosa, ev)
+    mine = lambda who: who.get(f"/api/events/{ev['id']}").json()   # noqa: E731
+    assert mine(rosa)["my_open_participation"]["leads"] is True
+    _self_in(ana, ev)
+    assert mine(ana)["my_open_participation"]["leads"] is False
+    code = ev["checkin_code"]
+    agreed = check_in(ben, f"/api/checkin/{code}/agree").json()
+    assert agreed["leads"] is True and agreed["backed"] is False
+    scanned = leader_scans(ben, ana, ev["id"]).json()["participation"]
+    assert scanned["leads"] is True and scanned["backed"] is True
+
+    _here_for(90, ev["id"], rosa_u["id"])
+    out = rosa.post(f"/api/participations/{pid}/checkout").json()
+    assert out["tokens_held"] == 2 and out["leads"] is True
+    assert mine(rosa)["my_checkouts"][0]["leads"] is True
+    assert rosa.get("/api/me/participations").json()[0]["leads"] is True
+    assert ana.get("/api/me/participations").json()[0]["leads"] is False
+
+
+def test_a_leader_is_told_to_scan_a_volunteers_code_for_her_tokens(register, phone):
+    """Rosa leads the cleanup and checks herself in by the button: her code card says her own
+    scan of a volunteer's code earns her hours tokens, as does her check-out, and My service
+    after it, where a volunteer's say a leader's scan of her code does."""
+    from playwright.sync_api import expect
+    from tests.test_auto_checkout import _on_his_phone
+
+    rosa, ev, _ana, _ana_u = _setup(register, expected_minutes=180)
+    rosa_u = rosa.get("/api/me").json()
+    _self_in(rosa, ev)
+    _here_for(90, ev["id"], rosa_u["id"])
+    _on_his_phone(phone, rosa, rosa.headers["Authorization"].split()[1])
+    phone.goto(f"/#/events/{ev['id']}")
+    code = phone.locator("#view details", has_text="Show my code")
+    expect(code.locator("summary")).to_contain_text(
+        "Scan a volunteer's code so your hours earn tokens.")
+    expect(code).not_to_contain_text("Show your code to a leader")
+
+    phone.get_by_role("button", name="Check out", exact=True).click()
+    expect(phone.locator("#view")).to_contain_text("2 tokens wait for you to scan a volunteer's code")
+    expect(code.locator("summary")).to_contain_text("2 tokens wait for you to scan a volunteer's code.")
+    code.locator("summary").click()
+    expect(code).to_contain_text("Your scan of anyone who came releases them")
+    phone.goto("/#/me")
+    expect(phone.locator("#view")).to_contain_text("2 🪙 wait for you to scan a volunteer's code")
+    assert "for a leader to scan your code" not in phone.inner_text("#view")

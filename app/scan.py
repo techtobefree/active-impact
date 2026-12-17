@@ -269,7 +269,7 @@ def confirm(
         #    closed check-in here still holding tokens releases them now (tokens.release_held;
         #    who is backed is serializers.BACKED, so a scan by someone who leads nothing frees none).
         release_held(c, event_id, [me, subject], actor_user_id=me)
-        backed = serializers.is_backed(c, row["id"])
+        backing = serializers.backing(c, row["id"])
         # 6. The sighting goes in the append-only trail on its own account, so the
         #    record survives even when neither side's participation changed.
         audit.log(
@@ -279,7 +279,7 @@ def confirm(
 
     if announced:
         push.announce_activity(user, "checked_in", event_id)   # after the commit (P5)
-    return {"participation": row | {"checked_out_elsewhere": closed, "backed": backed}, "person": person, "attested": True}
+    return {"participation": row | {"checked_out_elsewhere": closed, **backing}, "person": person, "attested": True}
 
 
 def _back_after(event: dict, me: int, person: dict) -> dict:

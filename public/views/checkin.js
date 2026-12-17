@@ -20,7 +20,7 @@
 import { api } from '../api.js';
 import {
   el, mount, esc, spinner, toast, toastErr, errMessage, fmtDate, fmtDateTime, fmtDuration, placeTag, keptHere,
-  fmtTokens, fmtEarned, fmtCheckout, SHOW_CODE, TOKEN_RULE, checkinOpen, CHECKIN_CLOSED,
+  fmtTokens, fmtEarned, fmtCheckout, showCode, TOKEN_RULE, checkinOpen, CHECKIN_CLOSED,
 } from '../ui.js';
 import { scanQR, parseScan } from '../scan.js';
 import { nameFirst } from '../name.js';
@@ -257,8 +257,8 @@ function renderCheckedIn(container, project, event, part) {
   container.append(el(attested
     ? '<p class="muted center">Somebody here confirmed it. You\'re all set.</p>'
     : '<p class="muted center">You\'re all set. Find the leader if you need anything.</p>'));
-  // No leader's scan yet: the hours count, but earn tokens only once a leader has scanned my code.
-  if (!backed) container.append(el(`<p class="center"><strong>${esc(SHOW_CODE)}</strong></p>`));
+  // No leader's scan yet: the hours count, but earn tokens only once one backs them (showCode).
+  if (!backed) container.append(el(`<p class="center"><strong>${esc(showCode(part))}</strong></p>`));
 
   const out = el('<button class="act block big">Check out</button>');
   out.onclick = async () => {

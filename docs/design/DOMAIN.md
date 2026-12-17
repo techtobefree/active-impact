@@ -654,7 +654,7 @@ above, but its tokens wait for a leader's scan.
   scan racing a check-out, mints once. A scan whose transaction overlaps a check-out's sees
   neither side's uncommitted row (READ COMMITTED), so then the tokens stay held until a leader
   scans the person again; the person's screen says "tokens wait for a leader to scan your
-  code". An open participation needs nothing: it mints at
+  code", or, where they lead the event (serializers.LEADS), "for you to scan a volunteer's code". An open participation needs nothing: it mints at
   check-out, backed by then.
 - Once the event is over (closed, or its planned end passed) its codes check no one in, but
   held tokens wait for as long as they are held: a leader of the event scanning someone who

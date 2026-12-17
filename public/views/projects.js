@@ -7,7 +7,7 @@ import { api, apiBlobURL, currentUser, watch } from '../api.js';
 import {
   el, esc, mount, clear, addForm, avatarEl, statusPill, emptyState, spinner,
   toast, toastErr, errMessage, fmtDate, fmtAt, fmtDateTime, fmtDuration, imagesStrip, locationControl, placeTag,
-  TOKEN_RULE, SHOW_CODE, fmtEarned, fmtCheckout, keptHere, printedFrom, pressed, checkinOpen, CHECKIN_CLOSED,
+  TOKEN_RULE, showCode, fmtEarned, fmtCheckout, keptHere, printedFrom, pressed, checkinOpen, CHECKIN_CLOSED,
 } from '../ui.js';
 import { recordStrip, recordFeed } from './records.js';
 import { activityCard } from './social.js';
@@ -860,7 +860,8 @@ export async function eventDetailView(eventId) {
     const attending = held > 0 || (!e.is_over && !!(e.my_rsvp || e.my_open_participation));
     if (attending && !codeSlot.firstChild) codeSlot.append(myCodeCard(eventId));
     else if (!attending) clear(codeSlot);
-    if (codeSlot.firstChild) sayCodeIsFor(codeSlot.firstChild, held, e.my_open_participation);
+    const leads = [e.my_open_participation, ...(e.my_checkouts || [])].some((o) => o && o.leads);
+    if (codeSlot.firstChild) sayCodeIsFor(codeSlot.firstChild, held, e.my_open_participation, leads);
   };
 
   renderHead(ev);
@@ -922,15 +923,18 @@ function myCodeCard(eventId) {
 // What my code is for now, said on its card in place as my state here changes (a card held up
 // to a camera is never rebuilt): `held` tokens of my check-outs here, or a check-in no leader
 // has scanned yet (`open`, not backed), wait for a leader's scan of it (scan.py confirm, and
-// _back_after once the event is over); else it checks in whoever arrives and scans it.
-function sayCodeIsFor(det, held, open) {
+// _back_after once the event is over), or, where I lead the event (`leads`), for my scan of
+// anyone who came (serializers.BACKED); else it checks in whoever arrives and scans it.
+function sayCodeIsFor(det, held, open, leads) {
+  const arriving = 'Hold this up for someone arriving: scanning it checks you both in. You can print it and pin it up instead.';
   const [note, use] = held
-    ? [`${fmtEarned({ tokens_held: held })}.`,
-      'Hold this up for a leader of this event: their scan releases your tokens.']
+    ? [`${fmtEarned({ tokens_held: held, leads })}.`, leads
+      ? 'Your scan of anyone who came releases them, or another leader\'s scan of this code.'
+      : 'Hold this up for a leader of this event: their scan releases your tokens.']
     : open && !open.backed
-      ? [SHOW_CODE, 'Hold this up for a leader of this event so your hours earn tokens, or for someone arriving: scanning it checks you both in. You can print it and pin it up instead.']
-      : ['Not needed to check in yourself. At the event, someone arriving can scan it to check in with you.',
-        'Hold this up for someone arriving: scanning it checks you both in. You can print it and pin it up instead.'];
+      ? [showCode(open), leads ? arriving
+        : 'Hold this up for a leader of this event so your hours earn tokens, or for someone arriving: scanning it checks you both in. You can print it and pin it up instead.']
+      : ['Not needed to check in yourself. At the event, someone arriving can scan it to check in with you.', arriving];
   det.querySelector('.summary-note').textContent = note;
   det.querySelector('.code-for').textContent = use;
 }

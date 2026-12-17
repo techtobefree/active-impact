@@ -104,11 +104,11 @@ def agree(code: str, body: Agreement | None = None, user: dict = Depends(current
                 project_id=pid, event_id=event["id"], participation_id=row["id"],
             )
             activity.record(c, "checked_in", user["id"], event_id=event["id"], project_id=pid)
-            backed = serializers.is_backed(c, row["id"])
+            backing = serializers.backing(c, row["id"])
     except psycopg.errors.UniqueViolation:
         raise api_error(409, "already_checked_in")
     push.announce_activity(user, "checked_in", event["id"])
-    return row | {"checked_out_elsewhere": closed, "backed": backed}
+    return row | {"checked_out_elsewhere": closed, **backing}
 
 
 # ---- check-out --------------------------------------------------------------
@@ -143,6 +143,8 @@ def checkout(participation_id: int, user: dict = Depends(current_user)):
             },
             actor_user_id=user["id"],
         )
+        if row is not None:
+            row |= serializers.backing(c, row["id"])
     if row is None:
         raise api_error(409, "already_checked_out")
     return row

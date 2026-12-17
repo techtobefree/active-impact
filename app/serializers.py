@@ -148,24 +148,36 @@ def project_state_maps(project_ids: list[int]) -> dict[int, dict]:
 # An event's planned end, and whether it is over: completed, or now() past that end. SQL
 # over the alias ``e``, every query's that asks (``{IS_OVER} AS is_over``).
 PLANNED_END = "e.starts_at + make_interval(mins => e.expected_minutes)"
+def _leads(event: str, user: str) -> str:
+    """SQL: whether this user leads this event (two column expressions): an organizer of its
+    project (project_leaders) or an RSVP made its leader (rsvps.is_leader)."""
+    return (
+        "(EXISTS (SELECT 1 FROM events le JOIN project_leaders pl ON pl.project_id = le.project_id "
+        f"        WHERE le.id = {event} AND pl.user_id = {user}) "
+        f" OR EXISTS (SELECT 1 FROM rsvps lr WHERE lr.event_id = {event} "
+        f"            AND lr.user_id = {user} AND lr.is_leader))"
+    )
+
+
 # A participation (alias p) is BACKED when a sighting at its event has a leader of the event as
 # its scanner and the person as its subject or as that scanner: a leader who scanned someone
-# there was there. A leader of an event is an organizer of its project (project_leaders) or an
-# RSVP made its leader (rsvps.is_leader). Only a backed participation earns tokens (tokens.py).
+# there was there. Only a backed participation earns tokens (tokens.py).
 BACKED = (
     "EXISTS (SELECT 1 FROM attestations a WHERE a.event_id = p.event_id "
     "  AND (a.subject_user_id = p.user_id OR a.scanner_user_id = p.user_id) "
-    "  AND (EXISTS (SELECT 1 FROM events le JOIN project_leaders pl ON pl.project_id = le.project_id "
-    "               WHERE le.id = a.event_id AND pl.user_id = a.scanner_user_id) "
-    "       OR EXISTS (SELECT 1 FROM rsvps lr WHERE lr.event_id = a.event_id "
-    "                  AND lr.user_id = a.scanner_user_id AND lr.is_leader)))"
+    f"  AND {_leads('a.event_id', 'a.scanner_user_id')})"
 )
+# A participation's person LEADS its event, so her own scan of anyone there backs it (BACKED):
+# each of my participations the app gets says it (``leads``), and the app tells a leader to
+# scan a volunteer's code for her tokens where it tells a volunteer to show hers.
+LEADS = _leads("p.event_id", "p.user_id")
 
 
-def is_backed(c, participation_id: int) -> bool:
-    """Whether this check-in is BACKED now, in the caller's tx (what a check-in's answer says)."""
-    return c.execute(f"SELECT {BACKED} AS b FROM participations p WHERE p.id = %s",
-                     (participation_id,)).fetchone()["b"]
+def backing(c, participation_id: int) -> dict:
+    """Whether this check-in is BACKED now and its person LEADS its event, in the caller's tx
+    (what a check-in's, a scan's and a check-out's answer say): {backed, leads}."""
+    return c.execute(f"SELECT {BACKED} AS backed, {LEADS} AS leads FROM participations p "
+                     "WHERE p.id = %s", (participation_id,)).fetchone()
 
 
 IS_OVER = f"(e.status = 'completed' OR now() > {PLANNED_END})"
@@ -258,9 +270,11 @@ def event_state_maps(event_ids: list[int], user_id: int) -> dict[int, dict]:
             "attested": bool(r["attested"]),
             # a leader's scan backs it, so its hours earn tokens at check-out (BACKED)
             "backed": r["backed"],
+            "leads": r["leads"],
         }
         for r in db.query(
-            f"SELECT DISTINCT ON (event_id) event_id, id, checked_in_at, attested, {BACKED} AS backed "
+            f"SELECT DISTINCT ON (event_id) event_id, id, checked_in_at, attested, {BACKED} AS backed, "
+            f"{LEADS} AS leads "
             "FROM participations p "
             "WHERE user_id=%s AND checked_out_at IS NULL AND event_id = ANY(%s) "
             "ORDER BY event_id",
@@ -272,8 +286,8 @@ def event_state_maps(event_ids: list[int], user_id: int) -> dict[int, dict]:
     # is over can say what I did there.
     checkouts_map: dict[int, list[dict]] = {}
     for r in db.query(
-        "SELECT event_id, id, checked_out_at, minutes, tokens_awarded, tokens_held, auto_checked_out "
-        "FROM participations "
+        "SELECT event_id, id, checked_out_at, minutes, tokens_awarded, tokens_held, auto_checked_out, "
+        f"{LEADS} AS leads FROM participations p "
         "WHERE user_id=%s AND checked_out_at IS NOT NULL AND event_id = ANY(%s) "
         "ORDER BY checked_out_at, id",
         (user_id, event_ids),

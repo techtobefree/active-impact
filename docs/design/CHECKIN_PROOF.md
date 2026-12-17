@@ -240,7 +240,7 @@ Changed shapes:
 - `GET /api/me` gains **`qr_token`** (my own token — private view only, so a code
   is only ever handed out by its owner).
 - The participation shapes in `GET /api/events/{id}/roster` and every
-  `my_open_participation` gain **`attested`**; every `my_open_participation` also `backed`, and the roster `tokens_held` (DOMAIN.md § Tokens need a leader's scan).
+  `my_open_participation` gain **`attested`**; every `my_open_participation` also `backed` and `leads` (its person leads the event, so her own scan of anyone backs it: serializers.LEADS), and the roster `tokens_held` (DOMAIN.md § Tokens need a leader's scan).
 - `GET /api/events/{id}/rsvps` rows gain **`is_attested`**, so an organizer can
   see at a glance who is corroborated.
 

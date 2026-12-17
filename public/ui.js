@@ -107,15 +107,28 @@ export function fmtTokens(n) {
   return `＋${n} ${n === 1 ? 'token' : 'tokens'}`;
 }
 
-// Said while I am checked in and no leader has scanned my code: the hours earn nothing until one has.
-export const SHOW_CODE = 'Show your code to a leader so your hours earn tokens.';
+// Said while I am checked in (`part`, my open participation) and no leader has scanned my code:
+// the hours earn nothing until one has, or, where I lead the event (`leads`), until I have
+// scanned someone there (serializers.BACKED).
+export function showCode(part) {
+  return part && part.leads
+    ? 'Scan a volunteer\'s code so your hours earn tokens.'
+    : 'Show your code to a leader so your hours earn tokens.';
+}
 
-// What a check-out came to, in words: "＋2 tokens", or, where a leader has not scanned the
-// person yet (app/tokens.py tokens_held), "2 tokens wait for a leader to scan your code" (to
-// a leader reading someone else's, `you` false, "their code").
+// What tokens held on a check-out wait for (app/tokens.py tokens_held, release_held): a leader's
+// scan of my code, or, where I lead the event (`o.leads`), my scan of anyone who came; to a
+// leader reading someone else's, `you` false, a leader's scan of their code.
+export function heldFor(o, { you = true } = {}) {
+  if (!you) return 'for a leader to scan their code';
+  return o.leads ? 'for you to scan a volunteer\'s code' : 'for a leader to scan your code';
+}
+
+// What a check-out came to, in words: "＋2 tokens", or, where it holds them, "2 tokens wait
+// for a leader to scan your code" (heldFor).
 export function fmtEarned(o, { you = true } = {}) {
   const held = o.tokens_held || 0;
-  if (held > 0) return `${held} ${held === 1 ? 'token waits' : 'tokens wait'} for a leader to scan ${you ? 'your' : 'their'} code`;
+  if (held > 0) return `${held} ${held === 1 ? 'token waits' : 'tokens wait'} ${heldFor(o, { you })}`;
   return fmtTokens(o.tokens_awarded || 0);
 }
 

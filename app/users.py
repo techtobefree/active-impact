@@ -82,7 +82,8 @@ def my_participations(user: dict = Depends(current_user)):
     """
     rows = db.query(
         "SELECT p.id, p.event_id, p.checked_in_at, p.checked_out_at, p.minutes, "
-        "       p.tokens_awarded, p.tokens_held, p.auto_checked_out, e.project_id "
+        "       p.tokens_awarded, p.tokens_held, p.auto_checked_out, e.project_id, "
+        f"      {serializers.LEADS} AS leads "
         "FROM participations p JOIN events e ON e.id = p.event_id "
         "WHERE p.user_id = %s ORDER BY p.checked_in_at DESC, p.id DESC",
         (user["id"],),
@@ -98,6 +99,7 @@ def my_participations(user: dict = Depends(current_user)):
             "tokens_awarded": r["tokens_awarded"],
             "tokens_held": r["tokens_held"],
             "auto_checked_out": r["auto_checked_out"],
+            "leads": r["leads"],
             "event": events[r["event_id"]],
             "leaders": led[r["project_id"]],
         }
