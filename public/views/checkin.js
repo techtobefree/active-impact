@@ -309,9 +309,14 @@ function renderDone(container, project, event, row) {
 }
 
 // The ways on from a check-in screen: the event's page (its photos, Post a photo here, my time
-// there), the project's, Home.
+// there), the project's, Home; and first, to a leader of its project (`am_leader`), back to the
+// event's code on her lead screen, to hold up for people arriving (sim run 5's Rosa, checked in
+// by her lead screen's Check in yourself, had no way back to it).
 function links(project, event) {
   const row = el('<div class="row wrap" style="justify-content:center"></div>');
+  if (event && event.id != null && event.am_leader) {
+    row.append(el(`<a class="act primary" href="#/events/${encodeURIComponent(event.id)}/lead">Show the check-in code</a>`));
+  }
   if (event && event.id != null) {
     row.append(el(`<a class="act ghost" href="#/events/${encodeURIComponent(event.id)}">Open event</a>`));
   }
