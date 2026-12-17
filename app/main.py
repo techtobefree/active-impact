@@ -75,6 +75,10 @@ class NoCacheStatic(StaticFiles):
                 raise
             return RedirectResponse("/#/" + path)
         resp.headers["Cache-Control"] = "no-cache"
+        if path.startswith(".well-known/"):
+            # Public discovery documents, read by other sites' scripts: NIP-05 asks a domain to
+            # serve nostr.json with this, else a Nostr app in a browser cannot verify _@ its domain.
+            resp.headers["Access-Control-Allow-Origin"] = "*"
         return resp
 
 
