@@ -1,7 +1,7 @@
 # API Contract
 
 > The complete HTTP surface — 80 endpoints. JSON only, same-origin, no CORS
-> middleware. Conventions first, then every endpoint. Field constraints live in
+> middleware (only the static `/.well-known/` files are open to any origin, for NIP-05). Conventions first, then every endpoint. Field constraints live in
 > OVERVIEW.md § Constants; read shapes in DOMAIN.md § Standard read shapes.
 > A **project** is the durable service project; an **event** is one occurrence of
 > it (its own schedule/place/code/status). Per-occurrence actions are event-scoped.
@@ -186,7 +186,7 @@ Coupons need no special mechanics: an offer titled "50% off X" priced at N token
 Service offers (the intent's dentist example) are **not** an earning route: the
 claimant's tokens are destroyed, not paid over, so posting an offer converts
 tokens into evidence of generosity rather than income (T4/T5). Minting is
-exclusive to project checkout (D7); a business that wants tokens for itself earns
+exclusive to project service (D7): at checkout, or at a leader's scan that releases held tokens; a business that wants tokens for itself earns
 them the same way everyone does — by showing up to a project and checking in.
 
 ## Service records — `app/records.py`

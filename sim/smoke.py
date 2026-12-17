@@ -134,7 +134,7 @@ def smoke(day: dt.date):
     act("ken", "look", expect=r"\[photo: three full black trash bags")
 
     # Tokens need a leader's scan (docs/design/DOMAIN.md, "Tokens need a leader's scan"), and
-    # Rosa's confirm refuses an event that is over: so before noon Ken holds up his own code.
+    # Scanned before noon, Ken's tokens mint at his check-out, not held till a later scan.
     step("Ken holds up his own code and Rosa, who leads the event, scans it, so his hours earn tokens")
     act("ken", "goto", link[0])
     act("ken", "click", "Open event", expect=r"/#/events/\d+")

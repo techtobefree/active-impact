@@ -212,7 +212,8 @@ lands already attested.
 **Every check-in passes one gate** (API.md § Check-in, `projects.agreed_waiver_id`):
 these two and the scan alike are the person's own signature, made at the event. Each
 POST carries `{waiver_id}`, the waiver its screen showed them, and is refused once the
-event is over (`event_over`), before check-in opens (`checkin_not_open`;
+event is over (`event_over`; but a leader's scan of someone who checked in there, which
+checks no one in: `can_back` below), before check-in opens (`checkin_not_open`;
 `CHECKIN_OPENS_BEFORE` ahead of the start, served as `checkin_opens_at`), without a
 `waiver_id` (`waiver_not_agreed`), or with one the project has since replaced
 (`waiver_changed`). Nothing creates a participation the person did not agree to.

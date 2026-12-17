@@ -190,7 +190,7 @@ Rosa, a leader on her iPhone, posts a project with an event this morning and a w
 the link from her share sheet; Ken, a guest on his Android phone, opens it and RSVPs; at the park at
 10 she holds up the event's code and his in-app scanner reads it off her screen; he agrees to the
 waiver, logs a service with a photo, holds up his own code for Rosa to scan and confirm (tokens need a
-leader's scan, and her confirm refuses an event that is over), and at noon, the event over, scans her
+leader's scan; made before noon, his mint at his check-out), and at noon, the event over, scans her
 code again from the app bar, checks out, and holds 2 tokens for the 2 hours. It drives `sim/world` and `sim/act` as a run
 does and prints each step; it answers yes whenever the browser asks. The first step that goes wrong
 stops it, loudly, and leaves the world up to look at; green, it stops the world.

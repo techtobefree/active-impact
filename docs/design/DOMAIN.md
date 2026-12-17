@@ -33,7 +33,7 @@ users ──┬── sessions                    (opaque bearer tokens, 30-day 
         │                                                        subject was here — CHECKIN_PROOF.md)
         ├── catalog_items (poster) ── catalog_claims (redeemed on creation — no pending phase)
         ├── token_entries              (append-only ledger: earn | tip | spend | burn)
-        ├── audit_log                  (append-only audit log: check_in | check_out | attest; carries event + project)
+        ├── audit_log                  (append-only audit log: check_in | check_out | attest | token_release; carries event + project)
         ├── images                     (BYTEA, polymorphic: project | catalog_item | event | service_record)
         └── service_records ──┬── cheers    (anonymous-first LOG: one photo + one caption)
           (author = guest or  └── reports   (cheers: one 🙌/user/record · reports: 3 distinct → auto-hide)
@@ -64,7 +64,7 @@ Conceptual rules:
   `users.balance` is a cached, guarded materialization of it. They must always agree.
 - The **audit log** (`audit_log`, formerly the `events` table before that name was
   reassigned to the occurrence domain) is an append-only trail: one immutable
-  `check_in` / `check_out` / `attest` (a peer scan) row per event, written in the
+  `check_in` / `check_out` / `attest` (a peer scan) / `token_release` row per event, written in the
   **same transaction** as the state change it records (so a row never exists without its change, nor a
   change without its row). Each row carries both the `event_id` (occurrence) and
   the `project_id` (its umbrella) for event- and project-level reporting. Rows are
@@ -489,7 +489,7 @@ CREATE INDEX IF NOT EXISTS idx_images_entity ON images(entity, entity_id);
 -- account, auth._merge) -- the source of truth for later reporting.
 CREATE TABLE IF NOT EXISTS audit_log (
   id               BIGSERIAL PRIMARY KEY,
-  type             TEXT NOT NULL,                          -- 'check_in' | 'check_out' | 'attest'
+  type             TEXT NOT NULL,                          -- 'check_in' | 'check_out' | 'attest' | 'token_release'
   actor_user_id    INTEGER REFERENCES users(id),           -- who performed it (self / leader / closer; NULL = the app's checkout at the planned end)
   subject_user_id  INTEGER REFERENCES users(id),           -- the volunteer it is about
   project_id       INTEGER REFERENCES projects(id) ON DELETE SET NULL,
@@ -736,8 +736,8 @@ volunteers (flat rate is intent).
   here has done is not finished yet), `going_count` (everyone who RSVPed), `record_count` (non-hidden),
   `records` (the **≤2 most recent non-hidden record_cards** of this event,
   newest-first, `[]` when none — FEED.md F3) + per-requesting-user state
-  `my_rsvp {is_leader}|null`, `my_open_participation {id, checked_in_at, attested, backed}|null`,
-  `my_checkouts` (`[{id, checked_out_at, minutes, tokens_awarded, auto_checked_out}]`,
+  `my_rsvp {is_leader}|null`, `my_open_participation {id, checked_in_at, attested, backed, leads}|null`,
+  `my_checkouts` (`[{id, checked_out_at, minutes, tokens_awarded, tokens_held, auto_checked_out, leads}]`,
   oldest first), `my_minutes_here` (Σ their minutes), `am_leader` (I lead its project) (all batched by event id,
   no N+1). Minutes,
   never rounded hours: a screen writes a length of time one way (fmtDuration, 2h 44m).
