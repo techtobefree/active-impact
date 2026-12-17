@@ -300,3 +300,31 @@ def test_after_close_her_code_is_on_her_event_page_and_his_scan_backs_her(regist
     phone.get_by_role("button", name="Confirm, ana was here").click()
     expect(view).to_contain_text("ana's hours here are backed: ＋2 tokens")
     assert _balance(ana_u["id"]) == 2
+
+
+def test_while_it_is_on_her_code_says_a_leaders_scan_earns_her_tokens(register, phone):
+    """Run 5's June: checked in, the event page's Show my code said it was not needed, and
+    checked out while the cleanup went on, '1 token waits for a leader to scan your code' sat
+    over a code that still said so. What her code is for follows her state, the card in place."""
+    from playwright.sync_api import expect
+    from tests.test_auto_checkout import _on_his_phone
+
+    rosa, ev, ana, ana_u = _setup(register, expected_minutes=180)
+    _self_in(ana, ev)
+    _here_for(90, ev["id"], ana_u["id"])
+    _on_his_phone(phone, ana, ana.headers["Authorization"].split()[1])
+    phone.goto(f"/#/events/{ev['id']}")
+    code = phone.locator("#view details", has_text="Show my code")
+    expect(code.locator("summary")).to_contain_text(
+        "Show your code to a leader so your hours earn tokens.")
+    expect(code).not_to_contain_text("Not needed to check in yourself")
+    code.locator("summary").click()
+    expect(code).to_contain_text("Hold this up for a leader of this event so your hours earn "
+                                 "tokens, or for someone arriving: scanning it checks you both in.")
+
+    phone.get_by_role("button", name="Check out", exact=True).click()
+    expect(phone.locator("#view")).to_contain_text("2 tokens wait for a leader to scan your code")
+    expect(code).to_have_attribute("open", "")              # the same card, still held up
+    expect(code.locator("summary")).to_contain_text("2 tokens wait for a leader to scan your code.")
+    expect(code).to_contain_text("Hold this up for a leader of this event: their scan releases "
+                                 "your tokens.")
