@@ -17,6 +17,9 @@ On the box, `/root/active-impact` holds:
 `Caddyfile` is Active Impact's site, written by each deploy to `/root/sites/active-impact.caddy`,
 which the front imports. The front reaches the app on the box's network `front` as
 `active-impact-app`, and the app believes `X-Forwarded-Proto` from the front's fixed address alone.
+The front's timeouts are the box's: it ends an answer a minute after its head (`write 1m`), so an
+open page's stream (app/live.py) is cut each minute and reopened by the page at once, its first
+event catching the screen up (public/api.js, `watch`), measured 12-18.
 
 ## Deploy
 
