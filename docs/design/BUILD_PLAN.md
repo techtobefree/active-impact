@@ -29,7 +29,7 @@ Scaffold per OVERVIEW § Repository layout: `app/db.py` (pool, `query`, `tx`,
 
 - Tests: health 200 `{ok,db}`; schema applies **twice** without error (idempotency).
 - Verify: `docker compose up -d --build` → browser shows shell, `/api/health` ok;
-  prod compose boots (it publishes no port now: Lit's Caddy fronts it, DEPLOYMENT.md).
+  prod compose boots (it publishes no port now: the box's front serves it, DEPLOYMENT.md).
 - ✅ *Deployable to a VM from this commit onward.*
 
 ## M1 — Auth & profiles

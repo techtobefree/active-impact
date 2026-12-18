@@ -1,7 +1,7 @@
-# Active Impact's site in Lit's Caddy, the box's front door (Lit's deploy/RUNBOOK.md, "The box").
-# deploy.sh writes it to /root/lit/sites/active-impact.caddy, SITE_ADDRESS from the box's .env
-# (its names, comma-separated), and reloads that Caddy, which gets and renews their certificates.
+# Active Impact's site on the box's front, Vouch's Caddy (docs/design/DEPLOYMENT.md): deploy.sh
+# writes it to /root/sites/active-impact.caddy, SITE_ADDRESS from the box's .env (its names,
+# comma-separated), validates and reloads the front, which gets and renews their certificates.
 {$SITE_ADDRESS} {
 	encode zstd gzip
-	reverse_proxy active-impact-app-1:8000
+	reverse_proxy active-impact-app:8000
 }

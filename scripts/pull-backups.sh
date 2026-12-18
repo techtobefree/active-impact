@@ -10,12 +10,12 @@ umask 077  # what a backup holds is every secret the app keeps (scripts/backup.s
 here=${1:-/shared/impact-live/backups} keep=30 bad=0 n=0
 box="$(dirname "$0")/box.sh"
 mkdir -p "$here"
-there=$("$box" "ls /opt/active-impact/backups" </dev/null 2>&1) || { echo "✗ the box's backups: $there"; exit 1; }
+there=$("$box" "ls /root/active-impact/backups" </dev/null 2>&1) || { echo "✗ the box's backups: $there"; exit 1; }
 for kind in -daily ''; do
   name="[0-9]{8}-[0-9]{6}$kind\.sql\.gz"  # a backup's of this kind, as scripts/backup.sh names it
   for b in $({ grep -xE "$name" <<<"$there"; ls "$here" | grep -xE "$name"; } | sort -u | tail -n $keep); do
     [ -e "$here/$b" ] && continue
-    if "$box" "cat /opt/active-impact/backups/$b" </dev/null > "$here/$b.part" && mv "$here/$b.part" "$here/$b"
+    if "$box" "cat /root/active-impact/backups/$b" </dev/null > "$here/$b.part" && mv "$here/$b.part" "$here/$b"
     then n=$((n + 1))
     else rm -f "$here/$b.part"; echo "✗ bringing home $b failed"; bad=1; fi
   done

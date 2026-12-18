@@ -116,10 +116,10 @@ def test_a_backup_is_its_owners_alone_to_read(tmp_path):
 # ---- scripts/pull-backups.sh, here --------------------------------------------------------------
 
 # ssh as scripts/box.sh calls it: the command, its last argument, run here with the box's
-# /opt/active-impact at $BOX; one naming $FAIL sends half, then the connection drops
+# /root/active-impact at $BOX; one naming $FAIL sends half, then the connection drops
 SSH = """for cmd; do :; done
 if [ -n "$FAIL" ]; then case $cmd in *"$FAIL"*) printf half; exit 255;; esac; fi
-exec sh -c "$(printf '%s' "$cmd" | sed "s#/opt/active-impact#$BOX#g")"
+exec sh -c "$(printf '%s' "$cmd" | sed "s#/root/active-impact#$BOX#g")"
 """
 
 

@@ -1,21 +1,22 @@
 # Deployment
 
-Active Impact runs at **https://sidekick.center** on a DigitalOcean droplet, 192.241.130.180,
-which it has shared with Lit since 2026-12-04 (`/code/lit/deploy/RUNBOOK.md`, "The box"). Lit's
-Caddy holds 80 and 443 and is the box's front door: Active Impact is one site in it, and has no
-Caddy of its own. The pattern is Lit's ship (`/code/lit/deploy/ship.sh`): a commit's source shipped
-and built on the box, its image tagged by the commit, the box's host key pinned, a live check after.
+Active Impact runs at **https://sidekick.center** on Hetzner's `apps`, 37.27.81.93, the one box
+every app of ours shares since 2026-12-18 (before it, a DigitalOcean droplet it shared with Lit).
+Vouch's Caddy is the box's front and holds 80 and 443 (`/code/vouch/deploy/RUNBOOK.md`, "The
+front", whose rules Active Impact follows): Active Impact is one site in it, and has no Caddy of
+its own. The pattern is Lit's ship (`/code/lit/deploy/ship.sh`): a commit's source shipped and built
+on the box, its image tagged by the commit, the box's host key pinned, a live check after.
 
-On the box, `/opt/active-impact` holds:
+On the box, `/root/active-impact` holds:
 
 - `.env`: the box's own, never in git; `.env.example` says what each line is.
 - `docker-compose.prod.yml`: app -> Postgres, neither publishing a port, and `backup`, a backup a
   day; with `backup.sh` (`scripts/backup.sh`), copied there by each deploy.
 - `backups/`: the newest 30 daily backups and the newest 30 made before a deploy (Backups, below).
 
-`Caddyfile` is Active Impact's site, written by each deploy to `/root/lit/sites/active-impact.caddy`
-(Lit's Caddy imports `/root/lit/sites/*`). Lit's Caddy reaches the app on Active Impact's network by
-`/root/lit/compose.override.yml`, a file of the box's own that Lit's RUNBOOK names.
+`Caddyfile` is Active Impact's site, written by each deploy to `/root/sites/active-impact.caddy`,
+which the front imports. The front reaches the app on the box's network `front` as
+`active-impact-app`, and the app believes `X-Forwarded-Proto` from the front's fixed address alone.
 
 ## Deploy
 
@@ -26,25 +27,22 @@ On the box, `/opt/active-impact` holds:
 1. The commit's source goes up and `active-impact-app:<commit>` is built from it on the box,
    unless the box has it. The newest 5 images are kept.
 2. The commit's `docker-compose.prod.yml` and `scripts/backup.sh` go into place and its backup
-   service backs the database up; every backup of the box's not yet here comes home, and a line
-   says when the newest daily one is late (Backups, below).
+   service backs the database up (none on a new box, which has no database yet); every backup of
+   the box's not yet here comes home, and a line says when the newest daily one is late (Backups,
+   below).
 3. `.env`'s `TAG` moves to the commit, so the app comes up on its image. It migrates as it boots
    (`alembic upgrade head`), and deploy.sh waits until `/api/health` answers. It prints the commit
    that ran before (`was <tag>`).
-4. `Caddyfile`, with `.env`'s `SITE_ADDRESS`, is written as the site and Lit's Caddy is reloaded
-   as Lit's `up.sh` reloads it. When Caddy refuses the file it keeps its last config, and the file
-   that was there is put back, so Lit's own reloads are never stopped by it.
+4. `Caddyfile`, with `.env`'s `SITE_ADDRESS`, is written as the site, the front validates it, then
+   reloads. A file it refuses is put back as it was, since a bad one stops the front at its next
+   start, every app's site with it.
 5. The live check, which only reads: each name in `SITE_ADDRESS` answers `/api/version` over HTTPS
-   with a valid certificate, the version being the commit, and Lit's site still answers. It
-   writes nothing: `scripts/smoke.py` registers users, so it runs on local and throwaway
-   instances only, never on the live one.
+   with a valid certificate, the version being the commit. It writes nothing: `scripts/smoke.py`
+   registers users, so it runs on local and throwaway instances only, never on the live one.
 
-The box reboots itself at 10:00 UTC when an update needs it (Lit's RUNBOOK, "The box"), about a
-minute down, the app, Postgres and the backup service back by their restart policy. A ship then
-could be cut off halfway, so deploy.sh starts none from 09:50 to 10:15 UTC.
-
-The host key is pinned in `deploy.known_hosts`: a box answering with another is refused. A command
-on the box by hand:
+The box's address and host key are pinned in `deploy.known_hosts` (Vouch's
+`deploy/known_hosts` line): a box answering with another key is refused. A command on the box by
+hand:
 
 ```bash
 scripts/box.sh '<command>'
@@ -73,7 +71,7 @@ keys are rows too, and the app writes no file. `.env` is not data: a new box's o
 as a restore makes the database anew.
 
 The `backup` service (`docker-compose.prod.yml`) makes one a day: `scripts/backup.sh daily` dumps
-the database into `/opt/active-impact/backups/<UTC time>-daily.sql.gz`, the first as the service
+the database into `/root/active-impact/backups/<UTC time>-daily.sql.gz`, the first as the service
 starts (after a reboot too, once Postgres is up), then one each 24 hours. Each deploy runs the same
 script in the service before it ships (`<UTC time>.sql.gz`). Each run keeps the newest 30 of each
 kind, counted apart: the daily ones are the history, a deploy's are undo points, and a day of many
@@ -82,7 +80,7 @@ deploys crowds out no daily one. It removes no other file. A backup holds every 
 the service's own loop (its first pass, as it starts):
 
 ```bash
-scripts/box.sh 'cd /opt/active-impact && docker compose -f docker-compose.prod.yml restart backup'
+scripts/box.sh 'cd /root/active-impact && docker compose -f docker-compose.prod.yml restart backup'
 ```
 
 Off the box: the impact owner's daily check (`/code/owners/impact/scripts/check.sh`) and each deploy
@@ -101,13 +99,29 @@ gunzip -c <backup> | docker compose exec -T postgres sh -c "dropdb -U postgres -
 docker compose exec -T postgres psql -U postgres -At <db> -c "select table_name, (xpath('/row/c/text()', query_to_xml('select count(*) as c from ' || table_name, false, true, '')))[1] from information_schema.tables where table_schema = 'public' order by 1"
 ```
 
-On the box, `docker compose -f docker-compose.prod.yml` in `/opt/active-impact`.
+On the box, `docker compose -f docker-compose.prod.yml` in `/root/active-impact`.
+
+## A new box
+
+Docker and the front are the box's, Vouch's `deploy/setup.sh`; Active Impact's own is its folder
+and `.env`, a Postgres password made there. With the new box's line in `deploy.known_hosts`:
+
+```bash
+scripts/box.sh 'mkdir -p /root/active-impact && cd /root/active-impact && [ -e .env ] || (umask 077; printf "SITE_ADDRESS=\"sidekick.center, www.sidekick.center\"\nPOSTGRES_PASSWORD=%s\n" $(openssl rand -hex 24) > .env)'
+./deploy.sh
+```
+
+Then the data: on the old box, the app stopped and a backup made (Backups, above); that backup into
+`impact` on the new one, its app stopped (Restore, above), the app started, and the row counts
+compared. Last, the domain's A records to the new box (`/code/owners/bin/dns sidekick.center`, its
+records at Namecheap with Zoho Mail's, which stay), and the old box's stack stopped, its data kept
+as the undo. A box lost is the same from the newest backup on the dev box.
 
 ## Operations
 
 ```bash
-scripts/box.sh 'cd /opt/active-impact && docker compose -f docker-compose.prod.yml ps'
-scripts/box.sh 'cd /opt/active-impact && docker compose -f docker-compose.prod.yml logs --tail 50 app'
+scripts/box.sh 'cd /root/active-impact && docker compose -f docker-compose.prod.yml ps'
+scripts/box.sh 'cd /root/active-impact && docker compose -f docker-compose.prod.yml logs --tail 50 app'
 ```
 
 ## Local development
