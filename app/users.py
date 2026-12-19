@@ -78,13 +78,17 @@ def my_participations(user: dict = Depends(current_user)):
 
     The participation row itself, its times, minutes and tokens, as the roster and
     the wallet read them (never worked out a second way); its event as a record
-    carries it; and who led it, the project's organizers as its page names them.
+    carries it, and where it was; who verified it, the leader whose scan backs it
+    (serializers.VERIFIER), or null; and who led it, the project's organizers as its
+    page names them.
     """
     rows = db.query(
         "SELECT p.id, p.event_id, p.checked_in_at, p.checked_out_at, p.minutes, "
         "       p.tokens_awarded, p.tokens_held, p.auto_checked_out, e.project_id, "
-        f"      {serializers.LEADS} AS leads "
+        f"      e.location_text, {serializers.LEADS} AS leads, v.id AS verifier_id, "
+        "       v.display_name AS verifier_name "
         "FROM participations p JOIN events e ON e.id = p.event_id "
+        f"LEFT JOIN users v ON v.id = {serializers.VERIFIER} "
         "WHERE p.user_id = %s ORDER BY p.checked_in_at DESC, p.id DESC",
         (user["id"],),
     )
@@ -100,7 +104,8 @@ def my_participations(user: dict = Depends(current_user)):
             "tokens_held": r["tokens_held"],
             "auto_checked_out": r["auto_checked_out"],
             "leads": r["leads"],
-            "event": events[r["event_id"]],
+            "verified_by": r["verifier_id"] and {"id": r["verifier_id"], "display_name": r["verifier_name"]},
+            "event": {**events[r["event_id"]], "location_text": r["location_text"]},
             "leaders": led[r["project_id"]],
         }
         for r in rows

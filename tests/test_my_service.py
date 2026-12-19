@@ -1,8 +1,9 @@
 """My service (G3): a volunteer's own record of where they served, on their Me page.
 
 Ken needs his hours on record for his instructor: his name, and under it each event he
-served at, with the project, the date, when he checked in and out, the hours, the tokens
-and who led it, on one screen he can hold up or screenshot. The hours and tokens are the
+served at, with the project, the date and place, when he checked in and out, the hours,
+the tokens, which leader's scan verified them and who led it, on one screen he can hold up,
+screenshot or print. The hours and tokens are the
 roster's and the wallet's own, read from the same participation row, never worked out a
 second way. Who led it is the project's organizers, as its page names them.
 """
@@ -50,7 +51,7 @@ def test_my_participations_are_the_rosters_rows_and_the_wallets(register):
         assert mine[k] == row[k], k
     assert (mine["minutes"], mine["tokens_awarded"]) == (earned["minutes"], earned["amount"]) == (182, 3)
     assert mine["event"] == {"id": ev["id"], "project_id": pid, "project_title": CLEANUP,
-                             "starts_at": ev["starts_at"]}
+                             "starts_at": ev["starts_at"], "location_text": PAVILION}
     assert mine["leaders"] == [{"id": rosa_me["id"], "display_name": "Rosa Delgado"},
                                {"id": june_me["id"], "display_name": "June Whitaker"}]
 
@@ -137,6 +138,42 @@ def test_kens_me_has_his_name_and_under_it_each_event_he_served_at(register, pho
     expect(root.locator(":scope > :nth-child(2)")).to_contain_text("My service")
     assert _service_card(phone).inner_text() == me_text
 
+
+def test_each_event_on_the_record_says_where_it_was_and_who_verified_its_hours(register, phone):
+    """What makes the record worth more than a paper log (human's idea 12-19): whoever reads
+    Ken's printout sees where each event was and which leader's scan verified his hours there,
+    or that none has yet. A leader's own hours are verified by her scans of the people there
+    (serializers.BACKED), and her record says so."""
+    from playwright.sync_api import expect
+
+    rosa, rosa_me, rosa_token = register("rosa", display_name="Rosa Delgado")
+    june, _june_me, _ = register("june", display_name="June Whitaker")
+    ken, _ken_me = _phone_guest(phone)
+    ev = _served(rosa, ken)                    # Rosa scanned him there
+    _event_code_check_in(rosa, ev)             # and was there herself
+    planting = first_event(make_project(june, title="Shoal Creek planting",
+                                        location_text="Shoal Creek trailhead"))
+    _event_code_check_in(ken, planting)        # where no leader has scanned him
+
+    now, then = ken.get("/api/me/participations").json()
+    assert (then["event"]["location_text"], then["verified_by"]) == (
+        PAVILION, {"id": rosa_me["id"], "display_name": "Rosa Delgado"})
+    assert (now["event"]["location_text"], now["verified_by"]) == ("Shoal Creek trailhead", None)
+    [hers] = rosa.get("/api/me/participations").json()
+    assert hers["verified_by"] == {"id": rosa_me["id"], "display_name": "Rosa Delgado"}
+
+    phone.goto("/#/me")
+    cards = phone.locator("#view .service .card")
+    expect(cards).to_have_count(2)
+    expect(cards.nth(0)).to_contain_text("📍 Shoal Creek trailhead")
+    expect(cards.nth(0)).to_contain_text("Not yet verified by a leader's scan")
+    expect(cards.nth(1)).to_contain_text(f"📍 {PAVILION}")
+    expect(cards.nth(1)).to_contain_text("✓ Verified by Rosa Delgado's scan")
+
+    _session(phone, rosa_token, rosa_me)
+    phone.goto("/#/")
+    phone.goto("/#/me")
+    expect(_service_card(phone)).to_contain_text("✓ Verified as a leader there, by scanning volunteers")
 
 
 def test_twice_at_one_event_is_one_event_with_each_check_in(register, phone):

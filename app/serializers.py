@@ -159,14 +159,18 @@ def _leads(event: str, user: str) -> str:
     )
 
 
-# A participation (alias p) is BACKED when a sighting at its event has a leader of the event as
-# its scanner and the person as its subject or as that scanner: a leader who scanned someone
-# there was there. Only a backed participation earns tokens (tokens.py).
-BACKED = (
-    "EXISTS (SELECT 1 FROM attestations a WHERE a.event_id = p.event_id "
-    "  AND (a.subject_user_id = p.user_id OR a.scanner_user_id = p.user_id) "
-    f"  AND {_leads('a.event_id', 'a.scanner_user_id')})"
+# A sighting (alias a) BACKS a participation (alias p) when it is at its event, a leader of the
+# event its scanner and the person its subject or that scanner: a leader who scanned someone
+# there was there. A participation with one is BACKED; only a backed participation earns tokens
+# (tokens.py). Its VERIFIER is the leader whose scan backs it, the first of those who scanned
+# the person, else the person, a leader who scanned someone there (My service names them).
+_BACKS = (
+    "a.event_id = p.event_id AND (a.subject_user_id = p.user_id OR a.scanner_user_id = p.user_id) "
+    f"AND {_leads('a.event_id', 'a.scanner_user_id')}"
 )
+BACKED = f"EXISTS (SELECT 1 FROM attestations a WHERE {_BACKS})"
+VERIFIER = (f"(SELECT a.scanner_user_id FROM attestations a WHERE {_BACKS} "
+            "ORDER BY a.subject_user_id = p.user_id DESC, a.created_at, a.id LIMIT 1)")
 # A participation's person LEADS its event, so her own scan of anyone there backs it (BACKED):
 # each of my participations the app gets says it (``leads``), and the app tells a leader to
 # scan a volunteer's code for her tokens where it tells a volunteer to show hers.

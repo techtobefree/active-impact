@@ -43,7 +43,7 @@ function myServiceSection(me) {
       if (!events.has(p.event.id)) events.set(p.event.id, { event: p.event, leaders: p.leaders, checkIns: [] });
       events.get(p.event.id).checkIns.unshift(p);   // rows come newest first; a card reads oldest first
     }
-    const cards = [...events.values()].map(serviceCard);
+    const cards = [...events.values()].map((served) => serviceCard(served, me.id));
     for (const card of cards.slice(SERVICE_SHOWN)) card.classList.add('rest');
     wrap.append(el(`<h1 class="print-only on-print">${esc(me.display_name)}</h1>`), label(), ...cards);
     if (cards.length > SERVICE_SHOWN) {
@@ -60,10 +60,17 @@ function myServiceSection(me) {
   return wrap;
 }
 
-// One event I served at: the project, its date, then each check-in there, when I checked in
-// and out (a time on another day than the event's carries its date) and the time served and
-// the tokens, as the wallet words them; and who led it, the project's organizers.
-function serviceCard({ event, leaders, checkIns }) {
+// One event I served at: the project, its date and place, then each check-in there, when I
+// checked in and out (a time on another day than the event's carries its date) and the time
+// served and the tokens, as the wallet words them; who verified my hours there, the leader whose
+// scan backs them (verified_by, one for every check-in at an event), in words whoever reads the
+// printout needs; and who led it, the project's organizers.
+function verifiedLine(by, myId) {
+  if (!by) return 'Not yet verified by a leader\'s scan';
+  return by.id === myId ? '✓ Verified as a leader there, by scanning volunteers'
+    : `✓ Verified by ${by.display_name}'s scan`;
+}
+function serviceCard({ event, leaders, checkIns }, myId) {
   const day = fmtDate(event.starts_at);
   const at = (iso) => fmtAt(iso, day);
   const each = checkIns.map((p) => {
@@ -79,9 +86,10 @@ function serviceCard({ event, leaders, checkIns }) {
   const led = new Intl.ListFormat('en').format(leaders.map((l) => l.display_name));
   return el(`<div class="card on-print">
     <h3 style="margin:0 0 .2rem"><a href="#/events/${esc(event.id)}">${esc(event.project_title)}</a></h3>
-    <div class="small muted">🗓 ${esc(day)}</div>
+    <div class="small muted">🗓 ${esc(day)} · 📍 ${esc(event.location_text)}</div>
     ${each}
-    <div class="small muted" style="margin-top:.3rem">Led by ${esc(led)}</div>
+    <div class="small" style="margin-top:.3rem">${esc(verifiedLine(checkIns[0].verified_by, myId))}</div>
+    <div class="small muted">Led by ${esc(led)}</div>
   </div>`);
 }
 
