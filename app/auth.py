@@ -290,6 +290,8 @@ def convert(body: ConvertIn, user: dict = Depends(current_user)):
 # here fails there. sessions and token_entries are handled in _merge itself.
 _CARRY = (
     ("service_records", "user_id", None),
+    ("logged_hours", "user_id", None),
+    ("logged_hours", "confirmer_user_id", None),
     ("cheers", "user_id", "a.record_id = g.record_id"),
     ("reports", "user_id", "a.record_id = g.record_id"),
     ("images", "uploaded_by", None),
