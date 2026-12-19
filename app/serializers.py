@@ -86,6 +86,13 @@ def user_public(row: dict) -> dict:
         "WHERE p.user_id=%s AND p.checked_out_at IS NOT NULL",
         (uid,),
     )["c"]
+    # What a giver gave (T5: a business is paid in the public tally): each claim on their
+    # offers, free ones too, which retire no token.
+    given = db.query_one(
+        "SELECT COUNT(*) AS c FROM catalog_claims cc JOIN catalog_items ci ON ci.id = cc.item_id "
+        "WHERE ci.poster_id = %s AND cc.status = 'redeemed'",
+        (uid,),
+    )["c"]
     return {
         "id": uid,
         "display_name": row["display_name"],
@@ -95,6 +102,7 @@ def user_public(row: dict) -> dict:
         "minutes_verified": int(minutes["v"]),
         "tokens_earned": int(earned),
         "projects_joined": int(joined),
+        "given": int(given),
     }
 
 
@@ -419,6 +427,7 @@ def item_card(row: dict) -> dict:
         "title": row["title"],
         "price_tokens": row["price_tokens"],
         "quantity": row["quantity"],
+        "open_until": row["open_until"],
         "status": row["status"],
         "cover_image_id": cover_image_id("catalog_item", iid),
         "poster": user_brief(row["poster_id"]),

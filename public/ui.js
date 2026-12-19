@@ -35,6 +35,13 @@ export function fmtDate(iso) {
   const d = new Date(iso);
   return isNaN(d) ? '' : DATE.format(d);
 }
+// A datetime-local input needs a LOCAL "YYYY-MM-DDTHH:mm", not an ISO string.
+export function localDT(iso) {
+  const d = new Date(iso);
+  if (!iso || isNaN(d)) return '';
+  const pad = (n) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+}
 // A time on `day` (an event's, fmtDate) said without its date; on another day, with it.
 export function fmtAt(iso, day) {
   return fmtDate(iso) === day ? fmtTime(iso) : fmtDateTime(iso);
@@ -236,6 +243,7 @@ const ERRORS = {
   quantity_exhausted: 'Sold out.',
   price_required: 'Offers need a token price (0 for free).',
   price_on_need: "Needs don't have a price.",
+  open_until_past: 'That time has passed. Pick a later one, or leave it blank.',
   image_too_large: 'Image is too large (max 10 MB).',
   bad_content_type: 'Only JPEG, PNG or WebP images.',
   out_of_range: 'That number is too big.',
@@ -266,6 +274,20 @@ export function toast(msg) {
   toastTimer = setTimeout(() => t.remove(), 2600);
 }
 export function toastErr(e) { toast(errMessage(e)); }
+
+// Share: the phone's share sheet, else the link copied. A project's and an offer's.
+export function shareButton(title, url, cls = 'act grow') {
+  const btn = el(`<button class="${esc(cls)}">Share</button>`);
+  btn.onclick = async () => {
+    try {
+      if (navigator.share) await navigator.share({ title, url });
+      else { await navigator.clipboard.writeText(url); toast('Link copied'); }
+    } catch (e) {
+      if (!(e && e.name === 'AbortError')) toastErr(e);
+    }
+  };
+  return btn;
+}
 
 // ---- generic add/edit form ----
 // fields: [{name,label,type,required,value,options,placeholder,rows,hint,
@@ -311,6 +333,7 @@ const FIELD_FOR_CODE = {
   insufficient_balance: 'amount',
   price_required: 'price_tokens',
   price_on_need: 'price_tokens',
+  open_until_past: 'open_until',
 };
 
 function cleanServerMsg(msg) {

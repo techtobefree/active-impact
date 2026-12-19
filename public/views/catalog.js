@@ -1,8 +1,8 @@
 // Catalog: offers|needs list, create (offer/need), detail with role-aware actions.
 import { api, apiBlobURL, currentUser } from '../api.js';
 import {
-  el, esc, mount, clear, spinner, emptyState, statusPill, fmtDate, fmtDateTime,
-  addForm, imagesStrip, toast, toastErr, errMessage, pressed,
+  el, esc, mount, clear, spinner, emptyState, statusPill, fmtDate, fmtDateTime, fmtAt,
+  addForm, imagesStrip, toast, toastErr, errMessage, pressed, localDT, shareButton,
 } from '../ui.js';
 import { refresh, refreshMe } from '../app.js';
 import { phoneCard } from './social.js';
@@ -29,6 +29,14 @@ function quantityTag(item) {
   return item.quantity != null ? el(`<span class="tag">${esc('×' + item.quantity)}</span>`) : null;
 }
 
+// Open until, for an offer its giver bound by a time: its time alone when it is today.
+function untilText(item) {
+  if (!item.open_until) return '';
+  const today = fmtDate(new Date().toISOString());
+  const at = fmtAt(item.open_until, today);
+  return fmtDate(item.open_until) === today ? `${at} today` : at;
+}
+
 function posterLine(item) {
   const p = item.poster;
   if (!p) return null;
@@ -38,8 +46,8 @@ function posterLine(item) {
 // A list card: the whole card is the link (like projectCard). Cover, plain title,
 // status pill, price/need + quantity, and the poster as PLAIN muted text (a nested
 // <a> inside the card <a> is invalid and would break the link — the poster stays a
-// real profile link only on the item DETAIL page).
-function listCardEl(item) {
+// real profile link only on the item DETAIL page). On the poster's own page, no "by".
+export function listCardEl(item, { by = true } = {}) {
   const card = el(`<a class="card" href="#/catalog/${item.id}" style="display:block"></a>`);
   if (item.cover_image_id) card.append(coverEl(item.cover_image_id));
   const titleRow = el('<div class="row"></div>');
@@ -50,8 +58,9 @@ function listCardEl(item) {
   meta.append(priceEl(item));
   const q = quantityTag(item);
   if (q) meta.append(q);
+  if (item.open_until && item.status === 'active') meta.append(el(`<span class="small muted">until ${esc(untilText(item))}</span>`));
   card.append(meta);
-  if (item.poster) card.append(el(`<p class="small muted">by ${esc(item.poster.display_name)}</p>`));
+  if (by && item.poster) card.append(el(`<p class="small muted">by ${esc(item.poster.display_name)}</p>`));
   return card;
 }
 
@@ -135,6 +144,19 @@ export async function listView(tab) {
   await load();
 }
 
+// A person's open offers, on their page (#/u/:id): nothing when they have none.
+export function offersSection(userId) {
+  const wrap = el('<div class="stack"></div>');
+  api(`/catalog?kind=offer&poster=${encodeURIComponent(userId)}`)
+    .then((items) => {
+      if (!items || !items.length || !wrap.isConnected) return;
+      wrap.append(el('<div class="section-label">Offers</div>'));
+      for (const it of items) wrap.append(listCardEl(it, { by: false }));
+    })
+    .catch(() => { /* a bonus on their page: never break it */ });
+  return wrap;
+}
+
 // ---- create -----------------------------------------------------------------
 
 // An offer's quantity is how many claims it takes (app/catalog.py: each claim takes one, and
@@ -144,6 +166,20 @@ function quantityField(more) {
     name: 'quantity', label: 'Quantity (optional)', type: 'number', min: 1, ...more,
     hint: 'How many times it can be claimed. Each claim takes one, and it closes when none are left. Blank: no limit.',
   };
+}
+
+// An offer's time bound, as quantity is its count: past it, it closes (catalog.close_ended).
+function openUntilField(more) {
+  return {
+    name: 'open_until', label: 'Open until (optional)', type: 'datetime-local',
+    hint: 'After this, nobody can claim it, as when you close it. Blank: open until you close it.',
+    validate: (v) => (new Date(v).getTime() <= Date.now() ? 'That time has passed. Pick a later one, or leave it blank.' : null),
+    ...more,
+  };
+}
+// Sent as the instant it is; cleared, as none.
+function openUntilBody(body) {
+  if ('open_until' in body) body.open_until = body.open_until ? new Date(body.open_until).toISOString() : null;
 }
 
 export async function newView() {
@@ -193,6 +229,7 @@ export async function newView() {
     if (kind === 'offer') {
       fields.push({ name: 'price_tokens', label: 'Price 🪙 (0 = free)', type: 'number', required: true, min: 0, value: 0 });
       fields.push(quantityField({ placeholder: 'e.g. 3' }));
+      fields.push(openUntilField());
     }
 
     const form = addForm({
@@ -202,6 +239,7 @@ export async function newView() {
         body.kind = kind;
         // Offers must carry price_tokens (0 allowed); needs must omit it.
         if (kind === 'need') delete body.price_tokens;
+        openUntilBody(body);
         if (!(await nameFirst())) return;
         const item = await api('/catalog', { body });
         location.hash = `#/catalog/${item.id}`;
@@ -247,6 +285,7 @@ export async function detailView(id) {
   if (q) meta.append(q);
   meta.append(el(statusPill(detail.status)));
   head.append(meta);
+  if (detail.open_until && detail.status === 'active') head.append(el(`<p class="small" style="margin:0">Open until ${esc(untilText(detail))}</p>`));
   const pl = posterLine(detail);
   if (pl) head.append(pl);
   if (detail.description) {
@@ -255,6 +294,8 @@ export async function detailView(id) {
     head.append(desc);
   }
   head.append(imagesStrip('catalog_item', Number(id), detail.image_ids, { canEdit: isPoster, onChange: refresh, primaryId: detail.cover_image_id }));
+  // Her first claimers are her own people: the shop's page, her church group, the neighbors.
+  if (detail.status === 'active') head.append(shareButton(detail.title, location.origin + '/#/catalog/' + id, 'act block'));
   wrap.append(head);
 
   if (isPoster) {
@@ -331,6 +372,10 @@ function buildEditForm(id, detail) {
   if (detail.quantity != null || detail.kind === 'offer') {
     fields.push(quantityField({ value: detail.quantity, allowClear: true }));   // blank: no limit
   }
+  if (detail.kind === 'offer') {
+    // A past time is the server's to refuse, and only where it would reopen the listing.
+    fields.push(openUntilField({ value: localDT(detail.open_until), allowClear: true, validate: undefined }));
+  }
   fields.push({
     name: 'status', label: 'Status', type: 'select', value: detail.status,
     options: [{ value: 'active', text: 'Active' }, { value: 'closed', text: 'Closed' }],
@@ -341,6 +386,8 @@ function buildEditForm(id, detail) {
     fields,
     submit: 'Save changes',
     onSubmit: async (body) => {
+      if (body.open_until === localDT(detail.open_until)) delete body.open_until;   // left as it was
+      openUntilBody(body);
       await api(`/catalog/${id}`, { method: 'PATCH', body });
       toast('Listing updated');
       refresh();

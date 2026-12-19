@@ -32,7 +32,7 @@ from app.events import router as events_router
 from app.checkin import router as checkin_router
 from app.scan import router as scan_router
 from app.tokens import router as tokens_router
-from app.catalog import router as catalog_router
+from app.catalog import close_ended, router as catalog_router
 from app.images import router as images_router
 from app.records import router as records_router
 from app.locations import router as locations_router
@@ -175,12 +175,13 @@ def health():
 # Each module owns full sub-paths (no per-router prefix) so cross-cutting paths
 # like /participations and /claims can live with their domain module. Each of their
 # requests first has its body be JSON (standard_json), then checks out the check-ins
-# forgotten past their event's end (tokens.auto_checkout), so nothing it reads is still
-# open that should not be.
+# forgotten past their event's end (tokens.auto_checkout) and closes the offers past their
+# open_until (catalog.close_ended), so nothing it reads is still open that should not be.
 for _domain in (auth_router, users_router, projects_router, events_router, checkin_router,
                 scan_router, tokens_router, catalog_router, images_router, records_router,
                 locations_router, social_router, push_router, invites_router, hours_router):
-    api.include_router(_domain, dependencies=[Depends(standard_json), Depends(auto_checkout)])
+    api.include_router(_domain, dependencies=[Depends(standard_json), Depends(auto_checkout),
+                                              Depends(close_ended)])
 
 app.include_router(api)
 

@@ -7,7 +7,7 @@ import { api, apiBlobURL, currentUser, watch } from '../api.js';
 import {
   el, esc, mount, clear, addForm, avatarEl, statusPill, emptyState, spinner,
   toast, toastErr, errMessage, fmtDate, fmtAt, fmtDateTime, fmtDuration, imagesStrip, locationControl, placeTag,
-  TOKEN_RULE, showCode, fmtEarned, fmtCheckout, keptHere, printedFrom, pressed, checkinOpen, CHECKIN_CLOSED,
+  TOKEN_RULE, showCode, fmtEarned, fmtCheckout, keptHere, printedFrom, pressed, checkinOpen, CHECKIN_CLOSED, localDT, shareButton,
 } from '../ui.js';
 import { recordStrip, recordFeed } from './records.js';
 import { activityCard } from './social.js';
@@ -537,21 +537,7 @@ export async function detailView(id) {
 
   // Share / Follow / Invite — available to every signed-in viewer.
   const social = el('<div class="row" style="gap:.5rem"></div>');
-  const shareUrl = location.origin + '/#/projects/' + id;
-
-  const shareBtn = el('<button class="act grow">Share</button>');
-  shareBtn.onclick = async () => {
-    try {
-      if (navigator.share) {
-        await navigator.share({ title: p.title, url: shareUrl });
-      } else {
-        await navigator.clipboard.writeText(shareUrl);
-        toast('Link copied');
-      }
-    } catch (e) {
-      if (!(e && e.name === 'AbortError')) toastErr(e);
-    }
-  };
+  const shareBtn = shareButton(p.title, location.origin + '/#/projects/' + id);
 
   const followBtn = el('<button class="act grow"></button>');
   const followers = el('<div class="small muted"></div>');
@@ -728,14 +714,6 @@ function addEventControl(id) {
 
 // Leader control: correct THIS occurrence — when, where, how long, and (the new
 // bit) where exactly, so photos logged nearby attach to it automatically.
-// A datetime-local input needs a LOCAL "YYYY-MM-DDTHH:mm", not an ISO string.
-function localDT(iso) {
-  const d = new Date(iso);
-  if (isNaN(d)) return '';
-  const pad = (n) => String(n).padStart(2, '0');
-  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
-}
-
 function editEventControl(ev) {
   const wrap = el('<div></div>');
   const openBtn = el('<button class="act ghost block">Edit event</button>');

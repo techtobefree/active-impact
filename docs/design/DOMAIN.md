@@ -427,6 +427,7 @@ CREATE TABLE IF NOT EXISTS catalog_items (
   description  TEXT NOT NULL DEFAULT '',      -- coupon terms, contact info, etc. live here
   price_tokens INTEGER CHECK (price_tokens >= 0),  -- offers: required (0 = free); needs: NULL
   quantity     INTEGER CHECK (quantity >= 0),  -- NULL = unlimited; reaches 0 -> auto-closed
+  open_until   TIMESTAMPTZ,                   -- NULL = till closed; past it -> closed (catalog.close_ended)
   status       TEXT NOT NULL DEFAULT 'active' CHECK (status IN ('active', 'closed')),
   updated_at   TIMESTAMPTZ NOT NULL DEFAULT now(),
   created_at   TIMESTAMPTZ NOT NULL DEFAULT now(),
@@ -717,7 +718,7 @@ volunteers (flat rate is intent).
 | I7 | A claim has no transitions: it is inserted `redeemed` with `decided_at` already stamped, and is never updated. No endpoint accepts, declines or cancels one (T11) |
 | I8 | A claim with price > 0 ↔ exactly one `burn` entry with that `claim_id`; price 0 has none. A burn's `to_user_id` is NULL — the poster is credited with the *deed*, never the tokens (T12) |
 | I9 | Transfer with insufficient balance changes **nothing** (no entry, no balance drift) |
-| I10 | Only active, in-quantity `offer`s can be claimed (every offer is priced; 0 = free); quantity hits 0 → item `closed` |
+| I10 | Only active, in-quantity `offer`s can be claimed (every offer is priced; 0 = free); quantity hits 0, or `open_until` comes, → item `closed` |
 | I11 | Check-in requires the presented `checkin_code` to match an `open` event |
 | I12 | Checkout math: the 29/30/89/90/150-minute boundaries **and** the mint cap (600 elapsed @ 120 expected → 4 tokens) above |
 | I13 | An `attestations` row always names two **different** users (CHECK) and is unique per (event, scanner, subject) — a repeat scan is a no-op, never an error |
@@ -735,7 +736,8 @@ volunteers (flat rate is intent).
   (`minutes_volunteered` = Σ minutes of closed participations, `minutes_verified` = Σ of
   those a leader's scan backs (serializers.BACKED), `tokens_earned` =
   Σ `earn` entries, `projects_joined` = count distinct **projects** across the
-  events of my closed participations). Balance is **private** (only in `/api/me`).
+  events of my closed participations, `given` = count of the redeemed claims on my
+  offers, free ones too: T5's public tally). Balance is **private** (only in `/api/me`).
 - **project_card**: `id, title, cover_image_id` (primary image, else first by id,
   or null)`, follower_count, event` — where `event` is ONE embedded **event_card**
   (the soonest not-over event for `upcoming`, the most-recent for `past`) or
@@ -767,7 +769,7 @@ volunteers (flat rate is intent).
 - **event_candidate** (FEED.md §4, the "which event am I at?" picker):
   `event_id, project_id, project_title, starts_at, location_text,
   distance_km|null, reason`.
-- **item_card**: `id, kind, title, price_tokens, quantity, status,
+- **item_card**: `id, kind, title, price_tokens, quantity, open_until, status,
   cover_image_id, poster {id, display_name}, created_at`.
 - **record_card** (service log): `id, author {id, display_name, is_guest},
   caption, photo_image_id` (the record's cover image, streamed via

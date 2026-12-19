@@ -436,6 +436,8 @@ class CatalogItem(Base):
     description: Mapped[str] = mapped_column(Text, nullable=False, server_default="")
     price_tokens: Mapped[int | None] = mapped_column(Integer)  # offers: required (0 ok); needs: NULL
     quantity: Mapped[int | None] = mapped_column(Integer)  # NULL = unlimited; reaches 0 -> auto-closed
+    # NULL = open until closed; past it the clock closes it (catalog.close_ended)
+    open_until: Mapped[datetime | None] = mapped_column(TS)
     status: Mapped[str] = mapped_column(Text, nullable=False, server_default="active")
     updated_at: Mapped[datetime] = mapped_column(TS, nullable=False, server_default=func.now())
     created_at: Mapped[datetime] = mapped_column(TS, nullable=False, server_default=func.now())
@@ -449,6 +451,8 @@ class CatalogItem(Base):
         ),
         Index("idx_catalog_kind", "kind", "created_at"),
         Index("idx_catalog_poster", "poster_id"),
+        Index("idx_catalog_open_until", "open_until",
+              postgresql_where=text("status = 'active' AND open_until IS NOT NULL")),
     )
 
 

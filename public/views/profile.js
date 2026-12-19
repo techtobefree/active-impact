@@ -11,6 +11,7 @@ import { accountCard } from './auth.js';
 import { myRecords } from './records.js';
 import { dayOf, deleteHours } from './hours.js';
 import { activityFeed, upcomingSection, followTabs } from './social.js';
+import { offersSection } from './catalog.js';
 
 // "My log": everything I've logged, including the entries that matched no event
 // and therefore live only here (FEED.md F7). What logging a service is, said where it is offered.
@@ -225,10 +226,14 @@ export async function userView(id) {
     card.append(el(`<p style="white-space:pre-wrap;margin:0">${esc(user.bio)}</p>`));
   }
   card.append(el(`<p class="muted" style="margin:0">Joined ${esc(fmtDate(user.created_at))}</p>`));
+  // What a leader's scan verified, where they served; what they gave, where their offers were
+  // claimed (free ones too: T5, a giver's return is this public tally).
+  const served = `⏱ ${fmtDuration(user.minutes_volunteered)} served` + (user.minutes_volunteered
+    ? `, ${fmtDuration(user.minutes_verified)} of it verified by a leader's scan` : '');
   card.append(el(
-    `<div class="row wrap muted">⏱ ${esc(fmtDuration(user.minutes_volunteered))} served, ` +
-    `${esc(fmtDuration(user.minutes_verified))} of it verified by a leader's scan · ` +
-    `🪙 ${esc(user.tokens_earned)} earned · 📋 ${esc(user.projects_joined)} projects</div>`,
+    `<div class="row wrap muted">${esc(served)} · ` +
+    `🪙 ${esc(user.tokens_earned)} earned · 📋 ${esc(user.projects_joined)} projects` +
+    `${user.given ? ` · 🎁 ${esc(user.given)} given` : ''}</div>`,
   ));
   card.append(el(`<div class="muted small">${esc(TOKEN_RULE)}</div>`));
 
@@ -246,6 +251,7 @@ export async function userView(id) {
 
   // Current information first: where they are right now, what they are going to.
   root.append(upcomingSection(user.id));
+  root.append(offersSection(user.id));
 
   // …and then the thing their page actually IS: what they have been doing.
   root.append(el('<div class="section-label">Activity</div>'));

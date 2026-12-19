@@ -12,6 +12,9 @@ could refuse an individual would hold a veto the domain says they do not have.
 **The tokens are destroyed, not paid** (T12). The poster's return is the burn
 itself: a public record that this much service was honoured here (T5).
 
+**An offer can be open until a time** its poster picks (``open_until``): day-old bread
+goes at 7. Past it the clock closes it (close_ended), as Close listing would.
+
 **A claim is news for the poster** (SOCIAL.md S18): who claimed what, in their
 bell and on their phone, so they know to set it aside. It is addressed to them
 like an invite, never public activity, and derived from the claim itself.
@@ -20,6 +23,8 @@ See docs/design/API.md § Catalog and DOMAIN.md (invariants I7, I8, I10).
 """
 from __future__ import annotations
 
+import logging
+from datetime import datetime
 from typing import Literal
 
 from fastapi import APIRouter, Depends, Query
@@ -30,6 +35,7 @@ from app.auth import current_user
 from app.deps import Page, api_error, pagination
 
 router = APIRouter()
+log = logging.getLogger(__name__)
 
 
 # ---- request bodies ---------------------------------------------------------
@@ -40,6 +46,7 @@ class CatalogCreate(BaseModel):
     description: str | None = None
     price_tokens: int | None = Field(default=None, ge=0)
     quantity: int | None = Field(default=None, gt=0)
+    open_until: datetime | None = None
 
     @field_validator("title")
     @classmethod
@@ -62,6 +69,7 @@ class CatalogUpdate(BaseModel):
     description: str | None = None
     price_tokens: int | None = Field(default=None, ge=0)
     quantity: int | None = Field(default=None, gt=0)
+    open_until: datetime | None = None
     status: Literal["active", "closed"] | None = None
 
     @field_validator("title")
@@ -83,6 +91,27 @@ class CatalogUpdate(BaseModel):
 
 
 # ---- helpers ----------------------------------------------------------------
+
+def close_ended() -> None:
+    """Close every offer whose open_until has come, as its poster's Close listing would.
+
+    Runs first in every API request beside tokens.auto_checkout (app/main.py), so whatever
+    a request reads is already past it, on the database's clock (a sim world's jumps hold).
+    One statement over idx_catalog_open_until; it never takes the request down with it."""
+    try:
+        with db.tx() as c:
+            c.execute(
+                "UPDATE catalog_items SET status = 'closed', updated_at = now() "
+                "WHERE status = 'active' AND open_until <= now()"
+            )
+    except Exception:
+        log.exception("could not close the offers past their open_until")
+
+
+def _ended(c, when) -> bool:
+    """A listing could not be open until ``when``: it has come, on the database's clock."""
+    return when is not None and c.execute("SELECT %s::timestamptz <= now() AS e", (when,)).fetchone()["e"]
+
 
 def _get_item(item_id: int) -> dict | None:
     return db.query_one("SELECT * FROM catalog_items WHERE id = %s", (item_id,))
@@ -158,6 +187,7 @@ def list_catalog(
     kind: str | None = Query(default=None),
     q: str | None = Query(default=None),
     mine: bool = Query(default=False),
+    poster: int | None = Query(default=None),
     status: str = Query(default="active"),
     page: Page = Depends(pagination),
     user: dict = Depends(current_user),
@@ -168,9 +198,9 @@ def list_catalog(
     if kind:
         where.append("kind = %s")
         params.append(kind)
-    if mine:
+    if mine or poster is not None:
         where.append("poster_id = %s")
-        params.append(user["id"])
+        params.append(user["id"] if mine else poster)
     if q:
         where.append("(title ILIKE %s OR description ILIKE %s)")
         like = f"%{q}%"
@@ -193,10 +223,12 @@ def create_catalog(body: CatalogCreate, user: dict = Depends(current_user)):
     if body.kind == "need" and body.price_tokens is not None:
         raise api_error(422, "price_on_need")
     with db.tx() as c:
+        if _ended(c, body.open_until):
+            raise api_error(422, "open_until_past")
         row = c.execute(
             "INSERT INTO catalog_items"
-            "(poster_id, kind, title, description, price_tokens, quantity) "
-            "VALUES (%s, %s, %s, %s, %s, %s) RETURNING *",
+            "(poster_id, kind, title, description, price_tokens, quantity, open_until) "
+            "VALUES (%s, %s, %s, %s, %s, %s, %s) RETURNING *",
             (
                 user["id"],
                 body.kind,
@@ -204,6 +236,7 @@ def create_catalog(body: CatalogCreate, user: dict = Depends(current_user)):
                 body.description or "",
                 body.price_tokens,
                 body.quantity,
+                body.open_until,
             ),
         ).fetchone()
     return _item_detail(row, user)
@@ -246,11 +279,15 @@ def update_catalog(
         # An offer with none left is closed (I10): open, a claim on it could take none.
         # Read under the claims' row lock, so a last unit claimed meanwhile counts.
         now = c.execute(
-            "SELECT quantity, status FROM catalog_items WHERE id = %s FOR UPDATE", (item_id,)
+            "SELECT quantity, status, open_until FROM catalog_items WHERE id = %s FOR UPDATE",
+            (item_id,),
         ).fetchone()
-        if (data.get("status", now["status"]) == "active"
-                and data.get("quantity", now["quantity"]) == 0):
-            raise api_error(409, "quantity_exhausted")
+        if data.get("status", now["status"]) == "active":
+            if data.get("quantity", now["quantity"]) == 0:
+                raise api_error(409, "quantity_exhausted")
+            # Open again, or still, only with its time ahead (or none).
+            if _ended(c, data.get("open_until", now["open_until"])):
+                raise api_error(422, "open_until_past")
         c.execute(
             f"UPDATE catalog_items SET {sets}, updated_at = now() WHERE id = %s",
             params,
@@ -282,8 +319,9 @@ def create_claim(item_id: int, user: dict = Depends(current_user)):
         it = c.execute(
             "SELECT * FROM catalog_items WHERE id = %s FOR UPDATE", (item_id,)
         ).fetchone()
-        # Withdrawn, or the last unit went to somebody else while we read.
-        if it["status"] != "active":
+        # Withdrawn, the last unit went to somebody else while we read, or its time came
+        # since this request's close_ended.
+        if it["status"] != "active" or _ended(c, it["open_until"]):
             raise api_error(409, "item_closed")
 
         # decided_at is stamped at insert: there is no later moment to stamp it.
