@@ -139,7 +139,7 @@ function updateChrome(hash) {
   if (hash !== '#/scan') lastNonScanHash = hash;
   const active = hash.startsWith('#/catalog') ? 'catalog'
     : hash.startsWith('#/wallet') ? 'wallet'
-    : (hash.startsWith('#/me') || hash.startsWith('#/u/')) ? 'me'
+    : (hash.startsWith('#/me') || hash.startsWith('#/u/') || hash.startsWith('#/hours/')) ? 'me'
     : (hash === '#/login' || hash === '#/register' || hash === '#/scan' || hash === '#/notifications'
        || hash.startsWith('#/c/') || hash.startsWith('#/confirm/') || hash.startsWith('#/s/')) ? ''
     : 'home'; // #/, #/projects…, #/events…, #/log, #/r/… — all one feed now

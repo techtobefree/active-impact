@@ -186,7 +186,7 @@ export function sampleView() {
   const root = el('<div class="stack"></div>');
   root.append(el(`<div class="card stack on-print"><h1 style="margin:0">A sample record</h1>
     <p style="margin:0">What My service, on Me, shows and prints once you have served, here with made-up events,
-    names and hours. A leader's scan at the event is what verifies the hours.</p></div>`));
+    names and hours. A leader's scan at an event verifies its hours; hours served elsewhere, their supervisor's tap.</p></div>`));
   const wrap = el('<div class="stack service"></div>');
   wrap.append(...serviceRecord(rows, { id: 1, display_name: 'Sample Volunteer' }, { sample: true, hours }));
   root.append(wrap);
