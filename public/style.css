@@ -395,6 +395,7 @@ dialog.ask-name label { margin-top: 0; }
   body:has(.on-print) .card { border: none; box-shadow: none; background: none; padding: 0; }
   .on-print, .on-print * { color: #000 !important; }
   .print-only { display: block; }
+  .screen-only { display: none !important; }   /* what is for the screen alone: a way to act */
 
   /* The sign: one page to pin up, the project's name, the place and date, the code and the
      words a stranger needs, which the screen leaves out (.sign-words). It is the page's

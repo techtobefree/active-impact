@@ -862,17 +862,20 @@ export async function eventDetailView(eventId) {
 
   // My personal code for this event, the thing OTHER people scan to check in
   // (CHECKIN_PROOF.md §5.2). Any attendee, not just leaders, until the event is over,
-  // when it checks no one in; and, over or not, while my check-outs here hold tokens, for a
-  // leader's scan to release them. It appears the moment you become one, and is never rebuilt
+  // when it checks no one in; and, over or not, while my check-outs here hold tokens or no
+  // leader's scan backs them yet (`backed`), for a leader's scan to release and verify them
+  // (scan.py _back_after). It appears the moment you become one, and is never rebuilt
   // once shown: rebuilding it would close a card somebody is holding up to a camera (its
   // words change in place, sayCodeIsFor).
   const syncCodeCard = (e) => {
-    const held = (e.my_checkouts || []).reduce((n, o) => n + (o.tokens_held || 0), 0);
-    const attending = held > 0 || (!e.is_over && !!(e.my_rsvp || e.my_open_participation));
+    const outs = e.my_checkouts || [];
+    const held = outs.reduce((n, o) => n + (o.tokens_held || 0), 0);
+    const unverified = outs.some((o) => !o.backed && !o.leads);
+    const attending = held > 0 || unverified || (!e.is_over && !!(e.my_rsvp || e.my_open_participation));
     if (attending && !codeSlot.firstChild) codeSlot.append(myCodeCard(eventId));
     else if (!attending) clear(codeSlot);
-    const leads = [e.my_open_participation, ...(e.my_checkouts || [])].some((o) => o && o.leads);
-    if (codeSlot.firstChild) sayCodeIsFor(codeSlot.firstChild, held, e.my_open_participation, leads);
+    const leads = [e.my_open_participation, ...outs].some((o) => o && o.leads);
+    if (codeSlot.firstChild) sayCodeIsFor(codeSlot.firstChild, held, e.my_open_participation, leads, unverified);
   };
 
   renderHead(ev);
@@ -935,8 +938,9 @@ function myCodeCard(eventId) {
 // to a camera is never rebuilt): `held` tokens of my check-outs here, or a check-in no leader
 // has scanned yet (`open`, not backed), wait for a leader's scan of it (scan.py confirm, and
 // _back_after once the event is over), or, where I lead the event (`leads`), for my scan of
-// anyone who came (serializers.BACKED); else it checks in whoever arrives and scans it.
-function sayCodeIsFor(det, held, open, leads) {
+// anyone who came (serializers.BACKED); hours of mine here no scan backs (`unverified`) are
+// verified by a leader's scan of it; else it checks in whoever arrives and scans it.
+function sayCodeIsFor(det, held, open, leads, unverified) {
   const arriving = 'Hold this up for someone arriving: scanning it checks you both in. You can print it and pin it up instead.';
   const [note, use] = held
     ? [`${fmtEarned({ tokens_held: held, leads })}.`, leads
@@ -945,7 +949,9 @@ function sayCodeIsFor(det, held, open, leads) {
     : open && !open.backed
       ? [showCode(open), leads ? arriving
         : 'Hold this up for a leader of this event so your hours earn tokens, or for someone arriving: scanning it checks you both in. You can print it and pin it up instead.']
-      : ['Not needed to check in yourself. At the event, someone arriving can scan it to check in with you.', arriving];
+      : unverified
+        ? ['Your hours here are not yet verified.', 'Hold this up for a leader of this event: their scan verifies your hours.']
+        : ['Not needed to check in yourself. At the event, someone arriving can scan it to check in with you.', arriving];
   det.querySelector('.summary-note').textContent = note;
   det.querySelector('.code-for').textContent = use;
 }

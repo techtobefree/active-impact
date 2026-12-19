@@ -325,3 +325,100 @@ def test_a_sample_record_before_any_hours(phone):
     link = phone.locator("#view").get_by_role("link", name="See a sample record")
     expect(link).to_be_visible()
     expect(phone.locator("#view")).not_to_contain_text("My service")
+
+
+# ---- what Maya and her adviser still met (human's walk of the copy, 12-19) ---------------
+
+def _unverified(leader, person, minutes, title="Shoal Creek planting", days_ago=0):
+    """The leader's event, the person checked in there by its code ``minutes`` before its
+    check-out, no leader's scan; the event and all of it moved ``days_ago`` back."""
+    ev = first_event(make_project(leader, title=title, location_text="Shoal Creek trailhead"))
+    _event_code_check_in(person, ev)
+    part = db.query_one(
+        "UPDATE participations SET checked_in_at = now() - make_interval(mins => %s) "
+        "WHERE event_id = %s RETURNING id", (minutes, ev["id"]))
+    assert person.post(f"/api/participations/{part['id']}/checkout").status_code == 200
+    db.query("UPDATE events SET starts_at = starts_at - make_interval(days => %s) WHERE id = %s",
+             (days_ago, ev["id"]))
+    db.query("UPDATE participations SET checked_in_at = checked_in_at - make_interval(days => %s), "
+             "checked_out_at = checked_out_at - make_interval(days => %s) WHERE event_id = %s",
+             (days_ago, days_ago, ev["id"]))
+    return ev
+
+
+def test_her_page_says_how_much_of_her_time_a_leaders_scan_verified(register, phone):
+    """The adviser types the printout's address to check its total, and counts only hours a
+    leader verified: the page says them beside all served, so the two match."""
+    from playwright.sync_api import expect
+
+    rosa, _r, _ = register("rosa", display_name="Rosa Delgado")
+    june, _j, _ = register("june", display_name="June Whitaker")
+    ken, ken_me = _phone_guest(phone)
+    _served(rosa, ken)                       # 3h 2m, Rosa's scan
+    _unverified(june, ken, 60)               # 1h, no leader's scan
+
+    prof = june.get(f"/api/users/{ken_me['id']}").json()
+    assert (prof["minutes_volunteered"], prof["minutes_verified"]) == (242, 182), prof
+    assert register("nobody")[0].get(f"/api/users/{ken_me['id']}").json()["minutes_verified"] == 182
+
+    phone.goto(f"/#/u/{ken_me['id']}")
+    expect(phone.locator("#view")).to_contain_text("⏱ 4h 2m served, 3h 2m of it verified by a leader's scan")
+
+
+def test_an_unverified_line_says_a_leader_can_still_verify_it_by_her_code_on_its_page(register, phone):
+    """Food drive ended two days ago, her 25 minutes there hold no tokens, and no leader
+    scanned her. A leader of it can still verify them by scanning her code (scan.py
+    _back_after): her record says so with a way to the event, whose page shows her code
+    for it; on paper the line is only that it is not yet verified."""
+    from playwright.sync_api import expect
+
+    june, _j, _ = register("june", display_name="June Whitaker")
+    ken, ken_me = _phone_guest(phone)
+    ev = _unverified(june, ken, 25, title="Food drive sorting", days_ago=2)
+    [mine] = ken.get("/api/me/participations").json()
+    assert (mine["tokens_held"], mine["verified_by"]) == (0, None)
+
+    phone.goto("/#/me")
+    card = _service_card(phone)
+    expect(card).to_contain_text("Not yet verified by a leader's scan. A leader of it can still verify "
+                                 "these hours by scanning your code, on its page.")
+    phone.emulate_media(media="print")
+    text = card.inner_text()
+    assert "Not yet verified by a leader's scan" in text and "can still" not in text, text
+    phone.emulate_media(media="screen")
+
+    card.get_by_role("link", name="its page").click()
+    assert phone.evaluate("location.hash") == f"#/events/{ev['id']}"
+    code = phone.locator("#view details").filter(has_text="Show my code")
+    expect(code.locator("summary")).to_contain_text("Your hours here are not yet verified.")
+    code.locator("summary").click()
+    expect(code).to_contain_text("Hold this up for a leader of this event: their scan verifies your hours.")
+
+    # And a leader's scan of it does.
+    qr = ken.get("/api/me").json()["qr_token"]
+    assert june.post(f"/api/scan/{qr}/{ev['id']}/confirm").status_code == 201
+    [mine] = ken.get("/api/me/participations").json()
+    assert mine["verified_by"]["display_name"] == "June Whitaker"
+    phone.reload()
+    expect(phone.locator("#view")).not_to_contain_text("Show my code")
+
+
+def test_a_persons_activity_says_what_they_did_with_its_day_once(register, phone):
+    """On anyone's page a stranger reads a check-in as its verb says, with no "📍 here" pill
+    that tells them nothing, and an event a week back says its day once."""
+    from playwright.sync_api import expect
+
+    rosa, _r, _ = register("rosa", display_name="Rosa Delgado")
+    ken, ken_me = _phone_guest(phone)
+    ev = _served(rosa, ken)
+    starts_at = db.query_one("UPDATE events SET starts_at = starts_at - interval '8 days' WHERE id = %s "
+                             "RETURNING starts_at", (ev["id"],))["starts_at"].isoformat()
+    db.query("UPDATE activities SET created_at = created_at - interval '8 days' WHERE event_id = %s", (ev["id"],))
+
+    phone.goto(f"/#/u/{ken_me['id']}")
+    line = phone.locator("#view article.activity").filter(has_text="checked in at")
+    expect(line).to_have_count(1)
+    day = phone.evaluate("(iso) => new Intl.DateTimeFormat([], {weekday: 'short', year: 'numeric', "
+                         "month: 'short', day: 'numeric'}).format(new Date(iso))", starts_at)
+    text = line.inner_text()
+    assert text.count(day) == 1 and "📍" not in text, text

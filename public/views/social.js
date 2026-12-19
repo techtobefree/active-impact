@@ -6,7 +6,7 @@
 import { api, currentUser } from '../api.js';
 import {
   el, esc, mount, clear, spinner, emptyState, avatarEl,
-  toast, toastErr, errMessage, fmtDateTime, boxId, HOME_SCREEN_SIGNED_OUT, pressed,
+  toast, toastErr, errMessage, fmtDateTime, fmtAt, boxId, HOME_SCREEN_SIGNED_OUT, pressed,
 } from '../ui.js';
 import { recordCard, timeAgo } from './records.js';
 import { pushState, enablePush, disablePush } from '../push.js';
@@ -25,7 +25,6 @@ const VERB = {
   claimed: 'claimed',
 };
 const MARK = {
-  checked_in: ['green', '📍 here'],
   rsvp: ['muted', '🗓 going'],
   created_project: ['green', '🌱 new'],
   scheduled_event: ['muted', '🗓 added'],
@@ -51,10 +50,12 @@ export function activityCard(a) {
     : ev
       ? `<a href="#/events/${esc(ev.id)}">${esc(ev.project_title)}</a>`
       : 'a service project';
+  // When they did it, and when its event is, that time alone when the first said its day.
+  const when = timeAgo(a.created_at);
   const body = el(
     `<div class="grow"><div><a class="record-author" href="#/u/${esc(a.actor.id)}">${esc(a.actor.display_name)}</a> ` +
     `<span class="muted">${esc(VERB[a.kind] || 'did something at')}</span> ${what}</div>` +
-    `<div class="small muted">${esc(timeAgo(a.created_at))}${ev ? ` · ${esc(fmtDateTime(ev.starts_at))}` : ''}</div></div>`,
+    `<div class="small muted">${esc(when)}${ev ? ` · ${esc(fmtAt(ev.starts_at, when))}` : ''}</div></div>`,
   );
   row.append(body);
   const [tone, label] = MARK[a.kind] || ['muted', ''];

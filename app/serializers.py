@@ -67,11 +67,13 @@ def me_shape(row: dict) -> dict:
 def user_public(row: dict) -> dict:
     """Public profile + volunteer stats. Email and balance are intentionally omitted."""
     uid = row["id"]
+    # Their time served, and of it what a leader's scan verified (BACKED), as My service's
+    # printout says each line: whoever checks the paper against this page counts the second.
     minutes = db.query_one(
-        "SELECT COALESCE(SUM(minutes),0) AS m FROM participations "
-        "WHERE user_id=%s AND checked_out_at IS NOT NULL",
+        f"SELECT COALESCE(SUM(minutes),0) AS m, COALESCE(SUM(minutes) FILTER (WHERE {BACKED}),0) AS v "
+        "FROM participations p WHERE user_id=%s AND checked_out_at IS NOT NULL",
         (uid,),
-    )["m"]
+    )
     earned = db.query_one(
         "SELECT COALESCE(SUM(amount),0) AS a FROM token_entries "
         "WHERE to_user_id=%s AND kind='earn'",
@@ -89,7 +91,8 @@ def user_public(row: dict) -> dict:
         "display_name": row["display_name"],
         "bio": row["bio"],
         "created_at": row["created_at"],
-        "minutes_volunteered": int(minutes),
+        "minutes_volunteered": int(minutes["m"]),
+        "minutes_verified": int(minutes["v"]),
         "tokens_earned": int(earned),
         "projects_joined": int(joined),
     }
@@ -286,13 +289,14 @@ def event_state_maps(event_ids: list[int], user_id: int) -> dict[int, dict]:
             (user_id, event_ids),
         )
     }
-    # My check-outs here, oldest first: when, how long, the tokens, and whether the app did it
-    # at the planned end as I had not (tokens.auto_checkout), so the screen of an event that
-    # is over can say what I did there.
+    # My check-outs here, oldest first: when, how long, the tokens, whether the app did it
+    # at the planned end as I had not (tokens.auto_checkout), and whether a leader's scan
+    # backs it (BACKED), so the screen of an event that is over can say what I did there and
+    # show my code for a leader to verify what is not yet.
     checkouts_map: dict[int, list[dict]] = {}
     for r in db.query(
         "SELECT event_id, id, checked_out_at, minutes, tokens_awarded, tokens_held, auto_checked_out, "
-        f"{LEADS} AS leads FROM participations p "
+        f"{LEADS} AS leads, {BACKED} AS backed FROM participations p "
         "WHERE user_id=%s AND checked_out_at IS NOT NULL AND event_id = ANY(%s) "
         "ORDER BY checked_out_at, id",
         (user_id, event_ids),

@@ -74,7 +74,7 @@ function serviceRecord(rows, me, { sample = false } = {}) {
     <p>For a leader of this service to sign:</p>${blank('Name', 'Phone')}${blank('Signature', 'Date')}</div>`));
   if (!sample) {
     out.push(el(`<p class="print-only on-print small">${esc(me.display_name)}'s page, open to anyone, with their
-      hours served: ${esc(`${location.host}/#/u/${me.id}`)}</p>`));
+      hours served and verified: ${esc(`${location.host}/#/u/${me.id}`)}</p>`));
   }
   out.push(printedFrom());
   return out;
@@ -84,12 +84,18 @@ function serviceRecord(rows, me, { sample = false } = {}) {
 // checked in and out (a time on another day than the event's carries its date) and the time
 // served and the tokens, as the wallet words them; who verified my hours there and when, the
 // leader whose scan backs them (verified_by, one for every check-in at an event), in words
-// whoever reads the printout needs; and who organized it, the project's organizers.
+// whoever reads the printout needs, or, on the screen, how a leader still can, over or not
+// (scan.py _back_after), by my code on the event's page; and who organized it, the project's
+// organizers.
 function verifiedLine(by, myId, day) {
-  if (!by) return 'Not yet verified by a leader\'s scan';
   const when = fmtAt(by.at, day);
   return by.id === myId ? `✓ Verified as a leader there, by scanning a volunteer at ${when}`
     : `✓ Verified by ${by.display_name}'s scan at ${when}`;
+}
+function unverifiedLine(event, leads, sample) {
+  const page = sample ? 'its page' : `<a href="#/events/${esc(event.id)}">its page</a>`;
+  return 'Not yet verified by a leader\'s scan' + (leads ? '' : `<span class="screen-only">. A leader of it can
+    still verify these hours by scanning your code, on ${page}.</span>`);
 }
 function serviceCard({ event, leaders, checkIns }, myId, sample) {
   const day = fmtDate(event.starts_at);
@@ -110,7 +116,8 @@ function serviceCard({ event, leaders, checkIns }, myId, sample) {
       : `<a href="#/events/${esc(event.id)}">${esc(event.project_title)}</a>`}</h3>
     <div class="small muted">🗓 ${esc(day)} · 📍 ${esc(event.location_text)}</div>
     ${each}
-    <div class="small" style="margin-top:.3rem">${esc(verifiedLine(checkIns[0].verified_by, myId, day))}</div>
+    <div class="small" style="margin-top:.3rem">${checkIns[0].verified_by
+      ? esc(verifiedLine(checkIns[0].verified_by, myId, day)) : unverifiedLine(event, checkIns[0].leads, sample)}</div>
     <div class="small muted">Organized by ${esc(led)}</div>
   </div>`);
 }
@@ -181,7 +188,8 @@ export async function userView(id) {
   }
   card.append(el(`<p class="muted" style="margin:0">Joined ${esc(fmtDate(user.created_at))}</p>`));
   card.append(el(
-    `<div class="row wrap muted">⏱ ${esc(fmtDuration(user.minutes_volunteered))} served · ` +
+    `<div class="row wrap muted">⏱ ${esc(fmtDuration(user.minutes_volunteered))} served, ` +
+    `${esc(fmtDuration(user.minutes_verified))} of it verified by a leader's scan · ` +
     `🪙 ${esc(user.tokens_earned)} earned · 📋 ${esc(user.projects_joined)} projects</div>`,
   ));
   card.append(el(`<div class="muted small">${esc(TOKEN_RULE)}</div>`));

@@ -289,7 +289,7 @@ def test_my_service_prints_as_the_record_the_name_and_every_event_and_nothing_el
         assert re.fullmatch(r"✓ Verified by Rosa Delgado's scan at .+", verified), verified
         assert led == "Organized by Rosa Delgado", led
     assert tail[:5] == ["For a leader of this service to sign:", "Name", "Phone", "Signature", "Date"], tail
-    assert re.fullmatch(rf"Ken Okafor's page, open to anyone, with their hours served: 127\.0\.0\.1:\d+/#/u/{_me['id']}",
+    assert re.fullmatch(rf"Ken Okafor's page, open to anyone, with their hours served and verified: 127\.0\.0\.1:\d+/#/u/{_me['id']}",
                         tail[5]), tail
     assert re.fullmatch(r"Active Impact · 127\.0\.0\.1:\d+ · printed \w{3}, \w{3} \d{1,2}, \d{4}", tail[6]), tail
     assert len(tail) == 7, tail

@@ -719,7 +719,8 @@ volunteers (flat rate is intent).
 ## Standard read shapes (used by API.md)
 
 - **user_public**: `id, display_name, bio, created_at` + stats (never the email)
-  (`minutes_volunteered` = Σ minutes of closed participations, `tokens_earned` =
+  (`minutes_volunteered` = Σ minutes of closed participations, `minutes_verified` = Σ of
+  those a leader's scan backs (serializers.BACKED), `tokens_earned` =
   Σ `earn` entries, `projects_joined` = count distinct **projects** across the
   events of my closed participations). Balance is **private** (only in `/api/me`).
 - **project_card**: `id, title, cover_image_id` (primary image, else first by id,
@@ -737,7 +738,7 @@ volunteers (flat rate is intent).
   `records` (the **≤2 most recent non-hidden record_cards** of this event,
   newest-first, `[]` when none — FEED.md F3) + per-requesting-user state
   `my_rsvp {is_leader}|null`, `my_open_participation {id, checked_in_at, attested, backed, leads}|null`,
-  `my_checkouts` (`[{id, checked_out_at, minutes, tokens_awarded, tokens_held, auto_checked_out, leads}]`,
+  `my_checkouts` (`[{id, checked_out_at, minutes, tokens_awarded, tokens_held, auto_checked_out, leads, backed}]`,
   oldest first), `my_minutes_here` (Σ their minutes), `am_leader` (I lead its project) (all batched by event id,
   no N+1). Minutes,
   never rounded hours: a screen writes a length of time one way (fmtDuration, 2h 44m).
