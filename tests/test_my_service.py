@@ -248,7 +248,7 @@ def test_two_hundred_check_ins(register, phone, monkeypatch):
     phone.goto("/#/me")
     cards = phone.locator("#view .service .card:visible")
     expect(cards).to_have_count(3)
-    more = phone.get_by_role("button", name="Show all 200 events")
+    more = phone.get_by_role("button", name="Show all 200")
     expect(more).to_be_visible()
     more.click()
     expect(cards).to_have_count(200)
@@ -305,8 +305,9 @@ def test_a_sample_record_before_any_hours(phone):
     expect(phone.locator("#view")).to_contain_text("A sample record")
     assert phone.evaluate("location.hash") == "#/me/sample"
     cards = phone.locator("#view .service .card")
-    expect(cards).to_have_count(2)
-    newer, older = cards.nth(0).inner_text(), cards.nth(1).inner_text()
+    expect(cards).to_have_count(3)   # the two events, and between them hours served elsewhere
+    newer, older = cards.nth(0).inner_text(), cards.nth(2).inner_text()
+    assert "✓ Confirmed by Linda Diaz, Youth Services Librarian" in cards.nth(1).inner_text()
     assert "Not yet verified by a leader's scan" in newer, newer
     assert "1 🪙 wait for a leader to scan your code" in newer, newer
     assert re.search(r"✓ Verified by \w+ \w+'s scan at \d{1,2}:\d\d", older), older

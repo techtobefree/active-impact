@@ -211,6 +211,27 @@ def live_server():
 CHROME = shutil.which("google-chrome")
 
 
+_RUNNING_PW: list = []
+
+
+@contextlib.contextmanager
+def _playwright():
+    """Playwright's driver, started once per thread: a second phone opened while the first is
+    still open (a supervisor's, beside the volunteer's) shares it, as its sync API cannot be
+    started again inside itself."""
+    if _RUNNING_PW:
+        yield _RUNNING_PW[-1]
+        return
+    from playwright.sync_api import sync_playwright
+
+    with sync_playwright() as pw:
+        _RUNNING_PW.append(pw)
+        try:
+            yield pw
+        finally:
+            _RUNNING_PW.pop()
+
+
 @contextlib.contextmanager
 def _chrome_page(base_url, init_script, device=None, **context):
     """A fresh headless Chrome with one page on ``base_url``, as ``device`` (one of
@@ -218,9 +239,7 @@ def _chrome_page(base_url, init_script, device=None, **context):
     Skipped where there is no Chrome."""
     if not CHROME:
         pytest.skip("no Chrome here")
-    from playwright.sync_api import sync_playwright
-
-    with sync_playwright() as pw:
+    with _playwright() as pw:
         browser = pw.chromium.launch(executable_path=CHROME, headless=True)
         if device:
             context = {k: v for k, v in pw.devices[device].items() if k != "default_browser_type"}

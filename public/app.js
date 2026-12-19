@@ -6,6 +6,7 @@ import * as checkin from './views/checkin.js';
 import * as catalog from './views/catalog.js';
 import * as wallet from './views/wallet.js';
 import * as profile from './views/profile.js';
+import * as hours from './views/hours.js';
 import * as social from './views/social.js';
 import { api, getToken, currentUser, setSession, stashReturn, watch } from './api.js';
 import { el, mount, errMessage } from './ui.js';
@@ -48,6 +49,9 @@ const routes = [
   [/^#\/catalog\/new$/, catalog.newView],
   [/^#\/catalog\/(\d+)$/, catalog.detailView],
   [/^#\/wallet$/, wallet.walletView],
+  [/^#\/hours\/new$/, hours.newView],             // log hours served where no event of ours is
+  [/^#\/hours\/(\d+)$/, hours.sendView],           // …and the link to send its supervisor
+  [/^#\/confirm\/(.+)$/, hours.confirmView],        // the supervisor's page: one tap, no account
   [/^#\/me$/, profile.meView],
   [/^#\/me\/sample$/, profile.sampleView],         // what My service shows, before any hours
   [/^#\/u\/(\d+)$/, profile.userView],
@@ -137,7 +141,7 @@ function updateChrome(hash) {
     : hash.startsWith('#/wallet') ? 'wallet'
     : (hash.startsWith('#/me') || hash.startsWith('#/u/')) ? 'me'
     : (hash === '#/login' || hash === '#/register' || hash === '#/scan' || hash === '#/notifications'
-       || hash.startsWith('#/c/') || hash.startsWith('#/s/')) ? ''
+       || hash.startsWith('#/c/') || hash.startsWith('#/confirm/') || hash.startsWith('#/s/')) ? ''
     : 'home'; // #/, #/projects…, #/events…, #/log, #/r/… — all one feed now
   nav.querySelectorAll('a').forEach((a) => a.classList.toggle('active', a.dataset.tab === active));
   // ＋ Log rides along wherever a photo makes sense: the feed, a project, a record.

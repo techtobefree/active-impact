@@ -258,6 +258,18 @@ path, so a push can neither slow down nor roll back the action it announces.
 A subscription rejected as gone (404/410) is deleted on the spot: self-healing,
 no cron.
 
+## Logged hours: `app/hours.py`
+
+| Route | Notes |
+|---|---|
+| `POST /api/hours` | `{served_on, minutes, organization, what, supervisor, supervisor_contact}` (a day not past tomorrow, 1 to 1440 minutes, `what` up to 280, the contact an email or a phone) -> 201 the owner's shape, `confirm_token` and `confirmed: null` included. 429 `rate_limited` past 20 an hour |
+| `GET /api/me/hours` | Mine, the latest day first: that shape, `confirmed` being `{name, title, organization, phone, at}` once confirmed |
+| `DELETE /api/hours/{id}` | 204, mine only (404 `not_found` otherwise), confirmed or not; its link then finds nothing |
+| `GET /api/hours/confirm/{token}` | No account needed. `{person: {id, display_name}, served_on, minutes, organization, what, supervisor, mine, confirmed}`; never the supervisor's contact; `mine` is the entry's id when opened on its owner's own session, else null. 404 `not_found` for an unknown token |
+| `POST /api/hours/confirm/{token}` | `{name, title, organization, phone}`, once, with or without a session (a guest's is kept as `confirmer_user_id`) -> the view above. 403 `own_hours` from the owner's own session; 409 `already_confirmed` |
+
+Logged hours earn no tokens and show on no public page.
+
 ## Locations — `app/locations.py`
 
 The address book the app builds itself (LOCATIONS.md). Every `location_text` sent
