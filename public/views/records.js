@@ -347,7 +347,7 @@ export async function logView(eventId) {
         `<div><strong>${esc(target.project_title)}</strong></div>` +
         `<div class="small muted">${esc(fmtDateTime(target.starts_at))}${candidateLabel(target) ? ` · ${esc(candidateLabel(target))}` : ''}</div></div>`));
     } else {
-      row.append(el('<div class="grow"><span class="small muted">Not linked to an event</span>' +
+      row.append(el(`<div class="grow"><span class="small muted">${candidates.length ? 'Not linked to an event' : 'No event is on now'}</span>` +
         '<div class="small muted">It will be saved to your own log.</div></div>'));
     }
     if (!locked) {
@@ -437,12 +437,20 @@ export async function logView(eventId) {
         };
       } catch { /* the route still carries the event id — only the label is lost */ }
     } else {
-      pos = await getPosition();
-      try {
-        const q = pos ? `?lat=${pos.lat}&lon=${pos.lon}` : '';
+      // Asked first without a location: with no event in its window anywhere there is none to
+      // find, so the screen says so at once and asks nobody where they are (human's
+      // walkthrough 12-19 waited on "Finding your event…" for the location's timeout).
+      const find = async (q = '') => {
         const data = await api('/events/candidates' + q);
         candidates = data.candidates || [];
         target = data.match;
+      };
+      try {
+        await find();
+        if (candidates.length) {
+          pos = await getPosition();
+          if (pos) await find(`?lat=${pos.lat}&lon=${pos.lon}`);
+        }
       } catch { /* offline: post unlinked rather than block the photo */ }
     }
     // The screen may be long gone (posted, or navigated away) — repaint only if

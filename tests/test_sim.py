@@ -299,12 +299,15 @@ def test_an_event_tomorrow_is_live_a_day_later(tmp_path):
         act(w, "rosa", "type", "Location", "Govalle Park")
         act(w, "rosa", "type", "Starts at", "2026-12-09 09:00")
         assert act(w, "rosa", "click", "Create project") == "now at /#/projects/1"
-        # The log screen asks where she is as it opens (Home never does); she is at no place.
-        assert "wants to know your location" in act(w, "rosa", "click", "Log a service")
-        act(w, "rosa", "press", "Enter")
+        # With no event on anywhere the log screen asks nobody where they are (human's walk 12-19).
+        assert "wants to know your location" not in act(w, "rosa", "click", "Log a service")
         act(w, "rosa", "click", "Choose")
         assert "Nothing is happening near you right now." in act(w, "rosa", "look")
         w.advance(1)
+        # A day later her event is on: the screen, picked up again, asks where she is to pick
+        # between the events on (Home never does); she is at no place.
+        assert "wants to know your location" in act(w, "rosa", "look")
+        act(w, "rosa", "press", "Enter")
         act(w, "rosa", "click", "Choose")
         assert re.search(r'button "Spring cleanup Wed, Dec 9, 2026, 9:00 AM', act(w, "rosa", "look"))
         act(w, "rosa", "click", "Home")

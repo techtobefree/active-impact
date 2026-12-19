@@ -459,9 +459,16 @@ function inviteRow(scope, id, person) {
 
 // ---- create -----------------------------------------------------------------
 
-export async function newView() {
-  const banner = el('<div class="banner warn">Leaving the waiver blank uses our standard template, which is not legal advice. Edit it to fit your project.</div>');
+// How long an event is planned for, in hours as people plan (human's walkthrough 12-19); the
+// API keeps minutes (expected_minutes), so minutesFrom turns the field back before it is sent.
+const hoursField = (minutes) => ({ name: 'hours', label: 'How long (hours)', type: 'number', required: true,
+  min: 0.25, step: 'any', value: Math.round(minutes / 60 * 100) / 100, attrs: { max: 12 } });
+const minutesFrom = (body) => {
+  if (body.hours != null) body.expected_minutes = Math.round(body.hours * 60);
+  delete body.hours;
+};
 
+export async function newView() {
   let coords = null; // optional: pins the first event for photo matching (F5)
   const form = addForm({
     title: 'New service project',
@@ -472,10 +479,12 @@ export async function newView() {
       { name: 'location_text', label: 'Location', required: true, placeholder: 'Where to meet', suggest: suggestLocations, hint: 'The first event is created here. You can add more events later.' },
       { name: 'starts_at', label: 'Starts at', type: 'datetime-local', required: true, hint: 'When the first event begins.',
         validate: pastStart },
-      { name: 'expected_minutes', label: 'Expected minutes', type: 'number', required: true, min: 1, step: 1, value: 120, placeholder: '120' },
-      { name: 'waiver_text', label: 'Waiver', type: 'textarea', rows: 6, placeholder: 'Leave blank to use the standard template.' },
+      hoursField(120),
+      { name: 'waiver_text', label: 'Waiver', type: 'textarea', rows: 6, placeholder: 'Leave blank to use the standard template.',
+        hint: 'Leaving the waiver blank uses our standard template, which is not legal advice. Edit it to fit your project.' },
     ],
     onSubmit: async (body) => {
+      minutesFrom(body);
       if (body.starts_at) body.starts_at = new Date(body.starts_at).toISOString();
       if (coords) { body.lat = coords.lat; body.lon = coords.lon; }
       if (!(await nameFirst())) return;
@@ -487,7 +496,7 @@ export async function newView() {
   form.insertBefore(locationControl((p) => { coords = p; }), form.lastElementChild.previousElementSibling);
 
   const root = el('<div class="stack"></div>');
-  root.append(banner, form);
+  root.append(form);
   mount(root);
 }
 
@@ -697,9 +706,10 @@ function addEventControl(id) {
         { name: 'starts_at', label: 'Starts at', type: 'datetime-local', required: true,
           validate: pastStart },
         { name: 'location_text', label: 'Location', required: true, placeholder: 'Where to meet', suggest: suggestLocations },
-        { name: 'expected_minutes', label: 'Expected minutes', type: 'number', required: true, min: 1, step: 1, value: 120, placeholder: '120' },
+        hoursField(120),
       ],
       onSubmit: async (body) => {
+        minutesFrom(body);
         if (body.starts_at) body.starts_at = new Date(body.starts_at).toISOString();
         if (coords) { body.lat = coords.lat; body.lon = coords.lon; }
         await api(`/projects/${id}/events`, { body });
@@ -738,7 +748,7 @@ function editEventControl(ev) {
       fields: [
         { name: 'starts_at', label: 'Starts at', type: 'datetime-local', required: true, value: localDT(ev.starts_at) },
         { name: 'location_text', label: 'Location', required: true, value: ev.location_text, suggest: suggestLocations },
-        { name: 'expected_minutes', label: 'Expected minutes', type: 'number', required: true, min: 1, step: 1, value: ev.expected_minutes },
+        hoursField(ev.expected_minutes),
       ],
       onSubmit: async (body) => {
         // Only what was changed is sent. The start read back from the wall clock is to the
@@ -746,6 +756,7 @@ function editEventControl(ev) {
         // one; a length over 12 hours, planned before that bound, would be refused if sent.
         if (body.starts_at === localDT(ev.starts_at)) delete body.starts_at;
         else if (body.starts_at) body.starts_at = new Date(body.starts_at).toISOString();
+        minutesFrom(body);
         if (body.expected_minutes === ev.expected_minutes) delete body.expected_minutes;
         if (coords) { body.lat = coords.lat; body.lon = coords.lon; }
         await api(`/events/${ev.id}`, { method: 'PATCH', body });

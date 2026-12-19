@@ -65,8 +65,9 @@ img { max-width: 100%; }
   line-height: 16px; text-align: center;
 }
 /* Four tabs on a 390px phone: trim the horizontal padding rather than let the
-   labels collide, and let each shrink evenly. */
-.tabs .act { padding-left: .35rem; padding-right: .35rem; font-size: .92rem; min-width: 0; }
+   labels collide, and each as wide as its words and an even share of what is left, so the
+   long ones (Upcoming, Following) keep their words off their edges as the short ones do. */
+.tabs .act { padding-left: .35rem; padding-right: .35rem; font-size: .92rem; min-width: 0; flex: 1 1 auto; }
 
 /* Followers / Following: two tabs that expand IN PLACE inside the card. The rows
    are plain (no nested card chrome) and sit under a hairline, so an open list

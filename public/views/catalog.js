@@ -169,7 +169,8 @@ export async function newView() {
     // now; a guest not yet asked is asked at Post, nameFirst), and how people give to it.
     const me = currentUser();
     helper.textContent = kind === 'offer'
-      ? 'Free unless you set a price. Claiming is instant. Any tokens spent on it are used up, not paid to you.'
+      ? 'Free unless you set a price. A price in tokens keeps it for people who have served, or were given tokens by someone who did. '
+        + 'Claiming is instant, and the tokens are used up, not paid to you.'
       : `Anyone who opens the app can see it, under the name ${me && me.display_name ? me.display_name : 'you go by'}. `
         + 'People give to it by tipping tokens on it, which come to you.';
 

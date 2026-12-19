@@ -85,6 +85,11 @@ function serviceCard({ event, leaders, checkIns }) {
   </div>`);
 }
 
+// Who runs the app and how to reach them, at the foot of Me, guest or account (human's
+// walkthrough 12-19: no page said it). The address is the app's own mailbox.
+const aboutLine = () => el('<p class="small muted center">Active Impact is a non-profit for local service projects. '
+  + 'Write to us at <a href="mailto:hello@sidekick.center">hello@sidekick.center</a>.</p>');
+
 // ---- public profile: #/u/:id ----
 export async function userView(id) {
   mount(spinner());
@@ -265,7 +270,7 @@ function guestMe(me) {
   });
 
   const root = el('<div class="stack"></div>');
-  root.append(summary, save, myServiceSection(me), followTabs(me), appearanceCard(), myLogSection());
+  root.append(summary, save, myServiceSection(me), followTabs(me), appearanceCard(), myLogSection(), aboutLine());
   mount(root);
 }
 
@@ -317,6 +322,6 @@ function realMe(me) {
   actions.append(out);
 
   const root = el('<div class="stack"></div>');
-  root.append(summary, myServiceSection(me), followTabs(me), editCard, actions, myLogSection());
+  root.append(summary, myServiceSection(me), followTabs(me), editCard, actions, myLogSection(), aboutLine());
   mount(root);
 }
