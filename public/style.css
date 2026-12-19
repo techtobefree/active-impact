@@ -417,6 +417,12 @@ dialog.ask-name label { margin-top: 0; }
   /* The record: the name, then every event served at, none split across two pages. */
   .service .section-label { border-top: none; }
   .service .card { break-inside: avoid; }
+  /* Under it, lines for a leader to sign (Name and Phone, Signature and Date), kept together. */
+  .signed-by { margin-top: 16pt; break-inside: avoid; }
+  .signed-by p { margin: 0; }
+  .signed-by > div { display: flex; align-items: flex-end; gap: 6pt; margin-top: 20pt; }
+  .signed-by .blank { flex: 1 1 0; border-bottom: .5pt solid #000; }
+  .signed-by .blank:nth-child(2) { flex-grow: 2; }
 
   /* The roster: the project's name, the place and date, then the sheet, a row a check-in, its
      head again on each page; the sign's code and words out of it, and out of the sign, it. */

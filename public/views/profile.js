@@ -25,52 +25,73 @@ function myLogSection() {
 // "My service": under my name, each event I served at (GET /me/participations), so one
 // screen has my name and what I did, to hold up, screenshot or print for whoever needs the
 // hours. Its times, hours and tokens are the roster's and the wallet's own (the same
-// participation rows). A card an event, newest first, the newest few and the rest a tap
-// away (.rest, style.css), so the rest of Me stays near. Nothing until I have checked in
-// somewhere. Printed, by its Print button or the browser's own Print, Me is the record: my
-// name and every event, all of them, and nothing else (style.css, printing: what is marked
-// on-print stays), my name over it, which the screen has above, and at its foot where it
-// comes from (printedFrom). A guest with none is told where service from another device is
+// participation rows). Nothing of it until I have checked in somewhere: a way to a sample
+// of it instead (#/me/sample), and for a guest where service from another device is
 // (keptThere).
-const SERVICE_SHOWN = 3;
 function myServiceSection(me) {
   const wrap = el('<div class="stack service"></div>');
-  const label = () => el('<div class="section-label on-print">My service</div>');
   api('/me/participations').then((rows) => {
-    if (!rows.length) { wrap.replaceWith(keptThere()); return; }
-    const events = new Map();
-    for (const p of rows) {
-      if (!events.has(p.event.id)) events.set(p.event.id, { event: p.event, leaders: p.leaders, checkIns: [] });
-      events.get(p.event.id).checkIns.unshift(p);   // rows come newest first; a card reads oldest first
+    if (!rows.length) {
+      const none = el(`<p class="small muted">Your hours show here once you check in at an event, on a record
+        you can print. <a href="#/me/sample">See a sample record</a></p>`);
+      wrap.replaceWith(none, keptThere());
+      return;
     }
-    const cards = [...events.values()].map((served) => serviceCard(served, me.id));
-    for (const card of cards.slice(SERVICE_SHOWN)) card.classList.add('rest');
-    wrap.append(el(`<h1 class="print-only on-print">${esc(me.display_name)}</h1>`), label(), ...cards);
-    if (cards.length > SERVICE_SHOWN) {
-      const more = el(`<button class="act ghost block">Show all ${cards.length} events</button>`);
-      more.onclick = () => { for (const card of cards) card.classList.remove('rest'); more.remove(); };
-      wrap.append(more);
-    }
-    const print = el('<button class="act ghost block">🖨 Print or save as PDF</button>');
-    print.onclick = () => window.print();
-    wrap.append(print, printedFrom());
+    wrap.append(...serviceRecord(rows, me));
   }).catch((e) => {
     wrap.append(label(), emptyState(errMessage(e)));
   });
   return wrap;
 }
 
+// The record, from rows as GET /me/participations gives them: a card an event, newest
+// first, the newest few and the rest a tap away (.rest, style.css), so the rest of Me stays
+// near. Printed, by its Print button or the browser's own Print, it is the person's record:
+// their name and every event, all of them, then lines for a leader to sign, as a court's or
+// a school's form asks, the address of their page, open to anyone, with the hours served to
+// check the paper against, and where it comes from (printedFrom); nothing else (style.css,
+// printing: what is marked on-print stays). A `sample` links to no event and no page.
+const SERVICE_SHOWN = 3;
+const label = () => el('<div class="section-label on-print">My service</div>');
+function serviceRecord(rows, me, { sample = false } = {}) {
+  const events = new Map();
+  for (const p of rows) {
+    if (!events.has(p.event.id)) events.set(p.event.id, { event: p.event, leaders: p.leaders, checkIns: [] });
+    events.get(p.event.id).checkIns.unshift(p);   // rows come newest first; a card reads oldest first
+  }
+  const cards = [...events.values()].map((served) => serviceCard(served, me.id, sample));
+  for (const card of cards.slice(SERVICE_SHOWN)) card.classList.add('rest');
+  const out = [el(`<h1 class="print-only on-print">${esc(me.display_name)}</h1>`), label(), ...cards];
+  if (cards.length > SERVICE_SHOWN) {
+    const more = el(`<button class="act ghost block">Show all ${cards.length} events</button>`);
+    more.onclick = () => { for (const card of cards) card.classList.remove('rest'); more.remove(); };
+    out.push(more);
+  }
+  const print = el('<button class="act ghost block">🖨 Print or save as PDF</button>');
+  print.onclick = () => window.print();
+  const blank = (...words) => `<div>${words.map((w) => `<span>${w}</span><span class="blank"></span>`).join('')}</div>`;
+  out.push(print, el(`<div class="print-only on-print signed-by small">
+    <p>For a leader of this service to sign:</p>${blank('Name', 'Phone')}${blank('Signature', 'Date')}</div>`));
+  if (!sample) {
+    out.push(el(`<p class="print-only on-print small">${esc(me.display_name)}'s page, open to anyone, with their
+      hours served: ${esc(`${location.host}/#/u/${me.id}`)}</p>`));
+  }
+  out.push(printedFrom());
+  return out;
+}
+
 // One event I served at: the project, its date and place, then each check-in there, when I
 // checked in and out (a time on another day than the event's carries its date) and the time
-// served and the tokens, as the wallet words them; who verified my hours there, the leader whose
-// scan backs them (verified_by, one for every check-in at an event), in words whoever reads the
-// printout needs; and who led it, the project's organizers.
-function verifiedLine(by, myId) {
+// served and the tokens, as the wallet words them; who verified my hours there and when, the
+// leader whose scan backs them (verified_by, one for every check-in at an event), in words
+// whoever reads the printout needs; and who organized it, the project's organizers.
+function verifiedLine(by, myId, day) {
   if (!by) return 'Not yet verified by a leader\'s scan';
-  return by.id === myId ? '✓ Verified as a leader there, by scanning volunteers'
-    : `✓ Verified by ${by.display_name}'s scan`;
+  const when = fmtAt(by.at, day);
+  return by.id === myId ? `✓ Verified as a leader there, by scanning a volunteer at ${when}`
+    : `✓ Verified by ${by.display_name}'s scan at ${when}`;
 }
-function serviceCard({ event, leaders, checkIns }, myId) {
+function serviceCard({ event, leaders, checkIns }, myId, sample) {
   const day = fmtDate(event.starts_at);
   const at = (iso) => fmtAt(iso, day);
   const each = checkIns.map((p) => {
@@ -85,12 +106,46 @@ function serviceCard({ event, leaders, checkIns }, myId) {
   }).join('');
   const led = new Intl.ListFormat('en').format(leaders.map((l) => l.display_name));
   return el(`<div class="card on-print">
-    <h3 style="margin:0 0 .2rem"><a href="#/events/${esc(event.id)}">${esc(event.project_title)}</a></h3>
+    <h3 style="margin:0 0 .2rem">${sample ? esc(event.project_title)
+      : `<a href="#/events/${esc(event.id)}">${esc(event.project_title)}</a>`}</h3>
     <div class="small muted">🗓 ${esc(day)} · 📍 ${esc(event.location_text)}</div>
     ${each}
-    <div class="small" style="margin-top:.3rem">${esc(verifiedLine(checkIns[0].verified_by, myId))}</div>
-    <div class="small muted">Led by ${esc(led)}</div>
+    <div class="small" style="margin-top:.3rem">${esc(verifiedLine(checkIns[0].verified_by, myId, day))}</div>
+    <div class="small muted">Organized by ${esc(led)}</div>
   </div>`);
+}
+
+// ---- a sample record: #/me/sample ----
+// What My service shows and prints, before a person has served, for whoever must accept their
+// hours (a school's adviser, a court's clerk) to see first: the record's own cards, fed
+// made-up rows shaped as GET /me/participations gives them (no one's hours are asked for),
+// said to be a sample on the screen and on paper. One event a leader's scan verified, one a
+// self check-in no leader has scanned yet, a week apart and ending three days ago.
+export function sampleView() {
+  const iso = (daysAgo, h, m) => {
+    const d = new Date();
+    d.setDate(d.getDate() - daysAgo);
+    d.setHours(h, m, 0, 0);
+    return d.toISOString();
+  };
+  const ana = { id: 2, display_name: 'Ana Ruiz' };
+  const rows = [
+    { id: 2, event: { id: 2, project_title: 'Food drive sorting', starts_at: iso(3, 17, 0), location_text: 'Westside community center' },
+      checked_in_at: iso(3, 17, 2), checked_out_at: iso(3, 18, 2), minutes: 60, tokens_awarded: 0, tokens_held: 1,
+      auto_checked_out: false, leads: false, verified_by: null, leaders: [{ id: 3, display_name: 'Troop 412' }] },
+    { id: 1, event: { id: 1, project_title: 'River trail cleanup', starts_at: iso(10, 9, 0), location_text: 'Riverside Park pavilion' },
+      checked_in_at: iso(10, 9, 0), checked_out_at: iso(10, 11, 0), minutes: 120, tokens_awarded: 2, tokens_held: 0,
+      auto_checked_out: false, leads: false, verified_by: { ...ana, at: iso(10, 9, 4) },
+      leaders: [{ id: 4, display_name: 'Westside Service Club' }, ana] },
+  ];
+  const root = el('<div class="stack"></div>');
+  root.append(el(`<div class="card stack on-print"><h1 style="margin:0">A sample record</h1>
+    <p style="margin:0">What My service, on Me, shows and prints once you have served, here with made-up events,
+    names and hours. A leader's scan at the event is what verifies the hours.</p></div>`));
+  const wrap = el('<div class="stack service"></div>');
+  wrap.append(...serviceRecord(rows, { id: 1, display_name: 'Sample Volunteer' }, { sample: true }));
+  root.append(wrap);
+  mount(root);
 }
 
 // Who runs the app and how to reach them, at the foot of Me, guest or account (human's

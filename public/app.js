@@ -49,6 +49,7 @@ const routes = [
   [/^#\/catalog\/(\d+)$/, catalog.detailView],
   [/^#\/wallet$/, wallet.walletView],
   [/^#\/me$/, profile.meView],
+  [/^#\/me\/sample$/, profile.sampleView],         // what My service shows, before any hours
   [/^#\/u\/(\d+)$/, profile.userView],
   // The social layer (SOCIAL.md §5): who follows whom, and the bell's screen.
   [/^#\/u\/(\d+)\/followers$/, social.followersView],

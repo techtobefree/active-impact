@@ -359,7 +359,7 @@ export async function listView() {
   // note or a post: it says first what the app does for an organizer and for a volunteer.
   const firstVisit = () => el(`<div class="empty"><p>Organizers post a service project with a time
     and place. Volunteers RSVP, check in at the site by QR code, and get their hours on a record
-    they can print.</p><p>${esc(emptyMsg())}</p></div>`);
+    they can print. <a href="#/me/sample">See a sample record</a></p><p>${esc(emptyMsg())}</p></div>`);
 
   // Tab taps and keystrokes both call load(), so two can be in flight at once —
   // and the slower one used to win the paint, putting project cards under the

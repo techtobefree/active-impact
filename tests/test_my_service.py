@@ -106,7 +106,7 @@ def test_kens_me_has_his_name_and_under_it_each_event_he_served_at(register, pho
     me_text = card.inner_text()
     assert CLEANUP in me_text, me_text
     assert "3h 2m of service · ＋3 🪙" in me_text, me_text
-    assert "Led by Rosa Delgado" in me_text, me_text
+    assert "Organized by Rosa Delgado" in me_text, me_text
     got = re.search(r"Checked in (.+?), checked out (.+)", me_text)
     assert got, me_text
     t_in, t_out = got[1].strip(), got[2].strip()
@@ -156,11 +156,12 @@ def test_each_event_on_the_record_says_where_it_was_and_who_verified_its_hours(r
     _event_code_check_in(ken, planting)        # where no leader has scanned him
 
     now, then = ken.get("/api/me/participations").json()
-    assert (then["event"]["location_text"], then["verified_by"]) == (
+    who = lambda row: row["verified_by"] and {k: row["verified_by"][k] for k in ("id", "display_name")}
+    assert (then["event"]["location_text"], who(then)) == (
         PAVILION, {"id": rosa_me["id"], "display_name": "Rosa Delgado"})
     assert (now["event"]["location_text"], now["verified_by"]) == ("Shoal Creek trailhead", None)
     [hers] = rosa.get("/api/me/participations").json()
-    assert hers["verified_by"] == {"id": rosa_me["id"], "display_name": "Rosa Delgado"}
+    assert who(hers) == {"id": rosa_me["id"], "display_name": "Rosa Delgado"}
 
     phone.goto("/#/me")
     cards = phone.locator("#view .service .card")
@@ -168,12 +169,12 @@ def test_each_event_on_the_record_says_where_it_was_and_who_verified_its_hours(r
     expect(cards.nth(0)).to_contain_text("📍 Shoal Creek trailhead")
     expect(cards.nth(0)).to_contain_text("Not yet verified by a leader's scan")
     expect(cards.nth(1)).to_contain_text(f"📍 {PAVILION}")
-    expect(cards.nth(1)).to_contain_text("✓ Verified by Rosa Delgado's scan")
+    expect(cards.nth(1)).to_contain_text("✓ Verified by Rosa Delgado's scan at ")
 
     _session(phone, rosa_token, rosa_me)
     phone.goto("/#/")
     phone.goto("/#/me")
-    expect(_service_card(phone)).to_contain_text("✓ Verified as a leader there, by scanning volunteers")
+    expect(_service_card(phone)).to_contain_text("✓ Verified as a leader there, by scanning a volunteer at ")
 
 
 def test_twice_at_one_event_is_one_event_with_each_check_in(register, phone):
@@ -195,7 +196,7 @@ def test_twice_at_one_event_is_one_event_with_each_check_in(register, phone):
     cards = phone.locator("#view .service .card")
     expect(cards).to_have_count(1)
     text = cards.first.inner_text()
-    assert text.count(CLEANUP) == 1 and text.count("Led by Rosa Delgado") == 1, text
+    assert text.count(CLEANUP) == 1 and text.count("Organized by Rosa Delgado") == 1, text
     assert text.count("Checked in") == 2, text
     first, then = text.index("3h 20m of service · ＋3 🪙"), text.index("1h of service · ＋1 🪙")
     assert first < then, text
@@ -252,3 +253,75 @@ def test_two_hundred_check_ins(register, phone, monkeypatch):
     more.click()
     expect(cards).to_have_count(200)
     expect(more).to_have_count(0)
+
+
+# ---- what an adviser or a court clerk checks (human's student walk, 12-19) ------------
+
+def test_each_verified_line_says_when_the_scan_was_and_who_organized_it(register, phone):
+    """Who confirmed the hours, how, and when: the leader's scan and its time, beside the
+    leader's name, as an adviser checks a line ("like 12 hours on a school day"); and who
+    organized it, the court log's agency, by the name the project's page gives them."""
+    from playwright.sync_api import expect
+
+    rosa, rosa_me, rosa_token = register("rosa", display_name="Rosa Delgado")
+    ken, _ken_me = _phone_guest(phone)
+    ev = _served(rosa, ken)
+    _event_code_check_in(rosa, ev)
+    seen = db.query_one("SELECT created_at FROM attestations WHERE event_id = %s", (ev["id"],))["created_at"]
+
+    [mine] = ken.get("/api/me/participations").json()
+    assert mine["verified_by"]["id"] == rosa_me["id"]
+    from datetime import datetime
+    assert datetime.fromisoformat(mine["verified_by"]["at"]) == seen
+    [hers] = rosa.get("/api/me/participations").json()
+    assert datetime.fromisoformat(hers["verified_by"]["at"]) == seen   # her own scan of Ken
+
+    phone.goto("/#/me")
+    card = _service_card(phone)
+    expect(card).to_contain_text("Organized by Rosa Delgado")
+    expect(card).not_to_contain_text("Led by")
+    when = phone.evaluate("(iso) => new Date(iso).toLocaleTimeString([], {hour: 'numeric', minute: '2-digit'})",
+                          mine["verified_by"]["at"])
+    assert re.search(rf"✓ Verified by Rosa Delgado's scan at [^\n]*{re.escape(when)}", card.inner_text()), card.inner_text()
+
+    _session(phone, rosa_token, rosa_me)
+    phone.goto("/#/")
+    phone.goto("/#/me")
+    assert re.search(rf"✓ Verified as a leader there, by scanning a volunteer at [^\n]*{re.escape(when)}",
+                     _service_card(phone).inner_text())
+
+
+def test_a_sample_record_before_any_hours(phone):
+    """A student asks her adviser, and a person their court clerk, before logging an hour:
+    the home's "a record they can print" and Me with no hours lead to a sample of it, drawn
+    by My service's own cards from made-up rows, said to be a sample on the screen and on
+    the paper, and asking the server for no one's hours."""
+    from playwright.sync_api import expect
+
+    asked = []
+    phone.on("request", lambda r: asked.append(r.url))
+    phone.goto("/")
+    phone.locator(".empty").get_by_role("link", name="See a sample record").click()
+    expect(phone.locator("#view")).to_contain_text("A sample record")
+    assert phone.evaluate("location.hash") == "#/me/sample"
+    cards = phone.locator("#view .service .card")
+    expect(cards).to_have_count(2)
+    newer, older = cards.nth(0).inner_text(), cards.nth(1).inner_text()
+    assert "Not yet verified by a leader's scan" in newer, newer
+    assert "1 🪙 wait for a leader to scan your code" in newer, newer
+    assert re.search(r"✓ Verified by \w+ \w+'s scan at \d{1,2}:\d\d", older), older
+    assert "2h of service · ＋2 🪙" in older, older
+    assert "Organized by" in newer and "Organized by" in older
+    assert not any("/me/participations" in u for u in asked), asked
+
+    phone.emulate_media(media="print")
+    lines = [ln.strip() for ln in phone.locator("body").inner_text().splitlines() if ln.strip()]
+    assert lines[0] == "A sample record", lines
+    assert "made-up" in lines[1], lines
+    phone.emulate_media(media="screen")
+
+    # Me with no hours yet: the same way to it.
+    phone.goto("/#/me")
+    link = phone.locator("#view").get_by_role("link", name="See a sample record")
+    expect(link).to_be_visible()
+    expect(phone.locator("#view")).not_to_contain_text("My service")

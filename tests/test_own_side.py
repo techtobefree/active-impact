@@ -271,23 +271,28 @@ def test_my_service_prints_as_the_record_the_name_and_every_event_and_nothing_el
 
     # As it prints, on a letter page's printable area: his name, My service, each of the four
     # events with its date and place, in and out, hours, tokens, the leader whose scan verified
-    # them and who led it, then where it comes from
-    # (tests/test_event_side.py); nothing else of the app.
+    # them and when, and who organized it; then lines for a leader to sign, as a court's or a
+    # school's form asks, his page's address, open to anyone, to check the paper against
+    # (human's student walk 12-19), and where it comes from (tests/test_event_side.py);
+    # nothing else of the app.
     phone.set_viewport_size({"width": round(7.3 * INCH), "height": round(9.8 * INCH)})
     phone.emulate_media(media="print")
     lines = [ln.strip() for ln in phone.locator("body").inner_text().splitlines() if ln.strip()]
     assert lines[:2] == ["Ken Okafor", "MY SERVICE"], lines
-    events = lines[2:-1]
-    assert len(events) == 4 * 6, lines
-    assert re.fullmatch(r"Active Impact · 127\.0\.0\.1:\d+ · printed \w{3}, \w{3} \d{1,2}, \d{4}", lines[-1]), lines
+    events, tail = lines[2:2 + 4 * 6], lines[2 + 4 * 6:]
     for i, title in enumerate(reversed(titles)):            # newest first, as on the screen
         title_line, when, times, served, verified, led = events[6 * i:6 * i + 6]
         assert title_line == title, lines
         assert re.fullmatch(r"🗓 \w{3}, \w{3} \d{1,2}, \d{4} · 📍 Govalle Park pavilion", when), when
         assert re.fullmatch(r"Checked in .+, checked out .+", times), times
         assert served == "3h 2m of service · ＋3 🪙", served
-        assert verified == "✓ Verified by Rosa Delgado's scan", verified
-        assert led == "Led by Rosa Delgado", led
+        assert re.fullmatch(r"✓ Verified by Rosa Delgado's scan at .+", verified), verified
+        assert led == "Organized by Rosa Delgado", led
+    assert tail[:5] == ["For a leader of this service to sign:", "Name", "Phone", "Signature", "Date"], tail
+    assert re.fullmatch(rf"Ken Okafor's page, open to anyone, with their hours served: 127\.0\.0\.1:\d+/#/u/{_me['id']}",
+                        tail[5]), tail
+    assert re.fullmatch(r"Active Impact · 127\.0\.0\.1:\d+ · printed \w{3}, \w{3} \d{1,2}, \d{4}", tail[6]), tail
+    assert len(tail) == 7, tail
     for word in ("Create an account", "Print", "Show all", "Home", "Wallet", "My log", "Kept on"):
         assert not any(word in ln for ln in lines), (word, lines)
 
