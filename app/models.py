@@ -12,12 +12,13 @@ constraints — hand-check generated migrations for those (normal practice).
 """
 from __future__ import annotations
 
-from datetime import datetime
+from datetime import date, datetime
 
 from sqlalchemy import (
     BigInteger,
     Boolean,
     CheckConstraint,
+    Date,
     Double,
     ForeignKey,
     Index,
@@ -583,4 +584,42 @@ class Report(Base):
     created_at: Mapped[datetime] = mapped_column(TS, nullable=False, server_default=func.now())
     __table_args__ = (
         UniqueConstraint("record_id", "user_id", name="uq_report"),
+    )
+
+
+# ---- hours served anywhere (DOMAIN.md § Logged hours) ----------------------------------
+# Service at a place no event of ours is (a library, a school), logged by the person who
+# served and confirmed by their supervisor there, from a link and with no account. It goes
+# on the person's own record (My service) and nowhere public, and earns no tokens: those
+# stay a leader's scan at an event (prime 12-14).
+
+
+class LoggedHours(Base):
+    """One stretch of service elsewhere, as the person logged it, and who confirmed it.
+
+    ``confirm_token`` is the link's key: whoever holds it may confirm once, and see it after.
+    The confirmer's name, title, organization and phone are what the record shows, for
+    whoever accepts the hours to check with them; ``confirmer_user_id`` is the app's guest
+    or account on the phone they confirmed from, if any, so a project they post later counts.
+    """
+    __tablename__ = "logged_hours"
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
+    served_on: Mapped[date] = mapped_column(Date, nullable=False)
+    minutes: Mapped[int] = mapped_column(Integer, nullable=False)
+    organization: Mapped[str] = mapped_column(Text, nullable=False)  # where: the library, the school
+    what: Mapped[str] = mapped_column(Text, nullable=False)
+    supervisor: Mapped[str] = mapped_column(Text, nullable=False)  # their name, as the person typed it
+    supervisor_contact: Mapped[str] = mapped_column(Text, nullable=False)  # an email or a phone; the owner's eyes only
+    confirm_token: Mapped[str] = mapped_column(Text, nullable=False, unique=True)  # secrets.token_urlsafe(18)
+    confirmed_at: Mapped[datetime | None] = mapped_column(TS)
+    confirmer_name: Mapped[str | None] = mapped_column(Text)
+    confirmer_title: Mapped[str | None] = mapped_column(Text)
+    confirmer_organization: Mapped[str | None] = mapped_column(Text)
+    confirmer_phone: Mapped[str | None] = mapped_column(Text)
+    confirmer_user_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
+    created_at: Mapped[datetime] = mapped_column(TS, nullable=False, server_default=func.now())
+    __table_args__ = (
+        CheckConstraint("minutes BETWEEN 1 AND 1440", name="minutes_in_a_day"),
+        Index("idx_logged_hours_user", "user_id", text("served_on DESC")),
     )

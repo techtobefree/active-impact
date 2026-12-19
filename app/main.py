@@ -39,6 +39,7 @@ from app.locations import router as locations_router
 from app.social import router as social_router
 from app.push import router as push_router
 from app.invites import router as invites_router
+from app.hours import router as hours_router
 
 PUBLIC = Path(__file__).resolve().parent.parent / "public"
 log = logging.getLogger("live")
@@ -178,7 +179,7 @@ def health():
 # open that should not be.
 for _domain in (auth_router, users_router, projects_router, events_router, checkin_router,
                 scan_router, tokens_router, catalog_router, images_router, records_router,
-                locations_router, social_router, push_router, invites_router):
+                locations_router, social_router, push_router, invites_router, hours_router):
     api.include_router(_domain, dependencies=[Depends(standard_json), Depends(auto_checkout)])
 
 app.include_router(api)

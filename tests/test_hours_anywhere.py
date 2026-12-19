@@ -1,0 +1,211 @@
+"""Hours served anywhere, confirmed by the supervisor's tap (human's idea, prime's yes 12-19).
+
+Maya must prove 20 hours to her honor society; 14 of them she served at the city library,
+which no app lists. She logs them on My service, with the day, the hours, what she did and
+who supervised her, and sends that person the link. Linda, the youth librarian, opens it,
+needing no account, and taps to confirm, giving her name, title, organization and phone;
+the line on Maya's record then shows them, for the adviser to check with a call. Tokens
+stay a leader's scan at an event (prime 12-14): logged hours earn none, and they are
+Maya's own record, on no public page.
+"""
+from __future__ import annotations
+
+import re
+from datetime import date, timedelta
+
+from fastapi.testclient import TestClient
+
+from app import db
+from app.main import app
+from tests.conftest import _chrome_page, choose_name
+from tests.test_my_service import _service_card
+from tests.test_plain_words import _phone_guest
+
+LIBRARY = "Salt Lake City Public Library"
+SHELVED = "Shelved returns and read to kids at story time"
+
+
+def _logged(client, **over):
+    body = {"served_on": (date.today() - timedelta(days=2)).isoformat(), "minutes": 180,
+            "organization": LIBRARY, "what": SHELVED, "supervisor": "Linda Diaz",
+            "supervisor_contact": "ldiaz@slcpl.org", **over}
+    return client.post("/api/hours", json=body)
+
+
+LINDA = {"name": "Linda Diaz", "title": "Youth Services Librarian", "organization": LIBRARY,
+         "phone": "801-555-0134"}
+
+
+def test_maya_logs_hours_and_her_supervisor_confirms_them_with_a_tap_and_no_account(register):
+    maya, maya_me, _ = register("maya", display_name="Maya Torres")
+    r = _logged(maya)
+    assert r.status_code == 201, r.text
+    entry = r.json()
+    token = entry.pop("confirm_token")
+    assert re.fullmatch(r"[A-Za-z0-9_-]{20,}", token), token
+    assert entry["confirmed"] is None
+    assert {k: entry[k] for k in ("minutes", "organization", "what", "supervisor", "supervisor_contact")} == {
+        "minutes": 180, "organization": LIBRARY, "what": SHELVED, "supervisor": "Linda Diaz",
+        "supervisor_contact": "ldiaz@slcpl.org"}
+    assert maya.get("/api/me/hours").json() == [{**entry, "confirm_token": token}]
+
+    # Linda's phone: no account, no session at all.
+    linda = TestClient(app)
+    seen = linda.get(f"/api/hours/confirm/{token}")
+    assert seen.status_code == 200, seen.text
+    assert seen.json() == {"person": {"id": maya_me["id"], "display_name": "Maya Torres"},
+                           "served_on": entry["served_on"], "minutes": 180, "organization": LIBRARY,
+                           "what": SHELVED, "supervisor": "Linda Diaz", "mine": None, "confirmed": None}
+    done = linda.post(f"/api/hours/confirm/{token}", json=LINDA)
+    assert done.status_code == 200, done.text
+    confirmed = done.json()["confirmed"]
+    assert {k: confirmed[k] for k in LINDA} == LINDA and confirmed["at"]
+
+    # On Maya's record, and on the link for whoever opens it again; once only.
+    [mine] = maya.get("/api/me/hours").json()
+    assert mine["confirmed"] == confirmed
+    assert linda.get(f"/api/hours/confirm/{token}").json()["confirmed"] == confirmed
+    again = linda.post(f"/api/hours/confirm/{token}", json={**LINDA, "name": "Someone Else"})
+    assert again.status_code == 409 and again.json()["detail"] == "already_confirmed"
+    assert maya.get("/api/me/hours").json()[0]["confirmed"] == confirmed
+
+
+def test_no_one_confirms_their_own_hours(register):
+    maya, _me, _ = register("maya", display_name="Maya Torres")
+    entry = _logged(maya).json()
+    link = f"/api/hours/confirm/{entry['confirm_token']}"
+    # Opened on her own phone, the link says it is hers and names the entry to send.
+    assert maya.get(link).json()["mine"] == entry["id"]
+    r = maya.post(link, json=LINDA)
+    assert r.status_code == 403 and r.json()["detail"] == "own_hours"
+    assert maya.get("/api/me/hours").json()[0]["confirmed"] is None
+
+
+def test_a_confirmer_with_the_apps_guest_is_remembered_to_see_if_they_come_back_and_post(api, register):
+    """Worked if confirmers come back and post: whoever confirms on a phone the app has met
+    is kept with the confirmation, so a project they post later counts."""
+    maya, _me, _ = register("maya", display_name="Maya Torres")
+    entry = _logged(maya).json()
+    guest = api.post("/api/auth/guest").json()
+    linda = TestClient(app)
+    linda.headers.update({"Authorization": "Bearer " + guest["token"]})
+    assert linda.get(f"/api/hours/confirm/{entry['confirm_token']}").json()["mine"] is None
+    assert linda.post(f"/api/hours/confirm/{entry['confirm_token']}", json=LINDA).status_code == 200
+    row = db.query_one("SELECT confirmer_user_id FROM logged_hours WHERE id = %s", (entry["id"],))
+    assert row["confirmer_user_id"] == guest["user"]["id"]
+
+
+def test_logged_hours_earn_no_tokens_and_are_maya_s_alone(register):
+    maya, maya_me, _ = register("maya", display_name="Maya Torres")
+    ken, _k, _ = register("ken", display_name="Ken Okafor")
+    entry = _logged(maya).json()
+    assert TestClient(app).post(f"/api/hours/confirm/{entry['confirm_token']}", json=LINDA).status_code == 200
+
+    me = maya.get("/api/me").json()
+    assert me["balance"] == 0
+    assert maya.get("/api/tokens/ledger").json() == []
+    public = ken.get(f"/api/users/{maya_me['id']}").json()
+    assert public["minutes_volunteered"] == 0
+    assert ken.get("/api/me/hours").json() == []
+    assert ken.delete(f"/api/hours/{entry['id']}").status_code == 404
+    assert len(maya.get("/api/me/hours").json()) == 1
+
+    # Hers to take back, confirmed or not; its link then finds nothing.
+    assert maya.delete(f"/api/hours/{entry['id']}").status_code == 204
+    assert maya.get("/api/me/hours").json() == []
+    assert TestClient(app).get(f"/api/hours/confirm/{entry['confirm_token']}").status_code == 404
+
+
+def test_newest_first_and_what_is_refused(register):
+    maya, _me, _ = register("maya", display_name="Maya Torres")
+    today = date.today()
+    for days in (9, 1, 30):
+        assert _logged(maya, served_on=(today - timedelta(days=days)).isoformat()).status_code == 201
+    assert [h["served_on"] for h in maya.get("/api/me/hours").json()] == [
+        (today - timedelta(days=d)).isoformat() for d in (1, 9, 30)]
+
+    for bad in ({"served_on": (today + timedelta(days=2)).isoformat()}, {"minutes": 0},
+                {"minutes": 24 * 60 + 1}, {"organization": "  "}, {"what": "x" * 281},
+                {"supervisor": ""}, {"supervisor_contact": "Linda"}, {"supervisor_contact": "555"}):
+        r = _logged(maya, **bad)
+        assert r.status_code == 422, (bad, r.text)
+    # A phone number is a contact as much as an email is.
+    assert _logged(maya, supervisor_contact="(801) 555-0134").status_code == 201
+
+    token = maya.get("/api/me/hours").json()[0]["confirm_token"]
+    linda = TestClient(app)
+    for bad in ({"phone": ""}, {"phone": "call me"}, {"title": ""}, {"name": " "}, {"organization": ""}):
+        r = linda.post(f"/api/hours/confirm/{token}", json={**LINDA, **bad})
+        assert r.status_code == 422, (bad, r.text)
+    assert linda.get("/api/hours/confirm/not-a-real-link").status_code == 404
+    assert linda.post("/api/hours/confirm/not-a-real-link", json=LINDA).status_code == 404
+
+
+# ---- on the phone -----------------------------------------------------------------
+
+def test_maya_logs_on_my_service_sends_the_link_and_linda_confirms_on_her_phone(live_server, phone):
+    """From Me with no hours: the way to log, the form, the link to send; Linda's phone opens
+    it and confirms; Maya's My service shows the confirmed line on the screen and printed."""
+    from playwright.sync_api import expect
+
+    _phone_guest(phone)
+    choose_name(phone, "Maya Torres")
+    phone.goto("/#/me")
+    phone.get_by_role("link", name="＋ Log hours served elsewhere").click()
+    expect(phone).to_have_url(re.compile(r"#/hours/new$"))
+    expect(phone.locator("#view")).to_contain_text("earn no 🪙")
+    phone.get_by_label("Where you served").fill(LIBRARY)
+    phone.get_by_label("What you did").fill(SHELVED)
+    phone.get_by_label("Hours").fill("3.5")
+    phone.get_by_label("Your supervisor there").fill("Linda Diaz")
+    phone.get_by_label("Their email or phone").fill("ldiaz@slcpl.org")
+    phone.get_by_role("button", name="Save, then send the link").click()
+
+    # The link to send, by her own mail to the address she gave.
+    expect(phone).to_have_url(re.compile(r"#/hours/\d+$"))
+    email = phone.get_by_role("link", name="✉ Email it to ldiaz@slcpl.org")
+    expect(email).to_be_visible()
+    href = email.get_attribute("href")
+    assert href.startswith("mailto:ldiaz@slcpl.org?"), href
+    link = phone.locator("#view input.link").input_value()
+    assert re.fullmatch(r"http://127\.0\.0\.1:\d+/#/confirm/[A-Za-z0-9_-]{20,}", link), link
+    assert link.replace(":", "%3A").replace("/", "%2F").replace("#", "%23") in href, href
+
+    # Before Linda confirms, My service says it waits on her.
+    phone.goto("/#/me")
+    card = _service_card(phone)
+    expect(card).to_contain_text(LIBRARY)
+    expect(card).to_contain_text("3h 30m of service")
+    expect(card).to_contain_text("Not yet confirmed by Linda Diaz")
+
+    # Linda's phone, the app never opened there before.
+    with _chrome_page(live_server, "", viewport={"width": 390, "height": 844}, is_mobile=True,
+                      has_touch=True) as linda:
+        linda.goto("/#" + link.split("/#", 1)[1])
+        view = linda.locator("#view")
+        expect(view).to_contain_text("Maya Torres logged 3h 30m of service at " + LIBRARY)
+        expect(view).to_contain_text(SHELVED)
+        expect(linda.get_by_label("Your name")).to_have_value("Linda Diaz")
+        expect(linda.get_by_label("Organization")).to_have_value(LIBRARY)
+        linda.get_by_label("Your title").fill("Youth Services Librarian")
+        linda.get_by_label("Your phone").fill("801-555-0134")
+        linda.get_by_role("button", name="✓ Confirm these hours").click()
+        expect(view).to_contain_text("Confirmed. Thank you, Linda Diaz.")
+        # Met the app: a way to post the library's own next project.
+        expect(linda.get_by_role("link", name="Post a project")).to_have_attribute("href", "#/projects/new")
+
+    phone.goto("/#/")
+    phone.goto("/#/me")
+    card = _service_card(phone)
+    expect(card).to_contain_text(
+        f"✓ Confirmed by Linda Diaz, Youth Services Librarian, {LIBRARY}, 801-555-0134, on ")
+
+    # Printed: the entry with its confirmation, none of the buttons.
+    phone.emulate_media(media="print")
+    lines = [ln.strip() for ln in phone.locator("body").inner_text().splitlines() if ln.strip()]
+    assert lines[:3] == ["Maya Torres", "MY SERVICE", LIBRARY], lines
+    assert re.fullmatch(r"🗓 \w{3}, \w{3} \d{1,2}, \d{4}", lines[3]), lines
+    assert lines[4:6] == [SHELVED, "3h 30m of service"], lines
+    assert lines[6].startswith("✓ Confirmed by Linda Diaz, Youth Services Librarian"), lines
+    for word in ("Log hours", "Send the link", "Delete", "Print"):
+        assert not any(word in ln for ln in lines), (word, lines)

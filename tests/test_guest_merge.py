@@ -121,6 +121,14 @@ def test_a_guest_with_something_everywhere_merges_whole(api, register):
         "endpoint": "https://fcm.googleapis.com/fcm/send/june-phone", "p256dh": "k",
         "auth": "a"}).status_code == 201
     _project(guest, "Beach cleanup")
+    # Hours served elsewhere: the guest's own, and Omar's that the guest's phone confirmed.
+    hours = {"served_on": "2026-12-01", "minutes": 60, "organization": "Library", "what": "Shelving",
+             "supervisor": "Ana", "supervisor_contact": "ana@library.test"}
+    assert guest.post("/api/hours", json=hours).status_code == 201
+    omars = omar.post("/api/hours", json=hours).json()
+    assert guest.post(f"/api/hours/confirm/{omars['confirm_token']}", json={
+        "name": "Ana Ruiz", "title": "Librarian", "organization": "Library",
+        "phone": "801-555-0100"}).status_code == 200
 
     guest_had = _counts(g["id"])
     empty = [f"{t}.{col}" for (t, col), n in guest_had.items() if n == 0]
