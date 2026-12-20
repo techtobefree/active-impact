@@ -208,7 +208,7 @@ def test_maya_logs_on_my_service_sends_the_link_and_linda_confirms_on_her_phone(
         linda.get_by_label("Your title").fill("Youth Services Librarian")
         linda.get_by_label("Your phone").fill("801-555-0134")
         linda.get_by_role("button", name="✓ Confirm these hours").click()
-        expect(view).to_contain_text("Confirmed. Thank you, Linda Diaz.")
+        expect(view).to_contain_text("You confirmed 3h 30m. Thank you, Linda Diaz.")
         # Met the app: a way to post the library's own next project.
         expect(linda.get_by_role("link", name="Post a project")).to_have_attribute("href", "#/projects/new")
 
@@ -267,7 +267,8 @@ def test_jess_logs_pantry_hours_linda_confirms_two_of_three_and_the_paper_holds(
         linda.get_by_label("Your title").fill("Volunteer coordinator")
         linda.get_by_label("Your phone").fill("5155550142")
         linda.get_by_role("button", name="✓ Confirm these hours").click()
-        expect(linda.locator("#view")).to_contain_text("Confirmed. Thank you, Linda Park.")
+        # What went on the record, the two she typed, not the three Jess wrote above it.
+        expect(linda.locator("#view")).to_contain_text("You confirmed 2h. Thank you, Linda Park.")
 
     phone.goto("/#/")
     phone.goto("/#/me")

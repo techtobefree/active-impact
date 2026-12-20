@@ -452,6 +452,8 @@ def test_the_paper_totals_the_hours_and_has_a_line_to_sign_under_each_unverified
     assert signs == ["For a leader of Food drive sorting (June Whitaker) to sign:",
                      "For a leader of Tool library shift (Rosa Delgado) to sign:"], signs
     assert not any("🪙 wait" in ln or "wait for a leader" in ln for ln in lines), lines
+    # The verified event's hours alone: the adviser does not know the coin (human, 12-20 04:48).
+    assert "1h of service" in lines and not any("🪙" in ln for ln in lines), lines
     for title in ("Food drive sorting", "Tool library shift"):          # the block is inside its card
         card = phone.locator("#view .service .card", has_text=title)
         assert card.locator(".signed-by").count() == 1
@@ -460,3 +462,4 @@ def test_the_paper_totals_the_hours_and_has_a_line_to_sign_under_each_unverified
     # The screen has the total, and none of the blocks.
     expect(phone.locator("#view .service")).to_contain_text("⏱ 2h 30m served, 1h of it verified by a leader's scan")
     expect(phone.locator("#view .signed-by:visible")).to_have_count(0)
+    expect(phone.locator("#view .service .card", has_text="Garden day")).to_contain_text("1h of service · ＋1 🪙")

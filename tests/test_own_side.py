@@ -270,11 +270,11 @@ def test_my_service_prints_as_the_record_the_name_and_every_event_and_nothing_el
     assert phone.evaluate("window.__printed") == 1
 
     # As it prints, on a letter page's printable area: his name, My service, each of the four
-    # events with its date and place, in and out, hours, tokens, the leader whose scan verified
-    # them and when, and who organized it; then lines for a leader to sign, as a court's or a
-    # school's form asks, his page's address, open to anyone, to check the paper against
-    # (human's student walk 12-19), and where it comes from (tests/test_event_side.py);
-    # nothing else of the app.
+    # events with its date and place, in and out, hours (no tokens: the reader does not know the
+    # coin, human 12-20), the leader whose scan verified them and when, and who organized it;
+    # then lines for a leader to sign, as a court's or a school's form asks, his page's address,
+    # open to anyone, to check the paper against (human's student walk 12-19), and where it comes
+    # from (tests/test_event_side.py); nothing else of the app.
     phone.set_viewport_size({"width": round(7.3 * INCH), "height": round(9.8 * INCH)})
     phone.emulate_media(media="print")
     lines = [ln.strip() for ln in phone.locator("body").inner_text().splitlines() if ln.strip()]
@@ -287,7 +287,7 @@ def test_my_service_prints_as_the_record_the_name_and_every_event_and_nothing_el
         assert title_line == title, lines
         assert re.fullmatch(r"🗓 \w{3}, \w{3} \d{1,2}, \d{4} · 📍 Govalle Park pavilion", when), when
         assert re.fullmatch(r"Checked in .+, checked out .+", times), times
-        assert served == "3h 2m of service · ＋3 🪙", served
+        assert served == "3h 2m of service", served
         assert re.fullmatch(r"✓ Verified by Rosa Delgado's scan at .+", verified), verified
         assert led == "Organized by Rosa Delgado", led
     # Every event is verified, so there is no line to sign.

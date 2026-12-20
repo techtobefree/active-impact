@@ -102,8 +102,9 @@ export async function confirmView(token) {
   root.append(card);
   const post = () => el(`<div class="card stack"><p style="margin:0">Active Impact is where a service project is posted
     and its hours are kept.</p><a class="act block" href="#/projects/new">Post a project</a></div>`);
+  // The hours she confirmed, which may not be those logged above them (human's walk, 12-20 04:48).
   const done = (c) => {
-    card.append(el(`<p style="margin:0"><strong>Confirmed. Thank you, ${esc(c.name)}.</strong></p>`));
+    card.append(el(`<p style="margin:0"><strong>You confirmed ${esc(fmtDuration(c.minutes))}. Thank you, ${esc(c.name)}.</strong></p>`));
     root.append(post());
   };
   if (h.confirmed) {

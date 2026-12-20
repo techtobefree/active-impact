@@ -136,11 +136,11 @@ function serviceCard({ event, leaders, checkIns }, myId, sample) {
     const times = p.checked_out_at
       ? `Checked in ${at(p.checked_in_at)}, checked out ${at(p.checked_out_at)}${how}`
       : `Checked in ${at(p.checked_in_at)}, still here`;
-    // Tokens held are not the paper's: its unverified line says what waits. Where she leads the
-    // event, on the screen, what waits for her own scan.
+    // Tokens are the screen's alone: whoever reads the paper does not know the coin. Held, the
+    // unverified line says what waits; where she leads the event, what waits for her own scan.
     const tokens = p.tokens_held > 0
       ? (p.leads ? `<span class="screen-only"> · ${esc(`${p.tokens_held} 🪙 wait ${heldFor(p)}`)}</span>` : '')
-      : ` · ＋${esc(p.tokens_awarded)} 🪙`;
+      : `<span class="screen-only"> · ＋${esc(p.tokens_awarded)} 🪙</span>`;
     const served = p.checked_out_at
       ? `<div class="small"><strong>${esc(fmtDuration(p.minutes))} of service</strong>${tokens}</div>`
       : '';
