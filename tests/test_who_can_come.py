@@ -56,14 +56,38 @@ def test_ages_that_say_nothing_are_refused(register):
     assert r.json()["adult_under"] == 16   # a field not sent is kept
 
 
+def test_the_line_as_it_will_read_from_the_numbers_typed_so_far(api):
+    """Human's walk as a youth leader (12-20 11:21): the hint under the ages was a fixed example,
+    "12 and 16", still there when she typed 12 and 18. The server says her own line from what she
+    has typed, refusing what a create refuses, so the form shows what parents will read."""
+    def line(**ages):
+        return api.get("/api/projects/who-can-come", params=ages)
+    assert line(min_age=12, adult_under=18).json() == {
+        "who_can_come": "Ages 12 and up, under 18 with an adult"}
+    assert line(adult_under=18).json() == {"who_can_come": "All ages, under 18 with an adult"}
+    assert line().json() == {"who_can_come": None}
+    for ages, field in [({"min_age": 0}, "min_age"), ({"min_age": 12, "adult_under": 12}, "adult_under")]:
+        r = line(**ages)
+        assert r.status_code == 422 and r.json()["detail"][0]["loc"][-1] == field, (ages, r.text)
+
+
 def test_an_organizer_says_who_can_come_and_a_parent_reads_it_first(register, phone):
     from playwright.sync_api import expect
 
     choose_name(phone, "Dana Whitmore")
     phone.goto("/#/projects/new")
     phone.get_by_label("Title").fill("MLK Day winter kits")
+    hint = phone.locator("#view form div:has(> [name=adult_under]) > .hint")
+    expect(hint).to_have_text("Parents and teens look for this first: it shows under your project's name.")
+    # As she types, her own line, as parents will read it.
     phone.get_by_label("Youngest age who can come").fill("12")
+    expect(hint).to_have_text('Parents and teens read, under its name: "Ages 12 and up"')
+    phone.get_by_label("With an adult if under").fill("18")
+    expect(hint).to_have_text('Parents and teens read, under its name: "Ages 12 and up, under 18 with an adult"')
+    phone.get_by_label("With an adult if under").fill("12")
+    expect(hint).to_have_text("Must be above the youngest age (12), or left blank")
     phone.get_by_label("With an adult if under").fill("16")
+    expect(hint).to_have_text('Parents and teens read, under its name: "Ages 12 and up, under 16 with an adult"')
     phone.get_by_label("Location").fill("Ward building, gym")
     phone.get_by_label("Starts at").fill("2031-01-18T10:00")
     phone.get_by_role("button", name="Create project").click()
@@ -83,6 +107,8 @@ def test_an_organizer_says_who_can_come_and_a_parent_reads_it_first(register, ph
     card.click()
     phone.get_by_role("button", name="Edit project").click()
     expect(phone.get_by_label("Youngest age who can come")).to_have_value("12")
+    expect(hint).to_have_text('Parents and teens read, under its name: "Ages 12 and up, under 16 with an adult"')
     phone.get_by_label("Youngest age who can come").fill("")
+    expect(hint).to_have_text('Parents and teens read, under its name: "All ages, under 16 with an adult"')
     phone.get_by_role("button", name="Save changes").click()
     expect(phone.locator("#view .who-can-come").first).to_have_text("All ages, under 16 with an adult")

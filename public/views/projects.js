@@ -8,7 +8,7 @@ import {
   el, esc, mount, clear, addForm, avatarEl, statusPill, emptyState, spinner,
   toast, toastErr, errMessage, fmtDate, fmtAt, fmtDateTime, fmtDuration, imagesStrip, locationControl, placeTag,
   TOKEN_RULE, showCode, fmtEarned, fmtCheckout, keptHere, printedFrom, pressed, checkinOpen, CHECKIN_CLOSED, localDT, shareButton,
-  deviceWord,
+  deviceWord, cleanServerMsg,
 } from '../ui.js';
 import { recordStrip, recordFeed } from './records.js';
 import { activityCard } from './social.js';
@@ -477,14 +477,39 @@ const minutesFrom = (body) => {
 
 // Who can come (human's MLK Day walk, 12-20): every listing a parent or teen meets leads with
 // ages. Two numbers say each one they met; the server phrases them (serializers.who_can_come).
+const AGES_HINT = "Parents and teens look for this first: it shows under your project's name.";
 const agesFields = (p = {}) => [
   { name: 'min_age', label: 'Youngest age who can come', type: 'number', min: 1, step: 1,
     placeholder: 'Any age', value: p.min_age, allowClear: true, attrs: { max: 99, inputmode: 'numeric' } },
   { name: 'adult_under', label: 'With an adult if under', type: 'number', min: 2, step: 1,
     placeholder: 'No one needs an adult', value: p.adult_under, allowClear: true,
     attrs: { max: 99, inputmode: 'numeric' },
-    hint: 'Parents and teens look for this first. 12 and 16 read "Ages 12 and up, under 16 with an adult".' },
+    hint: AGES_HINT },
 ];
+// Under the ages as they are typed, her own line as parents will read it, or why it would be
+// refused (GET /projects/who-can-come; human's walk, 12-20 11:21: a fixed example misled). The
+// newest answer wins.
+function agesHint(form) {
+  const [low, adult] = ['min_age', 'adult_under'].map((n) => form.querySelector(`[name=${n}]`));
+  const hint = adult.parentElement.querySelector('.hint');
+  let asked = 0;
+  const say = async () => {
+    const n = ++asked;
+    const q = new URLSearchParams();
+    if (low.value !== '') q.set('min_age', low.value);
+    if (adult.value !== '') q.set('adult_under', adult.value);
+    let text = AGES_HINT;
+    try {
+      const { who_can_come: line } = await api('/projects/who-can-come?' + q);
+      if (line) text = `Parents and teens read, under its name: "${line}"`;
+    } catch (e) {
+      if (Array.isArray(e.detail)) text = cleanServerMsg(e.detail[0].msg);
+    }
+    if (n === asked) hint.textContent = text;
+  };
+  for (const box of [low, adult]) box.addEventListener('input', say);
+  if (low.value !== '' || adult.value !== '') say();
+}
 // The line under a project's name, when its organizer said who can come.
 const agesLine = (p, cls = '') => (p.who_can_come ? el(`<p class="who-can-come ${cls}">${esc(p.who_can_come)}</p>`) : '');
 
@@ -513,6 +538,7 @@ export async function newView() {
       location.hash = '#/projects/' + proj.id;
     },
   });
+  agesHint(form);
   // Sits above the submit button, inside the form's own stack.
   form.insertBefore(locationControl((p) => { coords = p; }), form.lastElementChild.previousElementSibling);
 
@@ -799,6 +825,7 @@ function openEdit(id, p) {
       refresh();
     },
   });
+  agesHint(form);
   const cancel = el('<button class="act ghost block">Cancel</button>');
   cancel.onclick = () => refresh();
   const root = el('<div class="stack"></div>');

@@ -373,7 +373,7 @@ const FIELD_FOR_CODE = {
   open_until_past: 'open_until',
 };
 
-function cleanServerMsg(msg) {
+export function cleanServerMsg(msg) {
   const m = String(msg || '').replace(/^value error,\s*/i, '');
   return m ? m.charAt(0).toUpperCase() + m.slice(1) : '';
 }
@@ -411,7 +411,7 @@ export function addForm({ title, fields, submit = 'Save', onSubmit }) {
     const msg = el('<div class="field-msg hidden"></div>');
     wrap.append(input);
     if (f.suggest) attachSuggest(input, f.suggest, wrap);
-    if (f.hint) wrap.append(el(`<div class="small muted" style="margin-top:.25rem">${esc(f.hint)}</div>`));
+    if (f.hint) wrap.append(el(`<div class="small muted hint" style="margin-top:.25rem">${esc(f.hint)}</div>`));
     wrap.append(msg);
     form.append(wrap);
     reg[f.name] = { input, msg, f };

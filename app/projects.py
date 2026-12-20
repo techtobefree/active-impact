@@ -69,20 +69,26 @@ PlannedMinutes = Annotated[int, AfterValidator(planned_minutes)]
 Age = Annotated[int, Field(ge=1, le=99)]
 
 
-def _adult_above_min(v: int | None, info: ValidationInfo) -> int | None:
-    """An adult needed under an age no one under may come at says nothing: refused."""
-    low = info.data.get("min_age")
-    if v is not None and low is not None and v <= low:
-        raise ValueError(f"must be above the youngest age ({low}), or left blank")
-    return v
+class Ages(BaseModel):
+    """Who can come: the youngest age who can come and the age under which a volunteer comes
+    with an adult, each optional (null clears one on an edit)."""
+    min_age: Age | None = None
+    adult_under: Age | None = None
+
+    @field_validator("adult_under")
+    @classmethod
+    def _v_adult(cls, v: int | None, info: ValidationInfo) -> int | None:
+        """An adult needed under an age no one under may come at says nothing: refused."""
+        low = info.data.get("min_age")
+        if v is not None and low is not None and v <= low:
+            raise ValueError(f"must be above the youngest age ({low}), or left blank")
+        return v
 
 
-class ProjectCreate(BaseModel):
+class ProjectCreate(Ages):
     """Create a project AND its first event in one call."""
     title: str
     description: str | None = None
-    min_age: Age | None = None
-    adult_under: Age | None = None
     waiver_text: str | None = None
     # first event
     location_text: str
@@ -90,8 +96,6 @@ class ProjectCreate(BaseModel):
     expected_minutes: PlannedMinutes
     lat: locations.Latitude | None = None  # optional: where the event actually is (FEED.md F5)
     lon: locations.Longitude | None = None
-
-    _v_adult = field_validator("adult_under")(_adult_above_min)
 
     @field_validator("title")
     @classmethod
@@ -117,19 +121,15 @@ class ProjectCreate(BaseModel):
         return v
 
 
-class ProjectUpdate(BaseModel):
-    """Edit the durable project: title / description / waiver only.
+class ProjectUpdate(Ages):
+    """Edit the durable project: title, description, ages, waiver.
 
     Event-specific fields (schedule, location, code, status) are edited per event,
     not here.
     """
     title: str | None = None
     description: str | None = None
-    min_age: Age | None = None      # null clears it
-    adult_under: Age | None = None  # null clears it
     waiver_text: str | None = None
-
-    _v_adult = field_validator("adult_under")(_adult_above_min)
 
     @field_validator("title")
     @classmethod
@@ -476,6 +476,15 @@ def create_project(body: ProjectCreate, user: dict = Depends(current_user)):
         # announces the first event too, so scheduling that one is not news again.
         activity.record(c, "created_project", user["id"], event_id=ev["id"], project_id=pid)
     return _detail(_get_project(pid), user["id"])
+
+
+# ---- who can come, as it will read ------------------------------------------
+
+@router.get("/projects/who-can-come")
+def who_can_come_line(ages: Annotated[Ages, Query()]):
+    """The line ages will read as, refused as a create refuses them: New and Edit project say it
+    under the ages as they are typed."""
+    return {"who_can_come": serializers.who_can_come(ages.min_age, ages.adult_under)}
 
 
 # ---- detail -----------------------------------------------------------------
