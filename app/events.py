@@ -14,13 +14,10 @@ table; not to be confused with this ``events`` domain table.)
 from __future__ import annotations
 
 import asyncio
-import io
 import logging
 
 import psycopg
-import qrcode
-import qrcode.image.svg
-from fastapi import APIRouter, Depends, Header, Query, Request, Response
+from fastapi import APIRouter, Depends, Header, Query, Request
 from fastapi.sse import EventSourceResponse, ServerSentEvent
 from pydantic import BaseModel, field_validator
 
@@ -32,7 +29,7 @@ from app.deps import api_error
 from app.projects import (
     Agreement, PlannedMinutes, agreed_waiver_id, current_waiver, is_leader, new_code,
 )
-from app.scan import attested_user_ids, has_attestation
+from app.scan import attested_user_ids, has_attestation, qr_svg
 from app.tokens import check_out_elsewhere, do_checkout
 
 router = APIRouter()
@@ -385,11 +382,7 @@ def regenerate_code(event_id: int, user: dict = Depends(current_user)):
 def event_qr(event_id: int, request: Request, user: dict = Depends(current_user)):
     ev = _require_leader(event_id, user["id"])
     host = request.headers.get("host", "")
-    url = f"{request.url.scheme}://{host}/#/c/{ev['checkin_code']}"
-    img = qrcode.make(url, image_factory=qrcode.image.svg.SvgPathImage)
-    buf = io.BytesIO()
-    img.save(buf)
-    return Response(content=buf.getvalue(), media_type="image/svg+xml")
+    return qr_svg(f"{request.url.scheme}://{host}/#/c/{ev['checkin_code']}")
 
 
 # ---- roster -----------------------------------------------------------------

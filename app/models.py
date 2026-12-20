@@ -622,8 +622,9 @@ class LoggedHours(Base):
     minutes: Mapped[int] = mapped_column(Integer, nullable=False)
     organization: Mapped[str] = mapped_column(Text, nullable=False)  # where: the library, the school
     what: Mapped[str] = mapped_column(Text, nullable=False)
+    reflection: Mapped[str | None] = mapped_column(Text)  # hers, for a school that asks one; not the supervisor's to see
     supervisor: Mapped[str] = mapped_column(Text, nullable=False)  # their name, as the person typed it
-    supervisor_contact: Mapped[str] = mapped_column(Text, nullable=False)  # an email or a phone; the owner's eyes only
+    supervisor_contact: Mapped[str | None] = mapped_column(Text)  # an email or a phone, if she has one; the owner's eyes only
     confirm_token: Mapped[str] = mapped_column(Text, nullable=False, unique=True)  # secrets.token_urlsafe(18)
     confirmed_at: Mapped[datetime | None] = mapped_column(TS)
     confirmed_minutes: Mapped[int | None] = mapped_column(Integer)  # the hours the supervisor confirmed; minutes stays the person's

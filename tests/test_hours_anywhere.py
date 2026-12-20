@@ -305,3 +305,120 @@ def test_jess_logs_pantry_hours_linda_confirms_two_of_three_and_the_paper_holds(
                         rf"127\.0\.0\.1:\d+/#/u/{me['id']}", tail[0]), tail
     assert tail[1] == ("Hours served elsewhere are on no page: whoever confirmed them is named above, "
                        "with their phone."), tail
+
+
+# ---- what students who must prove hours complain of (human's walk as a junior with NHS hours,
+# ---- 12-20 12:30): confirmed on the spot, room for a reflection, and told when it is confirmed
+
+REFLECTION = "I learned how much a pantry runs on people who show up every week."
+
+
+def test_on_the_spot_she_needs_no_contact_and_her_code_is_the_link(register):
+    """Kenzie stands beside whoever is on shift, whose number she does not have: she logs with
+    none, and her phone shows a code that their phone's camera opens as the link."""
+    from app import scan
+
+    kenzie, _me, _ = register("kenzie", display_name="Kenzie Hale")
+    for none in ({"supervisor_contact": None}, {"supervisor_contact": "  "}):
+        r = _logged(kenzie, **none)
+        assert r.status_code == 201, (none, r.text)
+        assert r.json()["supervisor_contact"] is None
+    bare = {"served_on": date.today().isoformat(), "minutes": 120, "organization": PANTRY,
+            "what": "Stocked shelves", "supervisor": "Dana Cole"}
+    assert kenzie.post("/api/hours", json=bare).json()["supervisor_contact"] is None
+
+    entry = kenzie.get("/api/me/hours").json()[0]
+    code = kenzie.get(f"/api/hours/{entry['id']}/qr.svg")
+    assert code.status_code == 200 and code.headers["content-type"].startswith("image/svg+xml")
+    assert code.content == scan.qr_svg(f"http://testserver/#/confirm/{entry['confirm_token']}").body
+    other, _o, _ = register("other")
+    assert other.get(f"/api/hours/{entry['id']}/qr.svg").status_code == 404
+
+
+def test_a_reflection_goes_on_her_record_and_not_to_her_supervisor(register):
+    """Some schools take hours only with a reflection (x2VOL's reviews): an optional one, kept
+    as she wrote it, hers alone; the supervisor confirms the hours."""
+    maya, _me, _ = register("maya", display_name="Maya Torres")
+    entry = _logged(maya, reflection=REFLECTION).json()
+    assert entry["reflection"] == REFLECTION
+    assert _logged(maya).json()["reflection"] is None
+    assert _logged(maya, reflection=" \n ").json()["reflection"] is None
+    assert _logged(maya, reflection="x" * 2001).status_code == 422
+    assert "reflection" not in TestClient(app).get(f"/api/hours/confirm/{entry['confirm_token']}").json()
+
+
+def test_her_bell_and_her_phone_say_when_linda_confirms(register, monkeypatch):
+    """Without it a student with a deadline opens Me every day to check (r/tjhsst)."""
+    from app import push
+
+    sent = []
+    monkeypatch.setattr(push, "send_to", lambda uid, payload: sent.append((uid, payload)))
+    maya, maya_me, _ = register("maya", display_name="Maya Torres")
+    entry = _logged(maya).json()
+    assert maya.get("/api/notifications").json() == {"unread": 0, "items": []}
+
+    linda = TestClient(app)
+    linda.post(f"/api/hours/confirm/{entry['confirm_token']}", json={**LINDA, "minutes": 150})
+    bell = maya.get("/api/notifications").json()
+    assert bell["unread"] == 1
+    [item] = bell["items"]
+    assert item["kind"] == "confirmed" and item["created_at"]
+    assert item["actor"] == {"id": None, "display_name": "Linda Diaz", "is_guest": True}
+    assert item["hours"] == {"id": entry["id"], "organization": LIBRARY, "minutes": 150}
+    assert sent == [(maya_me["id"], {"title": "Linda Diaz",
+                                     "body": f"confirmed your hours at {LIBRARY}", "url": "#/me"})]
+    assert maya.post("/api/notifications/seen").status_code == 200
+    assert maya.get("/api/notifications").json()["unread"] == 0
+    # Taken back, it is gone from her bell too.
+    assert maya.delete(f"/api/hours/{entry['id']}").status_code == 204
+    assert maya.get("/api/notifications").json()["items"] == []
+
+
+def test_kenzie_confirmed_on_the_spot_her_bell_rings_and_her_reflection_prints(live_server, phone):
+    """Sunday at the pantry: Kenzie logs her hours with a reflection and no contact, shows Dana
+    the code on her phone, Dana's phone opens it and confirms, and Kenzie's own page, open all
+    along, rings its bell; her record prints the reflection under what she did."""
+    from playwright.sync_api import expect
+
+    _phone_guest(phone)
+    choose_name(phone, "Kenzie Hale")
+    phone.goto("/#/hours/new")
+    phone.get_by_label("Where you served").fill(PANTRY)
+    phone.get_by_label("What you did").fill("Sorted cans and stocked shelves")
+    phone.get_by_label("Reflection").fill(REFLECTION)
+    phone.get_by_label("Hours").fill("2")
+    phone.get_by_label("Your supervisor there").fill("Dana Cole")
+    phone.get_by_role("button", name="Save, then send the link").click()
+
+    expect(phone).to_have_url(re.compile(r"#/hours/\d+$"))
+    view = phone.locator("#view")
+    expect(view).to_contain_text("With Dana Cole now? Show them a code")
+    expect(view).to_contain_text("They scan it with their phone's camera and confirm there, with no account.")
+    code = phone.get_by_role("img", name="The code that opens the link")
+    expect(code).to_be_visible()
+    expect(code).to_have_attribute("src", re.compile(r"^blob:"))
+    expect(phone.get_by_role("link", name=re.compile("Email it|Text it"))).to_have_count(0)
+    link = phone.locator("#view input.link").input_value()
+
+    # What the code says, opened on Dana's phone (the camera's part is the phone's own).
+    with _chrome_page(live_server, "", viewport={"width": 390, "height": 844}, is_mobile=True,
+                      has_touch=True) as dana:
+        dana.goto("/#" + link.split("/#", 1)[1])
+        dana.get_by_label("Your title").fill("Shift lead")
+        dana.get_by_label("Your phone").fill("5155550177")
+        dana.get_by_role("button", name="✓ Confirm these hours").click()
+        expect(dana.locator("#view")).to_contain_text("You confirmed 2h. Thank you, Dana Cole.")
+
+    bell = phone.locator("#bell")
+    expect(bell).to_have_attribute("data-count", "1")
+    bell.click()
+    expect(view).to_contain_text(f"Dana Cole confirmed 2h of your service at {PANTRY}")
+    view.get_by_role("link", name=PANTRY).click()
+    expect(phone).to_have_url(re.compile(r"#/me$"))
+    card = _service_card(phone)
+    expect(card).to_contain_text("✓ Confirmed by Dana Cole, Shift lead")
+
+    phone.emulate_media(media="print")
+    lines = [ln.strip() for ln in phone.locator("body").inner_text().splitlines() if ln.strip()]
+    at = lines.index("Sorted cans and stocked shelves")
+    assert lines[at + 1] == "Reflection: " + REFLECTION, lines

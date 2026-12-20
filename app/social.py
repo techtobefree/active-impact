@@ -13,7 +13,7 @@ from __future__ import annotations
 
 from fastapi import APIRouter, Depends, Query
 
-from app import activity, auth, catalog, db, invites, serializers
+from app import activity, auth, catalog, db, hours, invites, serializers
 from app.auth import current_user
 from app.deps import Page, api_error, pagination
 
@@ -265,8 +265,8 @@ def notifications(
     list below it -- there is nothing to keep in sync because there is no second
     copy of anything.
     """
-    # Invitations (S14) and claims on my offers (S18) are addressed to me rather
-    # than done by somebody I follow, so they are sources of their own -- merged
+    # Invitations (S14), claims on my offers (S18) and confirmations of my hours (S19)
+    # are addressed to me rather than done by somebody I follow, so they are sources of their own -- merged
     # here, newest first, sharing the one watermark so the badge stays a single
     # honest number. A page of the merge lies within each source's newest
     # offset + limit, never at each source's own offset (that skipped the rest).
@@ -275,18 +275,20 @@ def notifications(
     items = sorted(
         activity.cards(rows, user["id"])
         + invites.for_user(user["id"], n, 0)
-        + catalog.news_for(user["id"], n, 0),
+        + catalog.news_for(user["id"], n, 0)
+        + hours.news_for(user["id"], n, 0),
         key=lambda i: i["created_at"], reverse=True,
     )[page.offset:n]
     return {"unread": unread_count(user), "items": items}
 
 
 def unread_count(user: dict) -> int:
-    """The bell's one number: what is new since my watermark, over its three sources. The
+    """The bell's one number: what is new since my watermark, over its four sources. The
     switch is off: nothing is unread."""
     if not user["notify_activity"]:
         return 0
-    return activity.unread_count(user) + invites.unread_count(user) + catalog.unread_count(user)
+    return (activity.unread_count(user) + invites.unread_count(user)
+            + catalog.unread_count(user) + hours.unread_count(user))
 
 
 def bell(token: str) -> int | None:

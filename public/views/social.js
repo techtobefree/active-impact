@@ -6,7 +6,7 @@
 import { api, currentUser } from '../api.js';
 import {
   el, esc, mount, clear, spinner, emptyState, avatarEl,
-  toast, toastErr, errMessage, fmtDateTime, fmtAt, boxId, HOME_SCREEN_SIGNED_OUT, pressed, deviceWord,
+  toast, toastErr, errMessage, fmtDateTime, fmtAt, fmtDuration, boxId, HOME_SCREEN_SIGNED_OUT, pressed, deviceWord,
 } from '../ui.js';
 import { recordCard, timeAgo } from './records.js';
 import { pushState, enablePush, disablePush } from '../push.js';
@@ -23,12 +23,14 @@ const VERB = {
   scheduled_event: 'scheduled a new event at',
   invited: 'invited you to',
   claimed: 'claimed',
+  confirmed: 'confirmed',
 };
 const MARK = {
   rsvp: ['muted', '🗓 going'],
   created_project: ['green', '🌱 new'],
   scheduled_event: ['muted', '🗓 added'],
   invited: ['green', '✉️ invite'],
+  confirmed: ['green', '✓ confirmed'],
 };
 
 // One activity -> a card. A `logged` activity IS its record card (the photo is
@@ -40,10 +42,12 @@ export function activityCard(a) {
   const card = el('<article class="card activity"></article>');
   const row = el('<div class="row"></div>');
   row.append(avatarEl(a.actor));
-  // An invite points at the project, a claim at the offer; everything else at
-  // the occurrence.
+  // An invite points at the project, a claim at the offer, a confirmation of my hours at My
+  // service, where they are; everything else at the occurrence.
   const ev = a.event;
-  const what = a.item
+  const what = a.hours
+    ? `${esc(fmtDuration(a.hours.minutes))} of your service at <a href="#/me">${esc(a.hours.organization)}</a>`
+    : a.item
     ? `<a href="#/catalog/${esc(a.item.id)}">${esc(a.item.title)}</a>`
     : a.project
     ? `<a href="#/projects/${esc(a.project.id)}">${esc(a.project.title)}</a>`
@@ -51,9 +55,12 @@ export function activityCard(a) {
       ? `<a href="#/events/${esc(ev.id)}">${esc(ev.project_title)}</a>`
       : 'a service project';
   // When they did it, and when its event is, that time alone when the first said its day.
+  // Who confirmed my hours is the name they gave, no one's page here.
   const when = timeAgo(a.created_at);
+  const who = a.actor.id == null ? `<strong>${esc(a.actor.display_name)}</strong>`
+    : `<a class="record-author" href="#/u/${esc(a.actor.id)}">${esc(a.actor.display_name)}</a>`;
   const body = el(
-    `<div class="grow"><div><a class="record-author" href="#/u/${esc(a.actor.id)}">${esc(a.actor.display_name)}</a> ` +
+    `<div class="grow"><div>${who} ` +
     `<span class="muted">${esc(VERB[a.kind] || 'did something at')}</span> ${what}</div>` +
     `<div class="small muted">${esc(when)}${ev ? ` · ${esc(fmtAt(ev.starts_at, when))}` : ''}</div></div>`,
   );
@@ -385,7 +392,7 @@ export function phoneCard({ askOnly = false, offText } = {}) {
 
     if (state === 'on') {
       card.append(el('<p class="muted" style="margin:0">🔔 This device will buzz when ' +
-        'someone claims your offer, invites you, or people you follow RSVP or check in, ' +
+        'someone confirms your hours, claims your offer, invites you, or people you follow RSVP or check in, ' +
         'even with the app closed.</p>'));
       const off = el('<button class="act block">Turn off on this device</button>');
       off.onclick = async () => {
@@ -399,7 +406,7 @@ export function phoneCard({ askOnly = false, offText } = {}) {
 
     // 'off' — supported, not registered here yet.
     card.append(el(`<p class="muted" style="margin:0">${esc(offText || 'Get a notification on this ' +
-      'device when someone claims your offer, invites you, or people you follow RSVP ' +
+      'device when someone confirms your hours, claims your offer, invites you, or people you follow RSVP ' +
       'or check in, even when the app is closed.')}</p>`));
     const on = el(`<button class="act primary block">Notify me on this ${device}</button>`);
     on.onclick = async () => {
@@ -426,7 +433,7 @@ function prefCard() {
   const me = currentUser() || {};
   const card = el('<div class="card row"></div>');
   const id = boxId('notify');
-  card.append(el(`<label class="plain grow" for="${id}">Tell me when someone claims my offer, invites me, or people I follow RSVP or check in</label>`));
+  card.append(el(`<label class="plain grow" for="${id}">Tell me when someone confirms my hours, claims my offer, invites me, or people I follow RSVP or check in</label>`));
   const toggle = el('<label class="switch"></label>');
   const cb = el(`<input type="checkbox" id="${id}">`);
   cb.checked = me.notify_activity !== false;

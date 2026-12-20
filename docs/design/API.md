@@ -263,11 +263,12 @@ no cron.
 
 | Route | Notes |
 |---|---|
-| `POST /api/hours` | `{served_on, minutes, organization, what, supervisor, supervisor_contact}` (a day not past tomorrow, 1 to 1440 minutes, `what` up to 280, the contact an email or a phone) -> 201 the owner's shape, `confirm_token` and `confirmed: null` included. 429 `rate_limited` past 20 an hour |
+| `POST /api/hours` | `{served_on, minutes, organization, what, reflection?, supervisor, supervisor_contact?}` (a day not past tomorrow, 1 to 1440 minutes, `what` up to 280, `reflection` up to 2000, the contact an email or a phone; a blank reflection or contact is none) -> 201 the owner's shape, `confirm_token` and `confirmed: null` included. 429 `rate_limited` past 20 an hour |
 | `GET /api/me/hours` | Mine, the latest day first: that shape, `confirmed` being `{name, title, organization, phone, minutes, at}` once confirmed (`minutes` the hours they confirmed) |
+| `GET /api/hours/{id}/qr.svg` | The entry's confirm link as a QR code (the check-in codes' origin rule), for the supervisor beside her to scan; mine only (404 `not_found` otherwise) |
 | `DELETE /api/hours/{id}` | 204, mine only (404 `not_found` otherwise), confirmed or not; its link then finds nothing |
 | `GET /api/hours/confirm/{token}` | No account needed. `{person: {id, display_name}, served_on, minutes, organization, what, supervisor, mine, confirmed}`; never the supervisor's contact; `mine` is the entry's id when opened on its owner's own session, else null. 404 `not_found` for an unknown token |
-| `POST /api/hours/confirm/{token}` | `{name, title, organization, phone, minutes?}` (`minutes`: the hours the supervisor saw, 1-1440, fewer or more than logged; none: as logged), once, with or without a session (a guest's is kept as `confirmer_user_id`) -> the view above. 403 `own_hours` from the owner's own session; 409 `already_confirmed` |
+| `POST /api/hours/confirm/{token}` | `{name, title, organization, phone, minutes?}` (`minutes`: the hours the supervisor saw, 1-1440, fewer or more than logged; none: as logged), once, with or without a session (a guest's is kept as `confirmer_user_id`) -> the view above; the owner's bell and phone are told (SOCIAL.md S19). The view never carries the `reflection`. 403 `own_hours` from the owner's own session; 409 `already_confirmed` |
 
 Logged hours earn no tokens and show on no public page.
 

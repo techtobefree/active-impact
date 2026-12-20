@@ -37,6 +37,13 @@ router = APIRouter()
 
 # ---- the QR payload ---------------------------------------------------------
 
+def qr_svg(url: str) -> Response:
+    """A plain URL as a QR code, which any phone's camera opens (D5): every code the app shows."""
+    buf = io.BytesIO()
+    qrcode.make(url, image_factory=qrcode.image.svg.SvgPathImage).save(buf)
+    return Response(content=buf.getvalue(), media_type="image/svg+xml")
+
+
 def personal_qr_url(scheme: str, host: str, qr_token: str, event_id: int) -> str:
     """A person + an event. The project is derivable from the event, so it is not
     carried twice (P2), and nothing identifying is in the code itself (§4)."""
@@ -154,13 +161,9 @@ def my_event_qr(event_id: int, request: Request, user: dict = Depends(current_us
         raise api_error(404, "not_found")
     if not _is_attending(event_id, user["id"]):
         raise api_error(403, "not_attending")
-    url = personal_qr_url(
+    return qr_svg(personal_qr_url(
         request.url.scheme, request.headers.get("host", ""), user["qr_token"], event_id
-    )
-    img = qrcode.make(url, image_factory=qrcode.image.svg.SvgPathImage)
-    buf = io.BytesIO()
-    img.save(buf)
-    return Response(content=buf.getvalue(), media_type="image/svg+xml")
+    ))
 
 
 # ---- resolve a scanned personal QR ------------------------------------------

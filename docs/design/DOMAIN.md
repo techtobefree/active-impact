@@ -571,14 +571,14 @@ ALTER TABLE token_entries ADD FOREIGN KEY (catalog_item_id)
 -- 'bell', payload each user id whose bell count the row could move: notify_bell(cols)
 --   on users(id), sessions(user_id), user_follows(follower_id, followee_id),
 --   blocks(blocker_id, blocked_id), invites(invitee_id, inviter_id),
---   catalog_items(poster_id); notify_bell_poster on catalog_claims (the item's
+--   catalog_items(poster_id), logged_hours(user_id); notify_bell_poster on catalog_claims (the item's
 --   poster and the claimant); notify_bell_followers on activities (the followers of
 --   its user, old and new). Wakes GET /api/me/stream.
 CREATE TRIGGER participations_notify_roster AFTER INSERT OR UPDATE OR DELETE
   ON participations FOR EACH ROW EXECUTE FUNCTION notify_roster();
 CREATE TRIGGER rsvps_notify_roster AFTER INSERT OR UPDATE OR DELETE
   ON rsvps FOR EACH ROW EXECUTE FUNCTION notify_roster();
--- and <table>_notify_bell on each of the eight tables above.
+-- and <table>_notify_bell on each of the nine tables above.
 
 -- Post-launch schema changes are Alembic migrations (alembic/versions/).
 ```
@@ -586,13 +586,16 @@ CREATE TRIGGER rsvps_notify_roster AFTER INSERT OR UPDATE OR DELETE
 ## Logged hours (hours served anywhere)
 
 `logged_hours` (migration 0024) is service done where no event of ours is, a library say:
-`user_id, served_on` (a plain date), `minutes, organization, what, supervisor, supervisor_contact`
-(an email or a phone), `confirm_token` (the link's secret, unique), `created_at`, and once
+`user_id, served_on` (a plain date), `minutes, organization, what, reflection` (hers, for a school
+that takes hours only with one; NULL when none: migration 0028), `supervisor, supervisor_contact`
+(an email or a phone, NULL when she has none and shows the supervisor beside her the link's code),
+`confirm_token` (the link's secret, unique), `created_at`, and once
 confirmed `confirmed_at, confirmed_minutes` (the hours the supervisor saw, which may differ from the
 person's own `minutes`, kept as typed: migration 0026), `confirmer_name, confirmer_title,
 confirmer_organization, confirmer_phone` and `confirmer_user_id` (the confirming phone's guest, if the app had met it, kept to see whether
 confirmers come back and post). The person sends the supervisor the link herself, by her own mail or
-text (the app mails no one); the supervisor confirms once, with no account. It is the person's own
+text (the app mails no one), or they scan its code on her phone; the supervisor confirms once,
+with no account, and her bell and phone are told (SOCIAL.md S19). It is the person's own
 record: no tokens (a leader's scan at an event is what earns them, prime 12-14), on no public page
 (a user's `minutes_volunteered` counts events only), never confirmed by its own owner, and
 carried to the account when a guest merges into one.

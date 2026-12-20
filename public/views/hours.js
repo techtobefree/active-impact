@@ -1,7 +1,8 @@
 // Hours served anywhere (docs/design/DOMAIN.md § Logged hours): #/hours/new logs service done
-// where no event of ours is, #/hours/:id is the link to send the supervisor there, and
-// #/confirm/:token is the page that supervisor opens, on their phone, with no account.
-import { api } from '../api.js';
+// where no event of ours is, #/hours/:id is the link to send the supervisor there, or its code
+// to show them, and #/confirm/:token is the page that supervisor opens, on their phone, with no
+// account.
+import { api, apiBlobURL } from '../api.js';
 import { el, esc, mount, addForm, spinner, fmtDate, fmtDuration, fmtPhone, emptyState, errMessage } from '../ui.js';
 import { refresh } from '../app.js';
 
@@ -22,11 +23,13 @@ export function newView() {
     fields: [
       { name: 'organization', label: 'Where you served', required: true, placeholder: 'A library, a school, a shelter' },
       { name: 'what', label: 'What you did', type: 'textarea', rows: 3, required: true },
+      { name: 'reflection', label: 'Reflection (optional)', type: 'textarea', rows: 4,
+        hint: 'Some schools take hours only with one: what you learned, or why it mattered. It prints on your record.' },
       { name: 'served_on', label: 'Date', type: 'date', required: true, value: today, attrs: { max: today } },
       { name: 'hours', label: 'Hours', type: 'number', required: true, min: 0.25, step: 0.25, attrs: { max: 24 } },
       { name: 'supervisor', label: 'Your supervisor there', required: true },
-      { name: 'supervisor_contact', label: 'Their email or phone', required: true,
-        hint: 'You send them a link; they confirm your hours with one tap, with no account.' },
+      { name: 'supervisor_contact', label: 'Their email or phone (optional)',
+        hint: 'You send them a link; they confirm your hours with one tap, with no account. With them now? Leave it blank: they scan a code on your phone.' },
     ],
     onSubmit: async (body) => {
       body.minutes = Math.round(body.hours * 60);
@@ -42,7 +45,9 @@ export function newView() {
   mount(root);
 }
 
-// #/hours/:id: the link, with the ways to send it to the contact she gave.
+// #/hours/:id: the link, with the ways to send it to the contact she gave, and its code for the
+// supervisor beside her to scan with their phone's camera, which opens the confirm page there
+// (x2VOL's reviews: "verify on the spot"). The code is shown open when she gave no contact.
 export async function sendView(id) {
   mount(spinner());
   let h;
@@ -56,10 +61,11 @@ export async function sendView(id) {
   const link = linkFor(h);
   const words = `Hello ${h.supervisor}, I served ${fmtDuration(h.minutes)} at ${h.organization} on ${dayOf(h.served_on)}. `
     + 'Could you confirm it with one tap, no account needed? ' + link;
-  const mail = h.supervisor_contact.includes('@');
-  const send = mail
-    ? `<a class="act primary block" href="mailto:${esc(h.supervisor_contact)}?subject=${encodeURIComponent('Please confirm my service hours')}&body=${encodeURIComponent(words)}">✉ Email it to ${esc(h.supervisor_contact)}</a>`
-    : `<a class="act primary block" href="sms:${esc(h.supervisor_contact)}?body=${encodeURIComponent(words)}">💬 Text it to ${esc(fmtPhone(h.supervisor_contact))}</a>`;
+  const contact = h.supervisor_contact;
+  const send = !contact ? ''
+    : contact.includes('@')
+    ? `<a class="act primary block" href="mailto:${esc(contact)}?subject=${encodeURIComponent('Please confirm my service hours')}&body=${encodeURIComponent(words)}">✉ Email it to ${esc(contact)}</a>`
+    : `<a class="act primary block" href="sms:${esc(contact)}?body=${encodeURIComponent(words)}">💬 Text it to ${esc(fmtPhone(contact))}</a>`;
   const root = el(`<div class="stack"><div class="card stack">
     <h2 style="margin:0">Send ${esc(h.supervisor)} the link</h2>
     <p style="margin:0">${esc(fmtDuration(h.minutes))} at ${esc(h.organization)}, ${esc(dayOf(h.served_on))}.
@@ -69,6 +75,8 @@ export async function sendView(id) {
     <input class="link" readonly aria-label="The link" value="${esc(link)}">
     <button class="act ghost block" data-copy>Copy</button>
     <a class="act ghost block" href="#/me">Done</a></div></div>`);
+  // No contact given: she stands beside them, so the code comes first, open.
+  if (!h.confirmed) root[contact ? 'append' : 'prepend'](codeCard(h, !contact));
   root.querySelector('[data-share]').onclick = async () => {
     try {
       if (navigator.share) await navigator.share({ title: 'Please confirm my service hours', text: words });
@@ -80,6 +88,24 @@ export async function sendView(id) {
     catch { root.querySelector('input.link').select(); }
   };
   mount(root);
+}
+
+// The link as a code, loaded when first shown (an authed fetch, as a check-in code's).
+function codeCard(h, open) {
+  const det = el(`<details class="card"${open ? ' open' : ''}><summary>With ${esc(h.supervisor)} now? Show them a code</summary>
+    <div class="stack center" style="margin-top:.75rem"><div class="qr"><img alt="The code that opens the link"></div>
+    <p class="muted small center" style="margin:0">They scan it with their phone's camera and confirm there, with no account.</p></div></details>`);
+  let loaded = false;
+  const load = () => {
+    if (!det.open || loaded) return;
+    loaded = true;
+    apiBlobURL(`/hours/${h.id}/qr.svg`)
+      .then((u) => { det.querySelector('img').src = u; })
+      .catch(() => { det.querySelector('.qr').replaceWith(el('<div class="muted">Code unavailable</div>')); });
+  };
+  det.addEventListener('toggle', load);
+  load();
+  return det;
 }
 
 // #/confirm/:token: whose hours, then one form. Who they are on this phone may be known to

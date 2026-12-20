@@ -163,7 +163,8 @@ function serviceCard({ event, leaders, checkIns }, myId, sample) {
   </div>`);
 }
 
-// One entry of hours served elsewhere: where, the day, what was done, the time, and who
+// One entry of hours served elsewhere: where, the day, what was done and her reflection on it,
+// for a school that takes hours only with one, the time, and who
 // confirmed it with their title and phone, for whoever accepts the hours to check with them,
 // and the hours as they confirmed them, beside the person's own where those differ; until then
 // whom it waits on and, on the screen alone, the ways to send them the link or take the entry
@@ -177,7 +178,8 @@ function hoursCard(h, sample) {
   const card = el(`<div class="card on-print">
     <h3 style="margin:0 0 .2rem">${esc(h.organization)}</h3>
     <div class="small muted">🗓 ${esc(dayOf(h.served_on))}</div>
-    <div class="small" style="margin-top:.3rem">${esc(h.what)}</div>
+    <div class="small" style="margin-top:.3rem">${esc(h.what)}</div>${h.reflection
+      ? `<div class="small" style="white-space:pre-wrap">Reflection: ${esc(h.reflection)}</div>` : ''}
     <div class="small"><strong>${esc(served)} of service</strong>${esc(logged)}</div>
     <div class="small">${esc(status)}</div></div>`);
   if (!c && !sample) {
