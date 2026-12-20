@@ -24,6 +24,7 @@ import {
 } from '../ui.js';
 import { scanQR, parseScan } from '../scan.js';
 import { nameFirst } from '../name.js';
+import { codeFirst } from '../codefirst.js';
 import { refresh, refreshMe, scanReturnHash } from '../app.js';
 
 export async function checkinView(code) {
@@ -264,9 +265,12 @@ function renderCheckedIn(container, project, event, part) {
   out.onclick = async () => {
     out.disabled = true;
     try {
+      // Her code first, where no leader has scanned her (codefirst.js).
+      if (!(await codeFirst(event.id))) { out.disabled = false; return; }
       const row = await api('/participations/' + participationId + '/checkout', { method: 'POST' });
       const n = (row && row.tokens_awarded) || 0;
-      toast(n > 0 || (row && row.tokens_held > 0) ? fmtEarned(row) : 'Checked out. Thanks!');
+      toast(row && row.tokens_held > 0 ? `Checked out: ${fmtDuration(row.minutes)}, ${fmtEarned(row)}`
+        : n > 0 ? fmtEarned(row) : 'Checked out. Thanks!');
       await refreshMe();
       renderDone(container, project, event, row);
     } catch (e) {
@@ -303,7 +307,7 @@ function renderDone(container, project, event, row) {
   container.replaceChildren();
   container.append(el('<div class="banner info center"><strong>🎉 Checked out. Thanks for showing up!</strong></div>'));
   container.append(row.tokens_held > 0
-    ? el(`<p class="center">${esc(fmtDuration(row.minutes))} of service. <strong>${esc(fmtEarned(row))}</strong>.</p>`)
+    ? el(`<p class="center">${esc(fmtDuration(row.minutes))} of service, <strong>${esc(fmtEarned(row))}</strong>.</p>`)
     : n > 0
     ? el(`<p class="center">${esc(fmtDuration(row.minutes))} of service: <span class="tokens">${esc(fmtTokens(n))}</span> added to your wallet.</p>`)
     : el(`<p class="center muted">${esc(fmtDuration(row.minutes))} of service. Every minute counts. Thanks for volunteering.</p>`));

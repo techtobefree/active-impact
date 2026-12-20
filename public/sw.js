@@ -6,7 +6,7 @@ const SHELL = 'impact-shell-v47';
 const ASSETS = [
   '/', '/index.html', '/style.css', '/app.js', '/api.js', '/ui.js', '/scan.js',
   '/views/auth.js', '/views/records.js', '/views/projects.js', '/views/checkin.js', '/views/social.js',
-  '/views/catalog.js', '/views/wallet.js', '/views/profile.js', '/views/hours.js', '/push.js', '/name.js',
+  '/views/catalog.js', '/views/wallet.js', '/views/profile.js', '/views/hours.js', '/push.js', '/name.js', '/codefirst.js',
   '/manifest.webmanifest', '/icon.svg', '/icon-192.png', '/icon-512.png', '/apple-touch-icon.png',
 ];
 

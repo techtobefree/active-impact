@@ -138,7 +138,19 @@ export function fmtTokens(n) {
 export function showCode(part) {
   return part && part.leads
     ? 'Scan a volunteer\'s code so your hours earn tokens.'
-    : 'Show your code to a leader so your hours earn tokens.';
+    : 'Show your code to a leader: their scan verifies your hours and releases your tokens.';
+}
+
+// How much someone served, and of it what a leader's scan verified, the lines under My service
+// (on the paper too) and on their page (userView), said once: {m, v} minutes at events, and where
+// hours were served elsewhere too, `elsewhere` {m, c}, minutes and of them a supervisor's confirmed.
+// An array of lines, none for what was never served.
+export function servedLines({ m, v, elsewhere = null }) {
+  const lines = [];
+  const atEvents = elsewhere ? 'served at events' : 'served';
+  if (m || !elsewhere) lines.push(`⏱ ${fmtDuration(m)} ${atEvents}` + (m ? `, ${fmtDuration(v)} of it verified by a leader's scan` : ''));
+  if (elsewhere) lines.push(`⏱ ${fmtDuration(elsewhere.m)} served elsewhere, ${fmtDuration(elsewhere.c)} of it confirmed by a supervisor`);
+  return lines;
 }
 
 // What tokens held on a check-out wait for (app/tokens.py tokens_held, release_held): a leader's
@@ -150,9 +162,14 @@ export function heldFor(o, { you = true } = {}) {
 }
 
 // What a check-out came to, in words: "＋2 tokens", or, where it holds them, "2 tokens wait
-// for a leader to scan your code" (heldFor).
+// for you to scan a volunteer's code" to a leader (heldFor); to a student, whose hours are what
+// she counts, "unverified until a leader scans your code, which releases 2 tokens"; and of
+// someone else's, a leader reading it (`you` false), the tokens wait for a leader to scan their code.
 export function fmtEarned(o, { you = true } = {}) {
   const held = o.tokens_held || 0;
+  if (held > 0 && you && !o.leads) {
+    return `unverified until a leader scans your code, which releases ${held} ${held === 1 ? 'token' : 'tokens'}`;
+  }
   if (held > 0) return `${held} ${held === 1 ? 'token waits' : 'tokens wait'} ${heldFor(o, { you })}`;
   return fmtTokens(o.tokens_awarded || 0);
 }

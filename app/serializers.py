@@ -297,6 +297,29 @@ def event_state_maps(event_ids: list[int], user_id: int) -> dict[int, dict]:
             (user_id, event_ids),
         )
     }
+    # Who could scan an open check-in no leader's scan backs yet (and its person does not lead):
+    # the event's leaders (its project's organizers and who the organizer made leader there)
+    # who are checked in there now, or all of them when none is, so Check out can say whom to
+    # show her code to first. An empty list for one that is backed or leads.
+    for o in open_map.values():
+        o["leaders"] = []
+    asking = [e for e, o in open_map.items() if not o["backed"] and not o["leads"]]
+    if asking:
+        found: dict[int, list[dict]] = {}
+        for r in db.query(
+            "SELECT l.event_id, u.id, u.display_name, EXISTS (SELECT 1 FROM participations q "
+            "WHERE q.event_id = l.event_id AND q.user_id = u.id AND q.checked_out_at IS NULL) AS here "
+            "FROM (SELECT e.id AS event_id, pl.user_id FROM events e "
+            "JOIN project_leaders pl ON pl.project_id = e.project_id "
+            "UNION SELECT event_id, user_id FROM rsvps WHERE is_leader) l "
+            "JOIN users u ON u.id = l.user_id WHERE l.event_id = ANY(%s) ORDER BY u.id",
+            (asking,),
+        ):
+            found.setdefault(r["event_id"], []).append(r)
+        for e, people in found.items():
+            there = [p for p in people if p["here"]]
+            open_map[e]["leaders"] = [{"id": p["id"], "display_name": p["display_name"]}
+                                      for p in (there or people)]
     # My check-outs here, oldest first: when, how long, the tokens, whether the app did it
     # at the planned end as I had not (tokens.auto_checkout), and whether a leader's scan
     # backs it (BACKED), so the screen of an event that is over can say what I did there and

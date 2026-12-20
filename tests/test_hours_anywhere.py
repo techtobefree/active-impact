@@ -221,10 +221,11 @@ def test_maya_logs_on_my_service_sends_the_link_and_linda_confirms_on_her_phone(
     # Printed: the entry with its confirmation, none of the buttons.
     phone.emulate_media(media="print")
     lines = [ln.strip() for ln in phone.locator("body").inner_text().splitlines() if ln.strip()]
-    assert lines[:3] == ["Maya Torres", "MY SERVICE", LIBRARY], lines
-    assert re.fullmatch(r"🗓 \w{3}, \w{3} \d{1,2}, \d{4}", lines[3]), lines
-    assert lines[4:6] == [SHELVED, "3h 30m of service"], lines
-    assert lines[6].startswith("✓ Confirmed by Linda Diaz, Youth Services Librarian"), lines
+    assert lines[:4] == ["Maya Torres", "MY SERVICE",
+                         "⏱ 3h 30m served elsewhere, 3h 30m of it confirmed by a supervisor", LIBRARY], lines
+    assert re.fullmatch(r"🗓 \w{3}, \w{3} \d{1,2}, \d{4}", lines[4]), lines
+    assert lines[5:7] == [SHELVED, "3h 30m of service"], lines
+    assert lines[7].startswith("✓ Confirmed by Linda Diaz, Youth Services Librarian"), lines
     for word in ("Log hours", "Send the link", "Delete", "Print"):
         assert not any(word in ln for ln in lines), (word, lines)
 
@@ -295,9 +296,11 @@ def test_jess_logs_pantry_hours_linda_confirms_two_of_three_and_the_paper_holds(
     phone.goto("/#/me")
     expect(phone.locator("#view .service .card")).to_have_count(2)
     lines = printed()
-    tail = lines[lines.index("For a leader of an event above to sign:"):]
-    assert tail[1:5] == ["Name", "Phone", "Signature", "Date"], tail
+    assert not any("to sign" in ln for ln in lines), lines   # Rosa's event is verified: nothing to sign
+    assert lines[2].startswith("⏱ 3h 2m served at events, 3h 2m of it verified by a leader's scan"), lines
+    assert lines[3].startswith("⏱ 2h served elsewhere, 2h of it confirmed by a supervisor"), lines
+    tail = lines[lines.index(next(ln for ln in lines if "page, open to anyone" in ln)):]
     assert re.fullmatch(rf"Jess Ortiz's page, open to anyone, with their hours served at events and verified: "
-                        rf"127\.0\.0\.1:\d+/#/u/{me['id']}", tail[5]), tail
-    assert tail[6] == ("Hours served elsewhere are on no page: whoever confirmed them is named above, "
+                        rf"127\.0\.0\.1:\d+/#/u/{me['id']}", tail[0]), tail
+    assert tail[1] == ("Hours served elsewhere are on no page: whoever confirmed them is named above, "
                        "with their phone."), tail

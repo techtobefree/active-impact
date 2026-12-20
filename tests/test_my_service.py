@@ -309,7 +309,8 @@ def test_a_sample_record_before_any_hours(phone):
     newer, older = cards.nth(0).inner_text(), cards.nth(2).inner_text()
     assert "✓ Confirmed by Linda Diaz, Youth Services Librarian" in cards.nth(1).inner_text()
     assert "Not yet verified by a leader's scan" in newer, newer
-    assert "1 🪙 wait for a leader to scan your code" in newer, newer
+    assert "🪙 wait" not in newer and "scan your code" not in newer.replace("by scanning your code", ""), newer
+    assert "1h of service" in newer and "＋" not in newer, newer
     assert re.search(r"✓ Verified by \w+ \w+'s scan at \d{1,2}:\d\d", older), older
     assert "2h of service · ＋2 🪙" in older, older
     assert "Organized by" in newer and "Organized by" in older
@@ -393,7 +394,7 @@ def test_an_unverified_line_says_a_leader_can_still_verify_it_by_her_code_on_its
     code = phone.locator("#view details").filter(has_text="Show my code")
     expect(code.locator("summary")).to_contain_text("Your hours here are not yet verified.")
     code.locator("summary").click()
-    expect(code).to_contain_text("Hold this up for a leader of this event: their scan verifies your hours.")
+    expect(code).to_contain_text("Hold this up for a leader of this event: their scan verifies your hours and releases your tokens.")
 
     # And a leader's scan of it does.
     qr = ken.get("/api/me").json()["qr_token"]
@@ -423,3 +424,38 @@ def test_a_persons_activity_says_what_they_did_with_its_day_once(register, phone
                          "month: 'short', day: 'numeric'}).format(new Date(iso))", starts_at)
     text = line.inner_text()
     assert text.count(day) == 1 and "📍" not in text, text
+
+
+def test_the_paper_totals_the_hours_and_has_a_line_to_sign_under_each_unverified_event(register, phone):
+    """Maya's adviser reads the paper: the hours served in all and of them verified at the top,
+    a line for a leader of each event not yet verified to sign for it (her form has one for
+    each activity), none under the verified one, and no instruction to Maya with a coin on it."""
+    from playwright.sync_api import expect
+
+    june, _j, _ = register("june", display_name="June Whitaker")
+    rosa, _r, _ = register("rosa", display_name="Rosa Delgado")
+    ken, _k = _phone_guest(phone)
+    choose_name(phone, "Ken Okafor")
+    _served(rosa, ken, minutes=60, title="Garden day")                      # verified, 1h
+    _unverified(june, ken, 60, title="Food drive sorting", days_ago=1)       # 1h, no scan
+    _unverified(rosa, ken, 30, title="Tool library shift", days_ago=2)       # 30m, no scan
+    phone.goto("/#/")
+    phone.goto("/#/me")
+    expect(phone.locator("#view .service .card:visible")).to_have_count(3)
+
+    phone.emulate_media(media="print")
+    lines = [ln.strip() for ln in phone.locator("body").inner_text().splitlines() if ln.strip()]
+    phone.emulate_media(media="screen")
+    assert lines[:3] == ["Ken Okafor", "MY SERVICE", "⏱ 2h 30m served, 1h of it verified by a leader's scan"], lines
+    signs = [ln for ln in lines if "to sign" in ln]
+    assert signs == ["For a leader of Food drive sorting (June Whitaker) to sign:",
+                     "For a leader of Tool library shift (Rosa Delgado) to sign:"], signs
+    assert not any("🪙 wait" in ln or "wait for a leader" in ln for ln in lines), lines
+    for title in ("Food drive sorting", "Tool library shift"):          # the block is inside its card
+        card = phone.locator("#view .service .card", has_text=title)
+        assert card.locator(".signed-by").count() == 1
+    assert phone.locator("#view .service .card", has_text="Garden day").locator(".signed-by").count() == 0
+
+    # The screen has the total, and none of the blocks.
+    expect(phone.locator("#view .service")).to_contain_text("⏱ 2h 30m served, 1h of it verified by a leader's scan")
+    expect(phone.locator("#view .signed-by:visible")).to_have_count(0)

@@ -753,7 +753,7 @@ volunteers (flat rate is intent).
   here has done is not finished yet), `going_count` (everyone who RSVPed), `record_count` (non-hidden),
   `records` (the **≤2 most recent non-hidden record_cards** of this event,
   newest-first, `[]` when none — FEED.md F3) + per-requesting-user state
-  `my_rsvp {is_leader}|null`, `my_open_participation {id, checked_in_at, attested, backed, leads}|null`,
+  `my_rsvp {is_leader}|null`, `my_open_participation {id, checked_in_at, attested, backed, leads, leaders [{id, display_name}]}|null` (`leaders`: where not backed and not leads, the event's leaders checked in there now, else all of them; else `[]`),
   `my_checkouts` (`[{id, checked_out_at, minutes, tokens_awarded, tokens_held, auto_checked_out, leads, backed}]`,
   oldest first), `my_minutes_here` (Σ their minutes), `am_leader` (I lead its project) (all batched by event id,
   no N+1). Minutes,

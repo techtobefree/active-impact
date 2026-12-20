@@ -290,7 +290,7 @@ def test_after_close_her_code_is_on_her_event_page_and_his_scan_backs_her(regist
 
     _on_his_phone(phone, ana, token(ana))
     phone.goto(f"/#/events/{ev['id']}")
-    expect(view).to_contain_text("2 tokens wait for a leader to scan your code")
+    expect(view).to_contain_text("Your hours here are not yet verified.")
     phone.get_by_text("Show my code").click()
     phone.locator("#view .qr img[src^='blob:']").wait_for()
 
@@ -316,18 +316,20 @@ def test_while_it_is_on_her_code_says_a_leaders_scan_earns_her_tokens(register, 
     phone.goto(f"/#/events/{ev['id']}")
     code = phone.locator("#view details", has_text="Show my code")
     expect(code.locator("summary")).to_contain_text(
-        "Show your code to a leader so your hours earn tokens.")
+        "Show your code to a leader: their scan verifies your hours and releases your tokens.")
     expect(code).not_to_contain_text("Not needed to check in yourself")
     code.locator("summary").click()
-    expect(code).to_contain_text("Hold this up for a leader of this event so your hours earn "
-                                 "tokens, or for someone arriving: scanning it checks you both in.")
+    expect(code).to_contain_text("Hold this up for a leader of this event to verify your hours and "
+                                 "release your tokens, or for someone arriving: scanning it checks you both in.")
 
     phone.get_by_role("button", name="Check out", exact=True).click()
-    expect(phone.locator("#view")).to_contain_text("2 tokens wait for a leader to scan your code")
+    phone.locator("dialog.code-first").get_by_role("button", name="Check out").click()   # her code first
+    expect(phone.locator("#view")).to_contain_text(
+        "unverified until a leader scans your code, which releases 2 tokens")
     expect(code).to_have_attribute("open", "")              # the same card, still held up
-    expect(code.locator("summary")).to_contain_text("2 tokens wait for a leader to scan your code.")
-    expect(code).to_contain_text("Hold this up for a leader of this event: their scan releases "
-                                 "your tokens.")
+    expect(code.locator("summary")).to_contain_text("Your hours here are not yet verified.")
+    expect(code).to_contain_text("Hold this up for a leader of this event: their scan verifies your "
+                                 "hours and releases your tokens.")
 
 
 # ---- a leader is told to scan, a volunteer to show her code ----------------------------------
@@ -413,3 +415,101 @@ def test_the_check_in_screen_says_her_tokens_come_once_a_leader_has_scanned_her(
         _on_his_phone(phone, who, who.headers["Authorization"].split()[1])
         phone.goto(checkin)
         expect(view).to_contain_text("Your tokens come when you check out, 1 🪙 an hour.")
+
+
+# ---- Check out opens her code first when no leader has scanned her ---------------------------
+
+def test_the_open_participation_names_the_leaders_who_could_scan_her(register):
+    """Ana is checked in and no leader has scanned her: her open participation says who could,
+    the leaders checked in there now, or all of them when none is. Backed, or a leader herself,
+    it names no one."""
+    rosa, ev, ana, _ana_u = _setup(register)
+    rosa_u = rosa.get("/api/me").json()
+    ben, ben_u, _ = register("ben")
+    mine = lambda who: who.get(f"/api/events/{ev['id']}").json()["my_open_participation"]   # noqa: E731
+    _self_in(ana, ev)
+    assert mine(ana)["leaders"] == [{"id": rosa_u["id"], "display_name": "rosa"}]
+
+    ben.post(f"/api/events/{ev['id']}/rsvp")
+    assert rosa.post(f"/api/events/{ev['id']}/rsvps/{ben_u['id']}/leader", json={"is_leader": True}).status_code == 200
+    names = lambda: sorted(l["display_name"] for l in mine(ana)["leaders"])   # noqa: E731
+    assert names() == ["ben", "rosa"]                       # neither is here: both could
+
+    _self_in(ben, ev)
+    assert names() == ["ben"]                               # one is here: him
+    assert mine(ben)["leaders"] == []                       # he leads: his own scan backs him
+
+    leader_scans(ben, ana, ev["id"])
+    assert mine(ana)["leaders"] == []                       # scanned: nobody is asked
+    assert ana.get("/api/me/participations").status_code == 200
+
+
+def test_check_out_opens_her_code_first_when_no_leader_has_scanned_her(register, phone):
+    """Maya at the garden, Ana still there: Check out, on the event's page and on Home's card,
+    opens her code first, who to show it to, and Check out below it. Close keeps her in; a
+    scan, then Check out in the dialog, mints her tokens."""
+    from playwright.sync_api import expect
+    from tests.test_auto_checkout import _on_his_phone
+    from tests.conftest import leader_saw
+
+    rosa, ev, ana, ana_u = _setup(register, expected_minutes=180)
+    rosa_u = rosa.get("/api/me").json()
+    pid = _self_in(ana, ev)
+    _here_for(90, ev["id"], ana_u["id"])
+    _on_his_phone(phone, ana, ana.headers["Authorization"].split()[1])
+    dialog = phone.locator("dialog.code-first")
+    out = phone.get_by_role("button", name="Check out", exact=True)
+
+    phone.goto(f"/#/events/{ev['id']}")
+    out.click()
+    expect(dialog).to_contain_text("rosa hasn't scanned you yet")
+    expect(dialog).to_contain_text("Show this before you go: their scan verifies your hours and releases your tokens.")
+    expect(dialog.locator("img[src^='blob:']")).to_be_visible()
+    expect(dialog).to_contain_text("ana")
+    assert _part(pid)["checked_out_at"] is None           # opened, not checked out
+    dialog.get_by_role("button", name="Close").click()
+    expect(dialog).to_have_count(0)
+    assert _part(pid)["checked_out_at"] is None
+
+    phone.goto("/#/")                                     # Home's card, the same
+    out.first.click()
+    expect(dialog).to_contain_text("rosa hasn't scanned you yet")
+    leader_saw(ev["id"], rosa_u, ana_u)                   # Rosa scans her, as the dialog is open
+    dialog.get_by_role("button", name="Check out").click()
+    expect(phone.locator("#toast")).to_contain_text("＋2 tokens")
+    assert _part(pid)["tokens_awarded"] == 2 and _balance(ana_u["id"]) == 2
+
+
+def test_check_out_opens_no_code_when_a_leader_scanned_her_since_the_screen_was_drawn(register, phone):
+    from playwright.sync_api import expect
+    from tests.test_auto_checkout import _on_his_phone
+    from tests.conftest import leader_saw
+
+    rosa, ev, ana, ana_u = _setup(register, expected_minutes=180)
+    pid = _self_in(ana, ev)
+    _here_for(90, ev["id"], ana_u["id"])
+    _on_his_phone(phone, ana, ana.headers["Authorization"].split()[1])
+    phone.goto(f"/#/events/{ev['id']}")
+    expect(phone.get_by_role("button", name="Check out", exact=True)).to_be_visible()
+    leader_saw(ev["id"], rosa.get("/api/me").json(), ana_u)
+    phone.get_by_role("button", name="Check out", exact=True).click()
+    expect(phone.locator("#toast")).to_contain_text("＋2 tokens")
+    assert phone.locator("dialog.code-first").count() == 0
+    assert _part(pid)["tokens_awarded"] == 2
+
+
+def test_the_check_in_screens_check_out_opens_her_code_first_too(register, phone):
+    from playwright.sync_api import expect
+    from tests.test_auto_checkout import _on_his_phone
+
+    rosa, ev, ana, ana_u = _setup(register, expected_minutes=180)
+    pid = _self_in(ana, ev)
+    _on_his_phone(phone, ana, ana.headers["Authorization"].split()[1])
+    phone.goto(f"/#/events/{ev['id']}/checkin")
+    phone.get_by_role("button", name="Check out", exact=True).click()
+    dialog = phone.locator("dialog.code-first")
+    expect(dialog).to_contain_text("rosa hasn't scanned you yet")
+    assert _part(pid)["checked_out_at"] is None
+    dialog.get_by_role("button", name="Check out").click()
+    expect(phone.locator("#view")).to_contain_text("Checked out. Thanks for showing up!")
+    assert _part(pid)["checked_out_at"] is not None

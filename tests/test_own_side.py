@@ -279,7 +279,9 @@ def test_my_service_prints_as_the_record_the_name_and_every_event_and_nothing_el
     phone.emulate_media(media="print")
     lines = [ln.strip() for ln in phone.locator("body").inner_text().splitlines() if ln.strip()]
     assert lines[:2] == ["Ken Okafor", "MY SERVICE"], lines
-    events, tail = lines[2:2 + 4 * 6], lines[2 + 4 * 6:]
+    # The hours served in all come first, under MY SERVICE, for whoever adds them up for a form.
+    assert lines[2] == "⏱ 12h 8m served, 12h 8m of it verified by a leader's scan", lines
+    events, tail = lines[3:3 + 4 * 6], lines[3 + 4 * 6:]
     for i, title in enumerate(reversed(titles)):            # newest first, as on the screen
         title_line, when, times, served, verified, led = events[6 * i:6 * i + 6]
         assert title_line == title, lines
@@ -288,11 +290,12 @@ def test_my_service_prints_as_the_record_the_name_and_every_event_and_nothing_el
         assert served == "3h 2m of service · ＋3 🪙", served
         assert re.fullmatch(r"✓ Verified by Rosa Delgado's scan at .+", verified), verified
         assert led == "Organized by Rosa Delgado", led
-    assert tail[:5] == ["For a leader of an event above to sign:", "Name", "Phone", "Signature", "Date"], tail
+    # Every event is verified, so there is no line to sign.
     assert re.fullmatch(rf"Ken Okafor's page, open to anyone, with their hours served at events and verified: 127\.0\.0\.1:\d+/#/u/{_me['id']}",
-                        tail[5]), tail
-    assert re.fullmatch(r"Active Impact · 127\.0\.0\.1:\d+ · printed \w{3}, \w{3} \d{1,2}, \d{4}", tail[6]), tail
-    assert len(tail) == 7, tail
+                        tail[0]), tail
+    assert re.fullmatch(r"Active Impact · 127\.0\.0\.1:\d+ · printed \w{3}, \w{3} \d{1,2}, \d{4}", tail[1]), tail
+    assert len(tail) == 2, tail
+    assert not any("to sign" in ln for ln in lines), lines
     for word in ("Create an account", "Print", "Show all", "Home", "Wallet", "My log", "Kept on"):
         assert not any(word in ln for ln in lines), (word, lines)
 

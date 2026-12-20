@@ -14,6 +14,7 @@ import { recordStrip, recordFeed } from './records.js';
 import { activityCard } from './social.js';
 import { scanQR, parseScan } from '../scan.js';
 import { nameFirst } from '../name.js';
+import { codeFirst } from '../codefirst.js';
 import { refresh, refreshMe } from '../app.js';
 
 // ---- shared helpers ---------------------------------------------------------
@@ -169,9 +170,12 @@ function actionEl(evt, onDone, { stopNav = false } = {}) {
       guard(e);
       btn.disabled = true;
       try {
+        // Her code first, where no leader has scanned her (codefirst.js).
+        if (!(await codeFirst(evt.id))) { btn.disabled = false; return; }
         const row = await api(`/participations/${evt.my_open_participation.id}/checkout`, { method: 'POST' });
         const n = row && row.tokens_awarded != null ? row.tokens_awarded : 0;
-        toast(n > 0 || row.tokens_held > 0 ? `🎉 ${fmtEarned(row)}` : 'Checked out. Thanks!');
+        toast(row.tokens_held > 0 ? `Checked out: ${fmtDuration(row.minutes)}, ${fmtEarned(row)}`
+          : n > 0 ? `🎉 ${fmtEarned(row)}` : 'Checked out. Thanks!');
         onDone();
       } catch (err) { btn.disabled = false; toastErr(err); }
     };
@@ -924,14 +928,14 @@ function myCodeCard(eventId) {
 function sayCodeIsFor(det, held, open, leads, unverified) {
   const arriving = 'Hold this up for someone arriving: scanning it checks you both in. You can print it and pin it up instead.';
   const [note, use] = held
-    ? [`${fmtEarned({ tokens_held: held, leads })}.`, leads
+    ? [leads ? `${fmtEarned({ tokens_held: held, leads })}.` : 'Your hours here are not yet verified.', leads
       ? 'Your scan of anyone who came releases them, or another leader\'s scan of this code.'
-      : 'Hold this up for a leader of this event: their scan releases your tokens.']
+      : 'Hold this up for a leader of this event: their scan verifies your hours and releases your tokens.']
     : open && !open.backed
       ? [showCode(open), leads ? arriving
-        : 'Hold this up for a leader of this event so your hours earn tokens, or for someone arriving: scanning it checks you both in. You can print it and pin it up instead.']
+        : 'Hold this up for a leader of this event to verify your hours and release your tokens, or for someone arriving: scanning it checks you both in. You can print it and pin it up instead.']
       : unverified
-        ? ['Your hours here are not yet verified.', 'Hold this up for a leader of this event: their scan verifies your hours.']
+        ? ['Your hours here are not yet verified.', 'Hold this up for a leader of this event: their scan verifies your hours and releases your tokens.']
         : ['Not needed to check in yourself. At the event, someone arriving can scan it to check in with you.', arriving];
   det.querySelector('.summary-note').textContent = note;
   det.querySelector('.code-for').textContent = use;
@@ -1250,7 +1254,7 @@ function rosterRow(r, day, onDone) {
       co.disabled = true;
       try {
         const out = await api(`/participations/${r.id}/checkout`, { method: 'POST' });
-        toast(`🎉 ${fmtEarned(out || {})}`);
+        toast(`🎉 ${fmtEarned(out || {}, { you: false })}`);
         await refreshMe();
         await onDone();
       } catch (e) { co.disabled = false; toastErr(e); }

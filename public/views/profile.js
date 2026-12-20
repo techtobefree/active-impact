@@ -2,7 +2,7 @@
 import { api, currentUser, getToken, setSession, clearSession, clearReturn } from '../api.js';
 import {
   el, esc, mount, addForm, avatarEl, spinner, toast, toastErr,
-  fmtDate, fmtAt, fmtDuration, fmtPhone, heldFor, nameProblem, emptyState, errMessage, isStandalone, doInstall, TOKEN_RULE, boxId,
+  fmtDate, fmtAt, fmtDuration, fmtPhone, heldFor, servedLines, nameProblem, emptyState, errMessage, isStandalone, doInstall, TOKEN_RULE, boxId,
   printedFrom, keptThere,
 } from '../ui.js';
 import { refresh, refreshMe } from '../app.js';
@@ -53,13 +53,30 @@ const logHoursLink = () => el('<a class="act ghost block screen-only" href="#/ho
 // first, the newest few and the rest a tap away (.rest, style.css), so the rest of Me stays
 // near; hours logged elsewhere (GET /me/hours) are cards among them, by their day. Printed, by
 // its Print button or the browser's own Print, it is the person's record: their name and every
-// entry, all of them; then, where an event of ours is on it, lines for its leader to sign, as a
-// court's or a school's form asks, and the address of their page, open to anyone, with the hours
+// entry, all of them, under their name the hours served in all (serviceTotal), and under each event no
+// leader's scan has verified, lines for a leader of it to sign, as a court's or a school's form
+// has one for each activity; then the address of their page, open to anyone, with the hours
 // served at events to check the paper against, which says hours served elsewhere are on no page
 // (their supervisor's confirmation, on their card, already signs for them: human's walk as Jess,
 // 12-20); and where it comes from (printedFrom); nothing else (style.css, printing: what is marked
 // on-print stays). A `sample` links to no event and no page.
 const SERVICE_SHOWN = 3;
+// The total under My service, the paper's first line for whoever adds hours up for a form: time
+// served at events (the rows of a check-out) and of it what a leader's scan verified, as a
+// page's own line says it (servedLines), and where hours were served elsewhere, theirs.
+function serviceTotal(rows, hours) {
+  const done = rows.filter((p) => p.checked_out_at);
+  const sum = (list, f) => list.reduce((n, x) => n + f(x), 0);
+  const lines = servedLines({
+    m: sum(done, (p) => p.minutes || 0),
+    v: sum(done.filter((p) => p.verified_by), (p) => p.minutes || 0),
+    elsewhere: hours.length ? {
+      m: sum(hours, (h) => (h.confirmed ? h.confirmed.minutes : h.minutes)),
+      c: sum(hours.filter((h) => h.confirmed), (h) => h.confirmed.minutes),
+    } : null,
+  });
+  return el(`<div class="small service-total on-print">${lines.map((l) => `<div>${esc(l)}</div>`).join('')}</div>`);
+}
 const label = () => el('<div class="section-label on-print">My service</div>');
 function serviceRecord(rows, me, { sample = false, hours = [] } = {}) {
   const events = new Map();
@@ -72,7 +89,7 @@ function serviceRecord(rows, me, { sample = false, hours = [] } = {}) {
     .concat(hours.map((h) => [Date.parse(h.served_on + 'T12:00'), hoursCard(h, sample)]));
   const cards = dated.sort((a, b) => b[0] - a[0]).map(([, card]) => card);
   for (const card of cards.slice(SERVICE_SHOWN)) card.classList.add('rest');
-  const out = [el(`<h1 class="print-only on-print">${esc(me.display_name)}</h1>`), label(), ...cards];
+  const out = [el(`<h1 class="print-only on-print">${esc(me.display_name)}</h1>`), label(), serviceTotal(rows, hours), ...cards];
   if (cards.length > SERVICE_SHOWN) {
     const more = el(`<button class="act ghost block">Show all ${cards.length}</button>`);
     more.onclick = () => { for (const card of cards) card.classList.remove('rest'); more.remove(); };
@@ -80,13 +97,8 @@ function serviceRecord(rows, me, { sample = false, hours = [] } = {}) {
   }
   const print = el('<button class="act ghost block">🖨 Print or save as PDF</button>');
   print.onclick = () => window.print();
-  const blank = (...words) => `<div>${words.map((w) => `<span>${w}</span><span class="blank"></span>`).join('')}</div>`;
   if (!sample) out.push(logHoursLink());
   out.push(print);
-  if (events.size) {
-    out.push(el(`<div class="print-only on-print signed-by small">
-      <p>For a leader of an event above to sign:</p>${blank('Name', 'Phone')}${blank('Signature', 'Date')}</div>`));
-  }
   if (events.size && !sample) {
     out.push(el(`<p class="print-only on-print small">${esc(me.display_name)}'s page, open to anyone, with their
       hours served at events and verified: ${esc(`${location.host}/#/u/${me.id}`)}</p>`));
@@ -124,12 +136,22 @@ function serviceCard({ event, leaders, checkIns }, myId, sample) {
     const times = p.checked_out_at
       ? `Checked in ${at(p.checked_in_at)}, checked out ${at(p.checked_out_at)}${how}`
       : `Checked in ${at(p.checked_in_at)}, still here`;
+    // Tokens held are not the paper's: its unverified line says what waits. Where she leads the
+    // event, on the screen, what waits for her own scan.
+    const tokens = p.tokens_held > 0
+      ? (p.leads ? `<span class="screen-only"> · ${esc(`${p.tokens_held} 🪙 wait ${heldFor(p)}`)}</span>` : '')
+      : ` · ＋${esc(p.tokens_awarded)} 🪙`;
     const served = p.checked_out_at
-      ? `<div class="small"><strong>${esc(fmtDuration(p.minutes))} of service</strong> · ${p.tokens_held > 0 ? esc(`${p.tokens_held} 🪙 wait ${heldFor(p)}`) : `＋${esc(p.tokens_awarded)} 🪙`}</div>`
+      ? `<div class="small"><strong>${esc(fmtDuration(p.minutes))} of service</strong>${tokens}</div>`
       : '';
     return `<div style="margin-top:.3rem"><div class="small">${esc(times)}</div>${served}</div>`;
   }).join('');
   const led = new Intl.ListFormat('en').format(leaders.map((l) => l.display_name));
+  const blank = (...words) => `<div>${words.map((w) => `<span>${w}</span><span class="blank"></span>`).join('')}</div>`;
+  // Under each event no leader's scan has verified, a line for one to sign for it, as her form's
+  // own has one for each activity (print only).
+  const signs = checkIns[0].verified_by ? '' : `<div class="print-only on-print signed-by small">
+      <p>${esc(`For a leader of ${event.project_title} (${led}) to sign:`)}</p>${blank('Name', 'Phone')}${blank('Signature', 'Date')}</div>`;
   return el(`<div class="card on-print">
     <h3 style="margin:0 0 .2rem">${sample ? esc(event.project_title)
       : `<a href="#/events/${esc(event.id)}">${esc(event.project_title)}</a>`}</h3>
@@ -137,7 +159,7 @@ function serviceCard({ event, leaders, checkIns }, myId, sample) {
     ${each}
     <div class="small" style="margin-top:.3rem">${checkIns[0].verified_by
       ? esc(verifiedLine(checkIns[0].verified_by, myId, day)) : unverifiedLine(event, checkIns[0].leads, sample)}</div>
-    <div class="small muted">Organized by ${esc(led)}</div>
+    <div class="small muted">Organized by ${esc(led)}</div>${signs}
   </div>`);
 }
 
@@ -241,8 +263,7 @@ export async function userView(id) {
   card.append(el(`<p class="muted" style="margin:0">Joined ${esc(fmtDate(user.created_at))}</p>`));
   // What a leader's scan verified, where they served; what they gave, where their offers were
   // claimed (free ones too: T5, a giver's return is this public tally).
-  const served = `⏱ ${fmtDuration(user.minutes_volunteered)} served` + (user.minutes_volunteered
-    ? `, ${fmtDuration(user.minutes_verified)} of it verified by a leader's scan` : '');
+  const [served] = servedLines({ m: user.minutes_volunteered, v: user.minutes_verified });
   card.append(el(
     `<div class="row wrap muted">${esc(served)} · ` +
     `🪙 ${esc(user.tokens_earned)} earned · 📋 ${esc(user.projects_joined)} projects` +
