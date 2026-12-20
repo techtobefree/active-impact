@@ -55,7 +55,7 @@ def test_a_first_visit_before_any_project_says_what_the_app_does(phone):
     empty = phone.locator(".empty")
     for says in ["Organizers post a service project with a time and place.",
                  "Volunteers RSVP, check in at the site by QR code",
-                 "hours on a record they can print",
+                 "hours on a record they can print, with hours they serve elsewhere, confirmed by a supervisor's tap.",
                  "No projects yet. Post the first one."]:
         expect(empty).to_contain_text(says)
 

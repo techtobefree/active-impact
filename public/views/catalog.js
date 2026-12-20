@@ -2,7 +2,7 @@
 import { api, apiBlobURL, currentUser } from '../api.js';
 import {
   el, esc, mount, clear, spinner, emptyState, statusPill, fmtDate, fmtDateTime, fmtAt,
-  addForm, imagesStrip, toast, toastErr, errMessage, pressed, localDT, shareButton,
+  addForm, imagesStrip, toast, toastErr, errMessage, pressed, localDT, shareButton, keptHere,
 } from '../ui.js';
 import { refresh, refreshMe } from '../app.js';
 import { phoneCard } from './social.js';
@@ -25,8 +25,9 @@ function priceEl(item) {
   return el('<span class="pill amber">need</span>');
 }
 
+// How many are left to claim, as a neighbor reads it (human's walk as Rosa, 12-20: "×6" said nothing).
 function quantityTag(item) {
-  return item.quantity != null ? el(`<span class="tag">${esc('×' + item.quantity)}</span>`) : null;
+  return item.quantity != null ? el(`<span class="tag">${esc(`${item.quantity} left`)}</span>`) : null;
 }
 
 // Open until, for an offer its giver bound by a time: its time alone when it is today.
@@ -296,6 +297,9 @@ export async function detailView(id) {
   head.append(imagesStrip('catalog_item', Number(id), detail.image_ids, { canEdit: isPoster, onChange: refresh, primaryId: detail.cover_image_id }));
   // Her first claimers are her own people: the shop's page, her church group, the neighbors.
   if (detail.status === 'active') head.append(shareButton(detail.title, location.origin + '/#/catalog/' + id, 'act block'));
+  // A guest who posted it, told as it posts that only this phone can edit or close it (Rosa's
+  // shop's tablet, then her phone at home: human's walk, 12-20).
+  if (isPoster) head.append(keptHere('Only this phone or browser can edit or close this listing.'));
   wrap.append(head);
 
   if (isPoster) {

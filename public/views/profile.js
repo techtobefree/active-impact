@@ -2,7 +2,7 @@
 import { api, currentUser, getToken, setSession, clearSession, clearReturn } from '../api.js';
 import {
   el, esc, mount, addForm, avatarEl, spinner, toast, toastErr,
-  fmtDate, fmtAt, fmtDuration, heldFor, nameProblem, emptyState, errMessage, isStandalone, doInstall, TOKEN_RULE, boxId,
+  fmtDate, fmtAt, fmtDuration, fmtPhone, heldFor, nameProblem, emptyState, errMessage, isStandalone, doInstall, TOKEN_RULE, boxId,
   printedFrom, keptThere,
 } from '../ui.js';
 import { refresh, refreshMe } from '../app.js';
@@ -27,15 +27,15 @@ function myLogSection() {
 // "My service": under my name, each event I served at (GET /me/participations), so one
 // screen has my name and what I did, to hold up, screenshot or print for whoever needs the
 // hours. Its times, hours and tokens are the roster's and the wallet's own (the same
-// participation rows). Nothing of it until I have checked in somewhere: a way to a sample
-// of it instead (#/me/sample), and for a guest where service from another device is
-// (keptThere).
+// participation rows). Nothing of it until I have checked in somewhere or logged hours served
+// elsewhere: what goes here, a way to a sample of it (#/me/sample) and the way to log, and for a
+// guest where service from another device is (keptThere).
 function myServiceSection(me) {
   const wrap = el('<div class="stack service"></div>');
   Promise.all([api('/me/participations'), api('/me/hours')]).then(([rows, hours]) => {
     if (!rows.length && !hours.length) {
-      const none = el(`<p class="small muted">Your hours show here once you check in at an event, on a record
-        you can print. <a href="#/me/sample">See a sample record</a></p>`);
+      const none = el(`<p class="small muted">Your hours show here, on a record you can print, once you check
+        in at an event or log hours you served elsewhere. <a href="#/me/sample">See a sample record</a></p>`);
       wrap.replaceWith(none, logHoursLink(), keptThere());
       return;
     }
@@ -51,11 +51,14 @@ const logHoursLink = () => el('<a class="act ghost block screen-only" href="#/ho
 
 // The record, from rows as GET /me/participations gives them: a card an event, newest
 // first, the newest few and the rest a tap away (.rest, style.css), so the rest of Me stays
-// near; hours logged elsewhere (GET /me/hours) are cards among them, by their day. Printed, by its Print button or the browser's own Print, it is the person's record:
-// their name and every event, all of them, then lines for a leader to sign, as a court's or
-// a school's form asks, the address of their page, open to anyone, with the hours served to
-// check the paper against, and where it comes from (printedFrom); nothing else (style.css,
-// printing: what is marked on-print stays). A `sample` links to no event and no page.
+// near; hours logged elsewhere (GET /me/hours) are cards among them, by their day. Printed, by
+// its Print button or the browser's own Print, it is the person's record: their name and every
+// entry, all of them; then, where an event of ours is on it, lines for its leader to sign, as a
+// court's or a school's form asks, and the address of their page, open to anyone, with the hours
+// served at events to check the paper against, which says hours served elsewhere are on no page
+// (their supervisor's confirmation, on their card, already signs for them: human's walk as Jess,
+// 12-20); and where it comes from (printedFrom); nothing else (style.css, printing: what is marked
+// on-print stays). A `sample` links to no event and no page.
 const SERVICE_SHOWN = 3;
 const label = () => el('<div class="section-label on-print">My service</div>');
 function serviceRecord(rows, me, { sample = false, hours = [] } = {}) {
@@ -79,11 +82,18 @@ function serviceRecord(rows, me, { sample = false, hours = [] } = {}) {
   print.onclick = () => window.print();
   const blank = (...words) => `<div>${words.map((w) => `<span>${w}</span><span class="blank"></span>`).join('')}</div>`;
   if (!sample) out.push(logHoursLink());
-  out.push(print, el(`<div class="print-only on-print signed-by small">
-    <p>For a leader of this service to sign:</p>${blank('Name', 'Phone')}${blank('Signature', 'Date')}</div>`));
-  if (!sample) {
+  out.push(print);
+  if (events.size) {
+    out.push(el(`<div class="print-only on-print signed-by small">
+      <p>For a leader of an event above to sign:</p>${blank('Name', 'Phone')}${blank('Signature', 'Date')}</div>`));
+  }
+  if (events.size && !sample) {
     out.push(el(`<p class="print-only on-print small">${esc(me.display_name)}'s page, open to anyone, with their
       hours served at events and verified: ${esc(`${location.host}/#/u/${me.id}`)}</p>`));
+    if (hours.length) {
+      out.push(el(`<p class="print-only on-print small">Hours served elsewhere are on no page: whoever confirmed
+        them is named above, with their phone.</p>`));
+    }
   }
   out.push(printedFrom());
   return out;
@@ -132,18 +142,21 @@ function serviceCard({ event, leaders, checkIns }, myId, sample) {
 }
 
 // One entry of hours served elsewhere: where, the day, what was done, the time, and who
-// confirmed it with their title and phone, for whoever accepts the hours to check with them;
-// until then whom it waits on and, on the screen alone, the ways to send them the link or
-// take the entry back. A sample's has no links to follow.
+// confirmed it with their title and phone, for whoever accepts the hours to check with them,
+// and the hours as they confirmed them, beside the person's own where those differ; until then
+// whom it waits on and, on the screen alone, the ways to send them the link or take the entry
+// back. A sample's has no links to follow.
 function hoursCard(h, sample) {
   const c = h.confirmed;
-  const status = c ? `✓ Confirmed by ${[c.name, c.title, c.organization, c.phone].join(', ')}, on ${fmtDate(c.at)}`
+  const status = c ? `✓ Confirmed by ${[c.name, c.title, c.organization, fmtPhone(c.phone)].join(', ')}, on ${fmtDate(c.at)}`
     : `Not yet confirmed by ${h.supervisor}`;
+  const served = fmtDuration(c ? c.minutes : h.minutes);
+  const logged = c && c.minutes !== h.minutes ? ` (logged as ${fmtDuration(h.minutes)})` : '';
   const card = el(`<div class="card on-print">
     <h3 style="margin:0 0 .2rem">${esc(h.organization)}</h3>
     <div class="small muted">🗓 ${esc(dayOf(h.served_on))}</div>
     <div class="small" style="margin-top:.3rem">${esc(h.what)}</div>
-    <div class="small"><strong>${esc(fmtDuration(h.minutes))} of service</strong></div>
+    <div class="small"><strong>${esc(served)} of service</strong>${esc(logged)}</div>
     <div class="small">${esc(status)}</div></div>`);
   if (!c && !sample) {
     const row = el(`<div class="row screen-only" style="margin-top:.3rem"><a class="act grow" href="#/hours/${esc(h.id)}">Send the link</a></div>`);
@@ -183,7 +196,7 @@ export function sampleView() {
   const hours = [{ id: 1, served_on: day.toISOString().slice(0, 10), minutes: 180, organization: 'Public library',
     what: 'Shelved returns and read to kids at story time', supervisor: 'Linda Diaz',
     confirmed: { name: 'Linda Diaz', title: 'Youth Services Librarian', organization: 'Public library',
-      phone: '801-555-0100', at: iso(4, 12, 0) } }];
+      phone: '801-555-0100', minutes: 180, at: iso(4, 12, 0) } }];
   const root = el('<div class="stack"></div>');
   root.append(el(`<div class="card stack on-print"><h1 style="margin:0">A sample record</h1>
     <p style="margin:0">What My service, on Me, shows and prints once you have served, here with made-up events,

@@ -18,7 +18,7 @@ from fastapi.testclient import TestClient
 from app import db
 from app.main import app
 from tests.conftest import _chrome_page, choose_name
-from tests.test_my_service import _service_card
+from tests.test_my_service import _served, _service_card
 from tests.test_plain_words import _phone_guest
 
 LIBRARY = "Salt Lake City Public Library"
@@ -60,6 +60,7 @@ def test_maya_logs_hours_and_her_supervisor_confirms_them_with_a_tap_and_no_acco
     assert done.status_code == 200, done.text
     confirmed = done.json()["confirmed"]
     assert {k: confirmed[k] for k in LINDA} == LINDA and confirmed["at"]
+    assert confirmed["minutes"] == 180            # the hours she logged, as Linda gave none
 
     # On Maya's record, and on the link for whoever opens it again; once only.
     [mine] = maya.get("/api/me/hours").json()
@@ -68,6 +69,23 @@ def test_maya_logs_hours_and_her_supervisor_confirms_them_with_a_tap_and_no_acco
     again = linda.post(f"/api/hours/confirm/{token}", json={**LINDA, "name": "Someone Else"})
     assert again.status_code == 409 and again.json()["detail"] == "already_confirmed"
     assert maya.get("/api/me/hours").json()[0]["confirmed"] == confirmed
+
+
+def test_linda_confirms_the_hours_she_saw_when_maya_logged_more(register):
+    """Human's walk as Linda (12-20): Maya wrote 3h for 2h, and Linda's only answers were
+    confirm or silence. She confirms the hours she saw; Maya's own number is kept beside it."""
+    maya, _me, _ = register("maya", display_name="Maya Torres")
+    entry = _logged(maya).json()
+    link = f"/api/hours/confirm/{entry['confirm_token']}"
+    linda = TestClient(app)
+    for bad in (0, 24 * 60 + 1):
+        r = linda.post(link, json={**LINDA, "minutes": bad})
+        assert r.status_code == 422, (bad, r.text)
+    done = linda.post(link, json={**LINDA, "minutes": 120})
+    assert done.status_code == 200, done.text
+    assert (done.json()["minutes"], done.json()["confirmed"]["minutes"]) == (180, 120)
+    [mine] = maya.get("/api/me/hours").json()
+    assert (mine["minutes"], mine["confirmed"]["minutes"]) == (180, 120)
 
 
 def test_no_one_confirms_their_own_hours(register):
@@ -209,3 +227,77 @@ def test_maya_logs_on_my_service_sends_the_link_and_linda_confirms_on_her_phone(
     assert lines[6].startswith("✓ Confirmed by Linda Diaz, Youth Services Librarian"), lines
     for word in ("Log hours", "Send the link", "Delete", "Print"):
         assert not any(word in ln for ln in lines), (word, lines)
+
+
+PANTRY = "Westside Food Pantry"
+
+
+def test_jess_logs_pantry_hours_linda_confirms_two_of_three_and_the_paper_holds(register, live_server, phone):
+    """Human's walk as Jess, a student whose adviser counts hours, and Linda, the pantry's
+    coordinator (12-20). Me says before any entry that hours served elsewhere go there too; a
+    phone typed as bare digits reads as a phone; Linda confirms the hours she saw, two of the
+    three Jess wrote; and the paper asks no signature under Linda's confirmation and points to
+    no page for hours that are on none, until an event's hours are on it too."""
+    from playwright.sync_api import expect
+
+    jess, me = _phone_guest(phone)
+    choose_name(phone, "Jess Ortiz")
+    phone.goto("/#/me")
+    expect(phone.locator("#view")).to_contain_text(
+        "Your hours show here, on a record you can print, once you check in at an event or log hours "
+        "you served elsewhere.")
+    phone.get_by_role("link", name="＋ Log hours served elsewhere").click()
+    phone.get_by_label("Where you served").fill(PANTRY)
+    phone.get_by_label("What you did").fill("Sorted cans and stocked shelves")
+    phone.get_by_label("Hours").fill("3")
+    phone.get_by_label("Your supervisor there").fill("Linda Park")
+    phone.get_by_label("Their email or phone").fill("5155550142")
+    phone.get_by_role("button", name="Save, then send the link").click()
+    text = phone.get_by_role("link", name="💬 Text it to 515-555-0142")
+    expect(text).to_have_attribute("href", re.compile(r"^sms:5155550142\?"))
+    link = phone.locator("#view input.link").input_value()
+
+    with _chrome_page(live_server, "", viewport={"width": 390, "height": 844}, is_mobile=True,
+                      has_touch=True) as linda:
+        linda.goto("/#" + link.split("/#", 1)[1])
+        hours = linda.get_by_label("Hours")
+        expect(hours).to_have_value("3")
+        hours.fill("2")
+        linda.get_by_label("Your title").fill("Volunteer coordinator")
+        linda.get_by_label("Your phone").fill("5155550142")
+        linda.get_by_role("button", name="✓ Confirm these hours").click()
+        expect(linda.locator("#view")).to_contain_text("Confirmed. Thank you, Linda Park.")
+
+    phone.goto("/#/")
+    phone.goto("/#/me")
+    card = _service_card(phone)
+    expect(card).to_contain_text("2h of service (logged as 3h)")
+    expect(card).to_contain_text(
+        f"✓ Confirmed by Linda Park, Volunteer coordinator, {PANTRY}, 515-555-0142, on ")
+
+    def printed():
+        phone.emulate_media(media="print")
+        lines = [ln.strip() for ln in phone.locator("body").inner_text().splitlines() if ln.strip()]
+        phone.emulate_media(media="screen")
+        return lines
+
+    # Hours served elsewhere alone: nothing left blank to sign, and no page that holds none of them.
+    lines = printed()
+    assert lines[-2].startswith("✓ Confirmed by Linda Park"), lines
+    assert lines[-1].startswith("Active Impact · "), lines
+    assert not any("to sign" in ln or "open to anyone" in ln for ln in lines), lines
+
+    # An event of ours on it too: lines for its leader to sign, and her page for its hours,
+    # which says those served elsewhere are not on it.
+    rosa, _r, _ = register("rosa", display_name="Rosa Delgado")
+    _served(rosa, jess)
+    phone.goto("/#/")
+    phone.goto("/#/me")
+    expect(phone.locator("#view .service .card")).to_have_count(2)
+    lines = printed()
+    tail = lines[lines.index("For a leader of an event above to sign:"):]
+    assert tail[1:5] == ["Name", "Phone", "Signature", "Date"], tail
+    assert re.fullmatch(rf"Jess Ortiz's page, open to anyone, with their hours served at events and verified: "
+                        rf"127\.0\.0\.1:\d+/#/u/{me['id']}", tail[5]), tail
+    assert tail[6] == ("Hours served elsewhere are on no page: whoever confirmed them is named above, "
+                       "with their phone."), tail

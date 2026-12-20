@@ -617,6 +617,7 @@ class LoggedHours(Base):
     supervisor_contact: Mapped[str] = mapped_column(Text, nullable=False)  # an email or a phone; the owner's eyes only
     confirm_token: Mapped[str] = mapped_column(Text, nullable=False, unique=True)  # secrets.token_urlsafe(18)
     confirmed_at: Mapped[datetime | None] = mapped_column(TS)
+    confirmed_minutes: Mapped[int | None] = mapped_column(Integer)  # the hours the supervisor confirmed; minutes stays the person's
     confirmer_name: Mapped[str | None] = mapped_column(Text)
     confirmer_title: Mapped[str | None] = mapped_column(Text)
     confirmer_organization: Mapped[str | None] = mapped_column(Text)
@@ -625,5 +626,6 @@ class LoggedHours(Base):
     created_at: Mapped[datetime] = mapped_column(TS, nullable=False, server_default=func.now())
     __table_args__ = (
         CheckConstraint("minutes BETWEEN 1 AND 1440", name="minutes_in_a_day"),
+        CheckConstraint("confirmed_minutes BETWEEN 1 AND 1440", name="confirmed_minutes_in_a_day"),
         Index("idx_logged_hours_user", "user_id", text("served_on DESC")),
     )

@@ -3,9 +3,9 @@
 A person logs service done where no event of ours is (a library, a school): the day, the
 hours, what they did, and who supervised them there with an email or a phone. They send that
 person the link (their own text or mail, from My service: the app mails no one), and the
-supervisor opens it, needing no account, and confirms once with their name, title,
-organization and phone, which the person's record then shows, for whoever accepts the hours
-to check with them. The person's own record only, on no public page, and no tokens: those
+supervisor opens it, needing no account, and confirms once the hours they saw (the person's,
+or fewer or more), with their name, title, organization and phone, which the person's record
+then shows, for whoever accepts the hours to check with them. The person's own record only, on no public page, and no tokens: those
 stay a leader's scan at an event (prime 12-14).
 
 See docs/design/API.md § Logged hours.
@@ -61,9 +61,7 @@ class HoursIn(BaseModel):
     @field_validator("minutes")
     @classmethod
     def _v_minutes(cls, v: int) -> int:
-        if not (1 <= v <= 24 * 60):
-            raise ValueError("hours must be more than 0 and at most 24")
-        return v
+        return _in_a_day(v)
 
     @field_validator("organization")
     @classmethod
@@ -89,11 +87,23 @@ class HoursIn(BaseModel):
         return v
 
 
+def _in_a_day(v: int) -> int:
+    if not (1 <= v <= 24 * 60):
+        raise ValueError("hours must be more than 0 and at most 24")
+    return v
+
+
 class ConfirmIn(BaseModel):
     name: str
     title: str
     organization: str
     phone: str
+    minutes: int | None = None   # the hours they saw; none: the hours as logged
+
+    @field_validator("minutes")
+    @classmethod
+    def _v_minutes(cls, v: int | None) -> int | None:
+        return v if v is None else _in_a_day(v)
 
     @field_validator("name")
     @classmethod
@@ -122,7 +132,8 @@ class ConfirmIn(BaseModel):
 def _confirmed(r: dict) -> dict | None:
     return r["confirmed_at"] and {"name": r["confirmer_name"], "title": r["confirmer_title"],
                                   "organization": r["confirmer_organization"],
-                                  "phone": r["confirmer_phone"], "at": r["confirmed_at"]}
+                                  "phone": r["confirmer_phone"], "minutes": r["confirmed_minutes"],
+                                  "at": r["confirmed_at"]}
 
 
 def _mine(r: dict) -> dict:
@@ -200,18 +211,20 @@ def confirm_view(token: str, authorization: str | None = Header(default=None)):
 
 @router.post("/hours/confirm/{token}")
 def confirm(token: str, body: ConfirmIn, authorization: str | None = Header(default=None)):
-    """Confirm, once, as the supervisor. 403 own_hours from the owner's own session;
-    409 already_confirmed after the first."""
+    """Confirm, once, as the supervisor, the hours they saw (none given: as logged).
+    403 own_hours from the owner's own session; 409 already_confirmed after the first."""
     r = _by_token(token)
     viewer = _viewer(authorization)
     if viewer and viewer["id"] == r["user_id"]:
         raise api_error(403, "own_hours")
     with db.tx() as c:
         done = c.execute(
-            "UPDATE logged_hours SET confirmed_at = now(), confirmer_name = %s, confirmer_title = %s, "
-            "confirmer_organization = %s, confirmer_phone = %s, confirmer_user_id = %s "
+            "UPDATE logged_hours SET confirmed_at = now(), confirmed_minutes = COALESCE(%s, minutes), "
+            "confirmer_name = %s, confirmer_title = %s, confirmer_organization = %s, "
+            "confirmer_phone = %s, confirmer_user_id = %s "
             "WHERE id = %s AND confirmed_at IS NULL RETURNING *",
-            (body.name, body.title, body.organization, body.phone, viewer and viewer["id"], r["id"]),
+            (body.minutes, body.name, body.title, body.organization, body.phone,
+             viewer and viewer["id"], r["id"]),
         ).fetchone()
     if not done:
         raise api_error(409, "already_confirmed")

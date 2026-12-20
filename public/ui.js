@@ -55,6 +55,14 @@ export const CHECKIN_CLOSED = 'This event is over, so check-in is closed.';
 // ---- a person's name ----
 // At most 60 characters, as the server takes it (users.MeUpdate): what is wrong, or null.
 export const nameProblem = (v) => ([...v.trim()].length > 60 ? 'At most 60 characters.' : null);
+// A phone typed as a US one is, bare digits included, reads as one: 5155550142 is 515-555-0142,
+// as the sample record's 801-555-0100. Any other way (a +44 number, an extension) is shown as
+// typed, and what was typed is what is kept.
+const US_PHONE = /^(?:\+?1[\s.-]?)?\(?(\d{3})\)?[\s.-]?(\d{3})[\s.-]?(\d{4})$/;
+export function fmtPhone(v) {
+  const m = US_PHONE.exec(String(v).trim());
+  return m ? `${m[1]}-${m[2]}-${m[3]}` : v;
+}
 export function fmtDuration(mins) {
   if (mins == null) return '';
   const h = Math.floor(mins / 60), m = mins % 60;
@@ -168,13 +176,14 @@ window.addEventListener('beforeprint', () => {
 // ---- a guest is this browser ----
 // A guest is one browser (SERVICE_LOG.md D2): what it does is kept there only, until an
 // account brings it to the person's other phones and computers. Said where that bites, under
-// a guest's ✓ Going (once a screen: on a list, the first card with one, style.css) and beside
-// a guest's hours and tokens at check-out, a tap from the account card (on Me, right under the
+// a guest's ✓ Going (once a screen: on a list, the first card with one, style.css), beside
+// a guest's hours and tokens at check-out, and on what a guest posted, where they manage it
+// (`lead`: only this phone can edit it), a tap from the account card (on Me, right under the
 // name). Nothing for someone signed in.
-export function keptHere() {
+export function keptHere(lead = 'Kept on this phone or browser only.') {
   const me = currentUser();
   if (!me || me.is_guest !== true) return document.createDocumentFragment();
-  const line = el('<p class="small muted kept-here">Kept on this phone or browser only. '
+  const line = el(`<p class="small muted kept-here">${esc(lead)} `
     + '<a href="#/me">Create an account</a> to have it on your other phones and computers.</p>');
   line.querySelector('a').onclick = (e) => e.stopPropagation();   // inside a card that is a link
   return line;

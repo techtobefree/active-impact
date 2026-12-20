@@ -584,8 +584,9 @@ CREATE TRIGGER rsvps_notify_roster AFTER INSERT OR UPDATE OR DELETE
 `logged_hours` (migration 0024) is service done where no event of ours is, a library say:
 `user_id, served_on` (a plain date), `minutes, organization, what, supervisor, supervisor_contact`
 (an email or a phone), `confirm_token` (the link's secret, unique), `created_at`, and once
-confirmed `confirmed_at, confirmer_name, confirmer_title, confirmer_organization, confirmer_phone`
-and `confirmer_user_id` (the confirming phone's guest, if the app had met it, kept to see whether
+confirmed `confirmed_at, confirmed_minutes` (the hours the supervisor saw, which may differ from the
+person's own `minutes`, kept as typed: migration 0026), `confirmer_name, confirmer_title,
+confirmer_organization, confirmer_phone` and `confirmer_user_id` (the confirming phone's guest, if the app had met it, kept to see whether
 confirmers come back and post). The person sends the supervisor the link herself, by her own mail or
 text (the app mails no one); the supervisor confirms once, with no account. It is the person's own
 record: no tokens (a leader's scan at an event is what earns them, prime 12-14), on no public page

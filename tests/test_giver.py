@@ -109,6 +109,7 @@ def test_rosa_posts_her_bread_until_seven_shares_it_and_her_page_says_she_gave(r
     phone.goto("/#/catalog/new")
     phone.get_by_label("Title").fill("Day-old bread and rolls")
     phone.get_by_label("Description").fill("Back door, tonight 6:30 to 7 pm.")
+    phone.get_by_label("Quantity (optional)").fill("6")
     # Two hours from now, as her phone's own clock says it (a datetime-local is local time).
     phone.get_by_label("Open until (optional)").fill(phone.evaluate(
         """() => { const d = new Date(Date.now() + 2 * 3600e3), p = (n) => String(n).padStart(2, '0');
@@ -125,10 +126,36 @@ def test_rosa_posts_her_bread_until_seven_shares_it_and_her_page_says_she_gave(r
     assert timedelta(minutes=118) < row["left"] <= timedelta(minutes=120), row
     expect(phone.get_by_text(re.compile(r"^Open until "))).to_be_visible()
     expect(phone.get_by_role("button", name="Share")).to_be_visible()
+    # Her walk, 12-20: what a neighbor reads is how many are left, and she, a guest, is told
+    # then that only this phone can edit or close it (her shop's tablet, her phone at home).
+    expect(phone.get_by_text("6 left", exact=True)).to_be_visible()
+    expect(phone.get_by_text(
+        "Only this phone or browser can edit or close this listing. Create an account to have it "
+        "on your other phones and computers.")).to_be_visible()
 
     assert ken.post(f"/api/catalog/{item_id}/claim").status_code == 201
+    phone.goto("/#/catalog")
+    expect(phone.locator(f'a[href="#/catalog/{item_id}"]')).to_contain_text("5 left")
     phone.goto(f"/#/u/{me['id']}")
     expect(phone.get_by_text("🎁 1 given")).to_be_visible()
     expect(phone.get_by_role("link", name=re.compile("Day-old bread and rolls"))).to_be_visible()
     # Someone who never served is not told "0m of it verified".
     expect(phone.get_by_text(re.compile("verified"))).to_have_count(0)
+
+
+def test_a_guest_who_posts_a_project_is_told_only_this_phone_can_edit_it(phone):
+    """As Rosa's offer (12-20): a guest's project is theirs on this browser alone until an
+    account brings it to their other phones and computers, said where they manage it."""
+    from playwright.sync_api import expect
+
+    from tests.conftest import choose_name
+    from tests.test_plain_words import _phone_guest
+    from tests.test_rsvp import make_project
+
+    guest, _me = _phone_guest(phone)
+    choose_name(phone, "Rosa's Bakery")
+    project = make_project(guest, title="Bread for the shelter")
+    phone.goto(f"/#/projects/{project['id']}")
+    expect(phone.get_by_text(
+        "Only this phone or browser can edit this project. Create an account to have it on your "
+        "other phones and computers.")).to_be_visible()

@@ -2,7 +2,7 @@
 // where no event of ours is, #/hours/:id is the link to send the supervisor there, and
 // #/confirm/:token is the page that supervisor opens, on their phone, with no account.
 import { api } from '../api.js';
-import { el, esc, mount, addForm, spinner, fmtDate, fmtDuration, emptyState, errMessage } from '../ui.js';
+import { el, esc, mount, addForm, spinner, fmtDate, fmtDuration, fmtPhone, emptyState, errMessage } from '../ui.js';
 import { refresh } from '../app.js';
 
 // A served_on date is a plain day, said at noon so no time zone moves it to its neighbour.
@@ -59,7 +59,7 @@ export async function sendView(id) {
   const mail = h.supervisor_contact.includes('@');
   const send = mail
     ? `<a class="act primary block" href="mailto:${esc(h.supervisor_contact)}?subject=${encodeURIComponent('Please confirm my service hours')}&body=${encodeURIComponent(words)}">✉ Email it to ${esc(h.supervisor_contact)}</a>`
-    : `<a class="act primary block" href="sms:${esc(h.supervisor_contact)}?body=${encodeURIComponent(words)}">💬 Text it to ${esc(h.supervisor_contact)}</a>`;
+    : `<a class="act primary block" href="sms:${esc(h.supervisor_contact)}?body=${encodeURIComponent(words)}">💬 Text it to ${esc(fmtPhone(h.supervisor_contact))}</a>`;
   const root = el(`<div class="stack"><div class="card stack">
     <h2 style="margin:0">Send ${esc(h.supervisor)} the link</h2>
     <p style="margin:0">${esc(fmtDuration(h.minutes))} at ${esc(h.organization)}, ${esc(dayOf(h.served_on))}.
@@ -83,8 +83,9 @@ export async function sendView(id) {
 }
 
 // #/confirm/:token: whose hours, then one form. Who they are on this phone may be known to
-// the app (a guest), but is not asked: the name and organization come prefilled from what
-// the person typed, and one tap confirms.
+// the app (a guest), but is not asked: the hours, the name and the organization come prefilled
+// from what the person typed, and one tap confirms; hours they saw were fewer or more, they
+// change them first (human's walk as Linda, 12-20), and the person's record shows theirs.
 export async function confirmView(token) {
   mount(spinner());
   let h;
@@ -106,22 +107,29 @@ export async function confirmView(token) {
     root.append(post());
   };
   if (h.confirmed) {
-    card.append(el(`<p style="margin:0">✓ Confirmed by ${esc(h.confirmed.name)}, ${esc(h.confirmed.title)}, on ${esc(fmtDate(h.confirmed.at))}.</p>`));
+    const c = h.confirmed;
+    const as = c.minutes !== h.minutes ? ` as ${fmtDuration(c.minutes)}` : '';
+    card.append(el(`<p style="margin:0">✓ Confirmed${esc(as)} by ${esc(c.name)}, ${esc(c.title)}, on ${esc(fmtDate(c.at))}.</p>`));
   } else if (h.mine) {
     // Her own phone: she may not confirm for herself, so the page sends her to the link to send.
     card.append(el(`<p style="margin:0">These are your hours. ${esc(h.supervisor)} confirms them, not you.</p>
       <a class="act block" href="#/hours/${esc(h.mine)}">Send the link</a>`));
   } else {
     root.insertBefore(addForm({
-      title: 'Your details, for whoever checks these hours with you',
+      title: 'The hours you saw, and your details for whoever checks them with you',
       submit: '✓ Confirm these hours',
       fields: [
+        { name: 'hours', label: 'Hours', type: 'number', required: true, min: 0.25, step: 0.25,
+          value: Math.round(h.minutes / 0.6) / 100, attrs: { max: 24 },
+          hint: `As ${h.person.display_name} logged them. Fewer or more? Change it.` },
         { name: 'name', label: 'Your name', required: true, value: h.supervisor },
         { name: 'organization', label: 'Organization', required: true, value: h.organization },
         { name: 'title', label: 'Your title', required: true },
         { name: 'phone', label: 'Your phone', type: 'tel', required: true },
       ],
       onSubmit: async (body) => {
+        body.minutes = Math.round(body.hours * 60);
+        delete body.hours;
         const r = await api('/hours/confirm/' + encodeURIComponent(token), { body });
         root.querySelector('form').remove();
         done(r.confirmed);
