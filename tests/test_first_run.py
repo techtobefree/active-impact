@@ -5,11 +5,18 @@ feed"), and Home asks for nobody's location as it opens: only something the
 person does that needs it asks (logging a service, pinning an event). A link to
 a project, an event or a check-in still opens what it names. Before any project is
 posted, Home says what the app does, for an organizer and for a volunteer: a note
-or a post sends a visitor there first.
+or a post sends a visitor there first. A volunteer is pointed to what she can do that day,
+log hours served elsewhere.
+
+Most first visits start before the app opens: a search's line, or the card a shared link
+shows in a text (human's student walk, 12-20). The home's head says what the app is in a
+volunteer's words, with a picture, and a project's shared link carries its own name and place.
 """
 from __future__ import annotations
 
 import re
+import struct
+from html.parser import HTMLParser
 
 from tests.test_rsvp import first_event, make_project
 
@@ -58,6 +65,101 @@ def test_a_first_visit_before_any_project_says_what_the_app_does(phone):
                  "hours on a record they can print, with hours they serve elsewhere, confirmed by a supervisor's tap.",
                  "No projects yet. Post the first one."]:
         expect(empty).to_contain_text(says)
+    log = empty.get_by_role("link", name="Log those hours")
+    expect(empty).to_contain_text("Served somewhere already? Log those hours.")
+    log.click()
+    expect(phone).to_have_url(re.compile(r"#/hours/new$"))
+    expect(phone.get_by_text("Log hours served elsewhere").first).to_be_visible()
+    phone.go_back()
 
     phone.get_by_placeholder("Search projects").fill("zzz")   # a search that finds nothing is not a first visit
     expect(empty).to_have_text("No projects yet. Post the first one.")
+
+
+# ---- found: a search's line, a shared link's card ------------------------------------------
+
+SITE = "https://sidekick.center/"
+LINE = ("Your volunteer hours on a record you can print, confirmed by a leader's scan or a "
+        "supervisor's tap. Organizers post local service projects; volunteers RSVP and check in.")
+
+
+class _Head(HTMLParser):
+    """The head's title and its meta tags, by name or property, and its links, by rel."""
+
+    def __init__(self, html):
+        super().__init__()
+        self.meta, self.link, self.title, self._in_title = {}, {}, "", False
+        self.feed(html)
+
+    def handle_starttag(self, tag, attrs):
+        a = dict(attrs)
+        if tag == "meta" and ("name" in a or "property" in a):
+            self.meta[a.get("property") or a["name"]] = a.get("content")
+        elif tag == "link":
+            self.link[a.get("rel")] = a.get("href")
+        self._in_title = tag == "title"
+
+    def handle_endtag(self, tag):
+        self._in_title = False
+
+    def handle_data(self, data):
+        if self._in_title:
+            self.title += data
+
+
+def test_a_search_and_a_shared_link_say_what_the_app_is_in_a_volunteers_words(api):
+    head = _Head(api.get("/").text)
+    assert head.title == "Active Impact: volunteer hours on a record you can print"
+    assert head.meta["description"] == LINE
+    assert head.link["canonical"] == SITE
+    assert (head.meta["og:title"], head.meta["og:description"], head.meta["og:url"]) == (
+        head.title, LINE, SITE)
+    assert head.meta["og:type"] == "website" and head.meta["og:site_name"] == "Active Impact"
+    assert head.meta["og:image"] == SITE + "og.png"
+    assert head.meta["twitter:card"] == "summary_large_image"
+
+    png = api.get("/og.png")
+    assert png.status_code == 200 and png.headers["content-type"] == "image/png"
+    assert struct.unpack(">II", png.content[16:24]) == (1200, 630)   # the size cards show whole
+    assert (head.meta["og:image:width"], head.meta["og:image:height"]) == ("1200", "630")
+
+    robots = api.get("/robots.txt").text
+    assert "Sitemap: https://sidekick.center/sitemap.xml" in robots
+    assert "Disallow: /\n" not in robots + "\n"
+    assert "<loc>https://sidekick.center/</loc>" in api.get("/sitemap.xml").text
+
+
+def test_a_projects_shared_link_carries_its_name_and_place_and_opens_it(register, api, phone):
+    from playwright.sync_api import expect
+
+    owner, _o, _ = register("rosa_card")
+    pid = make_project(owner, title="River trail <cleanup>", location_text="Jordan River Parkway & 1700 S",
+                       description="Bring gloves.\nWe meet at the north lot.")["id"]
+
+    r = api.get(f"/projects/{pid}", follow_redirects=False)
+    assert r.status_code == 200 and "<cleanup>" not in r.text
+    head = _Head(r.text)
+    assert head.meta["og:title"] == "River trail <cleanup>"
+    assert head.meta["og:description"] == "Jordan River Parkway & 1700 S. Bring gloves. We meet at the north lot."
+    assert head.meta["og:url"] == f"{SITE}projects/{pid}"
+    assert head.meta["og:image"] == SITE + "og.png"
+    assert head.title == "Active Impact: volunteer hours on a record you can print"   # the tab's, as everywhere
+
+    # One with no such project is the app's, at that route, as before: it says it is not there.
+    gone = api.get("/projects/999999", follow_redirects=False)
+    assert gone.status_code in (302, 307) and gone.headers["location"] == "/#/projects/999999"
+    assert api.get("/projects/new", follow_redirects=False).headers["location"] == "/#/projects/new"
+
+    # Opened on a phone, the link is the project's page in the app; its Share sends that link, with
+    # the next event's day and place said in the sender's own time.
+    phone.goto(f"/projects/{pid}")
+    expect(phone).to_have_url(re.compile(rf"/#/projects/{pid}$"))
+    expect(phone.get_by_role("heading", name="River trail <cleanup>")).to_be_visible()
+    phone.evaluate("navigator.share = async (d) => { window.__shared = d; }")
+    phone.get_by_role("button", name="Share").click()
+    shared = phone.evaluate("window.__shared")
+    when = phone.evaluate("""(iso) => new Intl.DateTimeFormat([], { weekday: 'short', year: 'numeric',
+        month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }).format(new Date(iso))""",
+                          owner.get(f"/api/projects/{pid}").json()["events"][0]["starts_at"])
+    assert shared == {"title": "River trail <cleanup>", "url": phone.evaluate("location.origin") + f"/projects/{pid}",
+                      "text": f"{when} at Jordan River Parkway & 1700 S"}

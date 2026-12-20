@@ -365,7 +365,8 @@ export async function listView() {
   const firstVisit = () => el(`<div class="empty"><p>Organizers post a service project with a time
     and place. Volunteers RSVP, check in at the site by QR code, and get their hours on a record
     they can print, with hours they serve elsewhere, confirmed by a supervisor's tap.
-    <a href="#/me/sample">See a sample record</a></p><p>${esc(emptyMsg())}</p></div>`);
+    <a href="#/me/sample">See a sample record</a></p><p>${esc(emptyMsg())}</p>
+    <p>Served somewhere already? <a href="#/hours/new">Log those hours</a>.</p></div>`);
 
   // Tab taps and keystrokes both call load(), so two can be in flight at once —
   // and the slower one used to win the paint, putting project cards under the
@@ -543,7 +544,11 @@ export async function detailView(id) {
 
   // Share / Follow / Invite — available to every signed-in viewer.
   const social = el('<div class="row" style="gap:.5rem"></div>');
-  const shareBtn = shareButton(p.title, location.origin + '/#/projects/' + id);
+  // Its link without the #: the server gives that one the project's own card, its name and place
+  // (app/main.py project_card), as a text or a post shows it.
+  const next = (p.events || []).find((ev) => !ev.is_over);
+  const shareBtn = shareButton(p.title, location.origin + '/projects/' + id, 'act grow',
+    next ? `${fmtDateTime(next.starts_at)} at ${next.location_text}` : '');
 
   const followBtn = el('<button class="act grow"></button>');
   const followers = el('<div class="small muted"></div>');

@@ -311,12 +311,13 @@ export function toast(msg) {
 }
 export function toastErr(e) { toast(errMessage(e)); }
 
-// Share: the phone's share sheet, else the link copied. A project's and an offer's.
-export function shareButton(title, url, cls = 'act grow') {
+// Share: the phone's share sheet, else the link copied. A project's and an offer's; `text`, if
+// any, goes with the link (a project's next day and place, in the sender's own time).
+export function shareButton(title, url, cls = 'act grow', text = '') {
   const btn = el(`<button class="${esc(cls)}">Share</button>`);
   btn.onclick = async () => {
     try {
-      if (navigator.share) await navigator.share({ title, url });
+      if (navigator.share) await navigator.share(text ? { title, text, url } : { title, url });
       else { await navigator.clipboard.writeText(url); toast('Link copied'); }
     } catch (e) {
       if (!(e && e.name === 'AbortError')) toastErr(e);

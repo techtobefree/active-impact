@@ -7,9 +7,11 @@ always wins and every other path falls through to the static shell.
 from __future__ import annotations
 
 import asyncio
+import html
 import logging
 import math
 import os
+import re
 import time
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
@@ -17,12 +19,13 @@ from pathlib import Path
 import psycopg
 from fastapi import APIRouter, Depends, FastAPI, Header, Request
 from fastapi.exceptions import RequestValidationError
-from fastapi.responses import JSONResponse, RedirectResponse
+from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
 from fastapi.sse import EventSourceResponse, ServerSentEvent
 from fastapi.staticfiles import StaticFiles
 from starlette.exceptions import HTTPException
 
 from app import db, live, social
+from app.serializers import IS_OVER
 from app.auth import bearer, current_user
 from app.tokens import InsufficientBalance, auto_checkout
 from app.auth import router as auth_router
@@ -184,6 +187,35 @@ for _domain in (auth_router, users_router, projects_router, events_router, check
                                               Depends(close_ended)])
 
 app.include_router(api)
+
+@app.get("/projects/{project_id:int}", include_in_schema=False)
+def project_card(project_id: int):
+    """A project's shared link: the app's page, its card (og: lines) the project's name, and its
+    next event's place (its latest's, all over) before its description, so a text or a post shows
+    what and where (human's student walk, 12-20). The page opens the app at the project (its
+    script); the card's day is in the sender's words, by Share, as only their phone knows their
+    time zone. No such project: the app at that route, which says so."""
+    p = db.query_one(
+        f"""SELECT p.title, p.description, e.location_text FROM projects p
+            LEFT JOIN LATERAL (SELECT e.location_text FROM events e WHERE e.project_id = p.id
+                               ORDER BY {IS_OVER}, CASE WHEN NOT {IS_OVER} THEN e.starts_at END,
+                                        e.starts_at DESC LIMIT 1) e ON true
+            WHERE p.id = %s""", (project_id,))
+    if p is None:
+        return RedirectResponse(f"/#/projects/{project_id}")
+    about = " ".join(p["description"].split())
+    if len(about) > 200:
+        about = about[:199].rsplit(" ", 1)[0] + "…"
+    words = ". ".join(w for w in ((p["location_text"] or "").strip(), about) if w)
+    page = (PUBLIC / "index.html").read_text()
+    site = re.search(r'<meta property="og:url" content="([^"]*)"', page)[1]
+    for prop, value in (("og:title", p["title"]), ("og:description", words or None),
+                        ("og:url", f"{site}projects/{project_id}")):
+        if value:
+            page = re.sub(rf'(<meta property="{prop}" content=")[^"]*', lambda m: m[1] + html.escape(value),
+                          page, count=1)
+    return HTMLResponse(page, headers={"Cache-Control": "no-cache"})
+
 
 # The PWA. html=True serves index.html at /. Hash routing means the browser asks the server
 # for / alone; a link with its # dropped (/projects/1) is sent to the app at that route

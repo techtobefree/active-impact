@@ -4,8 +4,21 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
   <meta name="theme-color" content="#2e7d5b" />
-  <meta name="description" content="Local service projects, impact tokens, and a catalog of needs and offers." />
-  <title>Active Impact</title>
+  <!-- What a search and a shared link's card say (tests/test_first_run.py): the app in a
+       volunteer's words. A project's own link swaps the og: lines for its name and place
+       (app/main.py project_card). -->
+  <title>Active Impact: volunteer hours on a record you can print</title>
+  <meta name="description" content="Your volunteer hours on a record you can print, confirmed by a leader's scan or a supervisor's tap. Organizers post local service projects; volunteers RSVP and check in." />
+  <link rel="canonical" href="https://sidekick.center/" />
+  <meta property="og:type" content="website" />
+  <meta property="og:site_name" content="Active Impact" />
+  <meta property="og:title" content="Active Impact: volunteer hours on a record you can print" />
+  <meta property="og:description" content="Your volunteer hours on a record you can print, confirmed by a leader's scan or a supervisor's tap. Organizers post local service projects; volunteers RSVP and check in." />
+  <meta property="og:url" content="https://sidekick.center/" />
+  <meta property="og:image" content="https://sidekick.center/og.png" />
+  <meta property="og:image:width" content="1200" />
+  <meta property="og:image:height" content="630" />
+  <meta name="twitter:card" content="summary_large_image" />
   <link rel="manifest" href="/manifest.webmanifest" />
   <link rel="icon" href="/icon.svg" type="image/svg+xml" />
   <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
@@ -13,6 +26,8 @@
     // Apply the saved theme before first paint (no flash). Default is light/white;
     // dark is opt-in (Me → Dark mode) and is never forced by the OS setting.
     try { if (localStorage.getItem('ai_theme') === 'dark') document.documentElement.dataset.theme = 'dark'; } catch (e) {}
+    // A project's shared link (/projects/12, its card's page) is the app at that route.
+    if (/^\/projects\/\d+$/.test(location.pathname)) history.replaceState(null, '', '/#' + location.pathname);
   </script>
   <link rel="stylesheet" href="/style.css" />
 </head>

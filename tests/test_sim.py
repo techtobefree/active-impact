@@ -685,7 +685,7 @@ def test_a_group_text_takes_one_share_to_everyone_of_the_cast_on_it(world, monke
     monkeypatch.setattr(world.people, "groups", {
         "Creek crew": people.Group("Creek crew", ("rosa", "june", "ken"), "about forty more"),
         "Book club": people.Group("Book club", ("june", "ken"), "")})
-    link = world.base + leading(world, "Creek day")
+    link = world.base + leading(world, "Creek day").replace("/#/", "/")  # Share sends it without its #
     sheet = act(world, "rosa", "click", "Share")
     assert sheet.endswith('text <name> "<your words>" sends it to them with the link (a group '
                           'text too, by its name: "Creek crew"); press Enter to Copy the link, or '
@@ -718,7 +718,7 @@ def test_a_phones_share_opens_its_share_sheet_to_text_or_copy_the_link(world):
     browser opens its share sheet. A phone's here does: the title and the link, texted to
     someone with their words or copied. A desktop's Chrome on Linux still copies it."""
     project = leading(world, "Creek cleanup")
-    link = world.base + project
+    link = world.base + project.replace("/#/", "/")  # Share sends it without its #, for its card
     sheet = act(world, "rosa", "click", "Share")
     assert sheet == ('the share sheet is open:\n"Creek cleanup"\n' + link + "\n"
                      'text <name> "<your words>" sends it to them with the link; press Enter '

@@ -91,7 +91,7 @@ def smoke(day: dt.date):
     step("Ken, on his Android phone at his apartment, opens the link and RSVPs, as a guest")
     act("ken", "place", "Ken's apartment", expect="Ken is at Ken's apartment")
     texts = act("ken", "texts", expect=r"Rosa Delgado")
-    link = re.search(r"https?://\S+#/projects/\d+", texts)
+    link = re.search(r"https?://\S+/projects/\d+", texts)
     if not link:
         raise Failed("Rosa's text has no link to the project")
     act("ken", "goto", link[0], expect=r"/#/projects/\d+")
