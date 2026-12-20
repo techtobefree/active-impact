@@ -171,6 +171,10 @@ CREATE TABLE IF NOT EXISTS projects (
   owner_id         INTEGER NOT NULL REFERENCES users(id),
   title            TEXT NOT NULL,
   description      TEXT NOT NULL DEFAULT '',
+  -- Who can come, as a listing leads with it: the youngest age (NULL: not said), and the
+  -- age under which a volunteer comes with an adult (NULL: no one needs one).
+  min_age          SMALLINT CHECK (min_age BETWEEN 1 AND 99),
+  adult_under      SMALLINT CHECK (adult_under BETWEEN 2 AND 99 AND adult_under > COALESCE(min_age, 0)),
   updated_at       TIMESTAMPTZ NOT NULL DEFAULT now(),
   created_at       TIMESTAMPTZ NOT NULL DEFAULT now()
 );

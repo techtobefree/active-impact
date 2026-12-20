@@ -426,6 +426,21 @@ def event_detail(event: dict | None, state: dict, am_leader: bool) -> dict | Non
     return card
 
 
+def who_can_come(min_age: int | None, adult_under: int | None) -> str | None:
+    """Who can come, in the line every listing a parent or teen meets leads with: "Ages 12 and
+    up, under 16 with an adult". None when the organizer has said neither."""
+    if min_age is None and adult_under is None:
+        return None
+    line = f"Ages {min_age} and up" if min_age is not None else "All ages"
+    return line + (f", under {adult_under} with an adult" if adult_under is not None else "")
+
+
+def ages(project: dict) -> dict:
+    """A project's ages, the numbers and their line, as its detail and its card carry them."""
+    return {"min_age": project["min_age"], "adult_under": project["adult_under"],
+            "who_can_come": who_can_come(project["min_age"], project["adult_under"])}
+
+
 def project_card(project: dict, event: dict | None, state: dict) -> dict:
     """Feed card: the durable project + ONE embedded event_card (or null).
 
@@ -436,6 +451,7 @@ def project_card(project: dict, event: dict | None, state: dict) -> dict:
     return {
         "id": project["id"],
         "title": project["title"],
+        **ages(project),
         "cover_image_id": state["cover_image_id"],
         "follower_count": state["follower_count"],
         "event": event,

@@ -354,7 +354,8 @@ def test_list_card_shape(register):
     detail = make_project(owner)
     pid = detail["id"]
     card = next(c for c in owner.get("/api/projects").json() if c["id"] == pid)
-    assert set(card) == {"id", "title", "cover_image_id", "follower_count", "event"}
+    assert set(card) == {"id", "title", "min_age", "adult_under", "who_can_come", "cover_image_id",
+                         "follower_count", "event"}
     assert card["title"] == "Beach Cleanup"
     assert card["follower_count"] == 0
     assert card["event"]["id"] == first_event(detail)["id"]

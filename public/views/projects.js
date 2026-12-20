@@ -276,7 +276,7 @@ function projectCard(p) {
     clear(body);
     const row = el('<div class="row" style="align-items:center; gap:.75rem"></div>');
     const details = el('<div class="grow" style="min-width:0"></div>');
-    details.append(el(`<h3 class="grow">${esc(p.title)}</h3>`));
+    details.append(el(`<h3 class="grow">${esc(p.title)}</h3>`), agesLine(p, 'small'));
     if (evt) {
       details.append(eventMeta(evt, { maps: false }));
       row.append(details);
@@ -475,6 +475,19 @@ const minutesFrom = (body) => {
   delete body.hours;
 };
 
+// Who can come (human's MLK Day walk, 12-20): every listing a parent or teen meets leads with
+// ages. Two numbers say each one they met; the server phrases them (serializers.who_can_come).
+const agesFields = (p = {}) => [
+  { name: 'min_age', label: 'Youngest age who can come', type: 'number', min: 1, step: 1,
+    placeholder: 'Any age', value: p.min_age, allowClear: true, attrs: { max: 99, inputmode: 'numeric' } },
+  { name: 'adult_under', label: 'With an adult if under', type: 'number', min: 2, step: 1,
+    placeholder: 'No one needs an adult', value: p.adult_under, allowClear: true,
+    attrs: { max: 99, inputmode: 'numeric' },
+    hint: 'Parents and teens look for this first. 12 and 16 read "Ages 12 and up, under 16 with an adult".' },
+];
+// The line under a project's name, when its organizer said who can come.
+const agesLine = (p, cls = '') => (p.who_can_come ? el(`<p class="who-can-come ${cls}">${esc(p.who_can_come)}</p>`) : '');
+
 export async function newView() {
   let coords = null; // optional: pins the first event for photo matching (F5)
   const form = addForm({
@@ -483,6 +496,7 @@ export async function newView() {
     fields: [
       { name: 'title', label: 'Title', required: true },
       { name: 'description', label: 'Description', type: 'textarea', placeholder: 'What are you doing, and what should volunteers bring?' },
+      ...agesFields(),
       { name: 'location_text', label: 'Location', required: true, placeholder: 'Where to meet', suggest: suggestLocations, hint: 'The first event is created here. You can add more events later.' },
       { name: 'starts_at', label: 'Starts at', type: 'datetime-local', required: true, hint: 'When the first event begins.',
         validate: pastStart },
@@ -534,7 +548,7 @@ export async function detailView(id) {
 
   // Title + description.
   const head = el('<section class="card stack"></section>');
-  head.append(el(`<h1>${esc(p.title)}</h1>`));
+  head.append(el(`<h1>${esc(p.title)}</h1>`), agesLine(p));
   if (p.description && p.description.trim()) {
     const body = el('<p></p>');
     body.textContent = p.description;
@@ -776,6 +790,7 @@ function openEdit(id, p) {
     fields: [
       { name: 'title', label: 'Title', required: true, value: p.title },
       { name: 'description', label: 'Description', type: 'textarea', value: p.description || '', allowClear: true },
+      ...agesFields(p),
       { name: 'waiver_text', label: 'Waiver', type: 'textarea', rows: 6, value: (p.waiver && p.waiver.text) || '' },
     ],
     onSubmit: async (body) => {

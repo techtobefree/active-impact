@@ -25,6 +25,7 @@ from sqlalchemy import (
     Integer,
     LargeBinary,
     MetaData,
+    SmallInteger,
     Text,
     TIMESTAMP,
     UniqueConstraint,
@@ -138,10 +139,18 @@ class Project(Base):
     owner_id: Mapped[int] = mapped_column(ForeignKey("users.id"), nullable=False)
     title: Mapped[str] = mapped_column(Text, nullable=False)
     description: Mapped[str] = mapped_column(Text, nullable=False, server_default="")
+    # Who can come, as every listing a parent or teen meets says it (human's MLK Day walk,
+    # 12-20): the youngest age, and the age under which a volunteer comes with an adult.
+    # NULL: the organizer has not said (min_age) or no one needs an adult (adult_under).
+    min_age: Mapped[int | None] = mapped_column(SmallInteger)
+    adult_under: Mapped[int | None] = mapped_column(SmallInteger)
     updated_at: Mapped[datetime] = mapped_column(TS, nullable=False, server_default=func.now())
     created_at: Mapped[datetime] = mapped_column(TS, nullable=False, server_default=func.now())
     __table_args__ = (
         Index("idx_projects_owner", "owner_id"),
+        CheckConstraint("min_age BETWEEN 1 AND 99", name="min_age_an_age"),
+        CheckConstraint("adult_under BETWEEN 2 AND 99 AND adult_under > COALESCE(min_age, 0)",
+                        name="adult_under_above_min_age"),
     )
 
 

@@ -93,6 +93,8 @@ main { max-width: 640px; margin: 0 auto; padding: 1rem; }
 .grow { flex: 1; min-width: 0; }
 .muted { color: var(--muted); }
 .small { font-size: .85rem; }
+/* Who can come, under a project's name, as a listing leads with it (views/projects.js agesLine). */
+.who-can-come { font-weight: 600; margin: 0 0 .5rem; }
 .center { text-align: center; }
 .hidden { display: none !important; }
 

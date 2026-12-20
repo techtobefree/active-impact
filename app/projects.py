@@ -17,7 +17,7 @@ from typing import Annotated
 
 import psycopg
 from fastapi import APIRouter, Depends, Query, Response
-from pydantic import AfterValidator, BaseModel, field_validator
+from pydantic import AfterValidator, BaseModel, Field, ValidationInfo, field_validator
 
 from app import activity, db, locations, serializers
 from app.auth import current_user
@@ -65,11 +65,24 @@ def planned_minutes(v: int) -> int:
 # The type of every body's expected_minutes.
 PlannedMinutes = Annotated[int, AfterValidator(planned_minutes)]
 
+# Who can come (serializers.who_can_come): an age a person is, in years.
+Age = Annotated[int, Field(ge=1, le=99)]
+
+
+def _adult_above_min(v: int | None, info: ValidationInfo) -> int | None:
+    """An adult needed under an age no one under may come at says nothing: refused."""
+    low = info.data.get("min_age")
+    if v is not None and low is not None and v <= low:
+        raise ValueError(f"must be above the youngest age ({low}), or left blank")
+    return v
+
 
 class ProjectCreate(BaseModel):
     """Create a project AND its first event in one call."""
     title: str
     description: str | None = None
+    min_age: Age | None = None
+    adult_under: Age | None = None
     waiver_text: str | None = None
     # first event
     location_text: str
@@ -77,6 +90,8 @@ class ProjectCreate(BaseModel):
     expected_minutes: PlannedMinutes
     lat: locations.Latitude | None = None  # optional: where the event actually is (FEED.md F5)
     lon: locations.Longitude | None = None
+
+    _v_adult = field_validator("adult_under")(_adult_above_min)
 
     @field_validator("title")
     @classmethod
@@ -110,7 +125,11 @@ class ProjectUpdate(BaseModel):
     """
     title: str | None = None
     description: str | None = None
+    min_age: Age | None = None      # null clears it
+    adult_under: Age | None = None  # null clears it
     waiver_text: str | None = None
+
+    _v_adult = field_validator("adult_under")(_adult_above_min)
 
     @field_validator("title")
     @classmethod
@@ -298,6 +317,7 @@ def _detail(project_row: dict, user_id: int) -> dict:
         "id": pid,
         "title": project_row["title"],
         "description": project_row["description"],
+        **serializers.ages(project_row),
         "owner": serializers.user_brief(project_row["owner_id"]),
         "leaders": leaders(pid),
         "image_ids": image_ids,
@@ -437,9 +457,9 @@ def create_project(body: ProjectCreate, user: dict = Depends(current_user)):
     )
     with db.tx() as c:
         proj = c.execute(
-            "INSERT INTO projects(owner_id, title, description) "
-            "VALUES (%s, %s, %s) RETURNING id",
-            (user["id"], body.title, body.description or ""),
+            "INSERT INTO projects(owner_id, title, description, min_age, adult_under) "
+            "VALUES (%s, %s, %s, %s, %s) RETURNING id",
+            (user["id"], body.title, body.description or "", body.min_age, body.adult_under),
         ).fetchone()
         pid = proj["id"]
         c.execute(
@@ -482,9 +502,14 @@ def update_project(
 
     data = body.model_dump(exclude_unset=True)
     set_fields = {
-        k: v for k, v in data.items() if k != "waiver_text" and v is not None
+        k: v for k, v in data.items()
+        if k != "waiver_text" and (v is not None or k in ("min_age", "adult_under"))
     }
     new_waiver = data.get("waiver_text")
+    # The ages as they will stand, a field not sent kept: an adult under the youngest says nothing.
+    low, adult = (set_fields.get(k, row[k]) for k in ("min_age", "adult_under"))
+    if low is not None and adult is not None and adult <= low:
+        raise api_error(422, "adult_under_not_above_min_age")
 
     with db.tx() as c:
         if set_fields:
