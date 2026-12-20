@@ -935,7 +935,7 @@ function sayCodeIsFor(det, held, open, leads, unverified) {
       ? [showCode(open), leads ? arriving
         : 'Hold this up for a leader of this event to verify your hours and release your tokens, or for someone arriving: scanning it checks you both in. You can print it and pin it up instead.']
       : unverified
-        ? ['Your hours here are not yet verified.', 'Hold this up for a leader of this event: their scan verifies your hours and releases your tokens.']
+        ? ['Your hours here are not yet verified.', 'Hold this up for a leader of this event: their scan verifies your hours.']
         : ['Not needed to check in yourself. At the event, someone arriving can scan it to check in with you.', arriving];
   det.querySelector('.summary-note').textContent = note;
   det.querySelector('.code-for').textContent = use;

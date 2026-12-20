@@ -270,7 +270,10 @@ def test_the_roster_prints_who_came_their_time_and_waiver_and_the_total_and_noth
     # In the order they came: June, then Ken still here.
     j_name, j_in, j_out, j_time, j_waiver = lines[4].split("\t")
     assert (j_name, j_time, j_waiver) == ("June Whitaker", "1h 55m", f"v1 at {j_in}"), lines
-    assert re.fullmatch(TIME, j_in) and re.fullmatch(TIME, j_out), lines
+    # A time, dated when on another day than the event's (her check-in 1h 55m back crosses
+    # midnight when the suite runs just after it: the full run at 01:04 UTC, 12-20).
+    dated = rf"(?:\w{{3}}, \w{{3}} \d{{1,2}}, \d{{4}}, )?{TIME}"
+    assert re.fullmatch(dated, j_in) and re.fullmatch(dated, j_out), lines
     k_name, k_in, k_out, k_time, k_waiver = lines[5].split("\t")
     assert (k_name, k_out, k_time, k_waiver) == ("Ken Okafor", "still here", "", f"v1 at {k_in}"), lines
     assert lines[6] == "Total: 2 came · 1h 55m so far · 1 still here, not counted yet", lines
