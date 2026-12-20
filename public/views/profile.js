@@ -3,7 +3,7 @@ import { api, currentUser, getToken, setSession, clearSession, clearReturn } fro
 import {
   el, esc, mount, addForm, avatarEl, spinner, toast, toastErr,
   fmtDate, fmtAt, fmtDuration, fmtPhone, heldFor, servedLines, nameProblem, emptyState, errMessage, isStandalone, doInstall, TOKEN_RULE, boxId,
-  printedFrom, keptThere,
+  printedFrom, keptThere, printNamed,
 } from '../ui.js';
 import { refresh, refreshMe } from '../app.js';
 import { nameFirst } from '../name.js';
@@ -96,7 +96,7 @@ function serviceRecord(rows, me, { sample = false, hours = [] } = {}) {
     out.push(more);
   }
   const print = el('<button class="act ghost block">🖨 Print or save as PDF</button>');
-  print.onclick = () => window.print();
+  print.onclick = () => printNamed(`${me.display_name} volunteer hours`);
   if (!sample) out.push(logHoursLink());
   out.push(print);
   if (events.size && !sample) {

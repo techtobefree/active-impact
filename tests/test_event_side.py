@@ -241,6 +241,7 @@ def _print_roster(phone):
     phone.evaluate("() => { window.__printed = 0; window.print = () => { window.__printed++; }; }")
     phone.get_by_role("button", name="🖨 Print roster").click()
     assert phone.evaluate("window.__printed") == 1
+    assert phone.title() == f"{CLEANUP} roster"  # the name a PDF of it is saved as
     phone.set_viewport_size({"width": round(7.3 * INCH), "height": round(9.8 * INCH)})
     phone.emulate_media(media="print")
 
@@ -283,6 +284,7 @@ def test_the_roster_prints_who_came_their_time_and_waiver_and_the_total_and_noth
 
     # Printed after, by the browser's own Print: the sign, as before.
     phone.evaluate("window.dispatchEvent(new Event('afterprint'))")
+    assert phone.title().startswith("Active Impact: ")  # the site's own again
     lines = [ln.strip() for ln in phone.locator("body").inner_text().splitlines() if ln.strip()]
     assert WORDS[0] in lines and not any("Checked in" in ln for ln in lines), lines
 

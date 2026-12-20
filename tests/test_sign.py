@@ -43,6 +43,8 @@ def test_the_leaders_screen_prints_as_one_page_sign(register, phone):
     phone.evaluate("() => { window.__printed = 0; window.print = () => { window.__printed++; }; }")
     phone.get_by_role("button", name="Print sign").click()
     assert phone.evaluate("window.__printed") == 1
+    # Saved as a PDF, the file takes the page's title: while it prints, the title names it.
+    assert phone.title() == f"{CLEANUP} sign"
 
     # As it prints, on a letter page's printable area (8.5 by 11 less .6 inch margins): the
     # name, the date and place, the code, the words, and nothing else.

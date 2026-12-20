@@ -616,11 +616,11 @@ def test_a_sign_is_in_the_world_once_its_leader_printed_it(world):
     assert act(world, "rosa", "press", "Escape") == "ok"  # canceled: nothing printed
     act(world, "rosa", "click", "Print sign")
     assert act(world, "rosa", "click", "Save as PDF") == (
-        'saved as a PDF, "Active Impact.pdf", in Files on this iPhone')
+        'saved as a PDF, "Pantry sort sign.pdf", in Files on this iPhone')
     assert act(world, "ken", "scan", "sign", "pantry").startswith("there is no sign posted")
     act(world, "rosa", "click", "Print sign")
     assert act(world, "rosa", "click", "Save as PDF") == (
-        'saved as a PDF, "Active Impact 2.pdf", in Files on this iPhone')  # as Files names it
+        'saved as a PDF, "Pantry sort sign 2.pdf", in Files on this iPhone')  # as Files names it
     act(world, "rosa", "click", "Print sign")
     assert act(world, "rosa", "press", "Enter") == "printed on paper: the page is in your hand"
     kept = sorted((world.dir / "prints").glob("rosa-*.png"))

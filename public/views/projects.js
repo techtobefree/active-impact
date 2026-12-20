@@ -8,7 +8,7 @@ import {
   el, esc, mount, clear, addForm, avatarEl, statusPill, emptyState, spinner,
   toast, toastErr, errMessage, fmtDate, fmtAt, fmtDateTime, fmtDuration, imagesStrip, locationControl, placeTag,
   TOKEN_RULE, showCode, fmtEarned, fmtCheckout, keptHere, printedFrom, pressed, checkinOpen, CHECKIN_CLOSED, localDT, shareButton,
-  deviceWord, cleanServerMsg,
+  deviceWord, cleanServerMsg, printNamed,
 } from '../ui.js';
 import { recordStrip, recordFeed } from './records.js';
 import { activityCard } from './social.js';
@@ -1057,7 +1057,7 @@ export async function leadView(eventId, part) {
   const qrCard = el('<section class="card stack center"></section>');
   const printRosterBtn = () => {
     const b = el('<button class="act ghost grow">🖨 Print roster</button>');
-    b.onclick = () => { printAs('roster-print'); window.print(); };
+    b.onclick = () => { printAs('roster-print'); printNamed(`${project.title} roster`); };
     return b;
   };
   const drawCode = (e) => {
@@ -1091,7 +1091,7 @@ export async function leadView(eventId, part) {
     if (!e.is_over) {
       const prints = el('<div class="row" style="width:100%"></div>');
       const print = el('<button class="act ghost grow">🖨 Print sign</button>');
-      print.onclick = () => qrReady.then(() => { printAs('sign'); window.print(); });
+      print.onclick = () => qrReady.then(() => { printAs('sign'); printNamed(`${project.title} sign`); });
       prints.append(print, printRosterBtn());
       qrCard.append(prints);
       const regen = el('<button class="act ghost block">Regenerate code</button>');

@@ -268,6 +268,7 @@ def test_my_service_prints_as_the_record_the_name_and_every_event_and_nothing_el
     phone.evaluate("() => { window.__printed = 0; window.print = () => { window.__printed++; }; }")
     phone.get_by_role("button", name="🖨 Print or save as PDF").click()
     assert phone.evaluate("window.__printed") == 1
+    assert phone.title() == "Ken Okafor volunteer hours"  # the name a PDF of it is saved as
 
     # As it prints, on a letter page's printable area: his name, My service, each of the four
     # events with its date and place, in and out, hours (no tokens: the reader does not know the

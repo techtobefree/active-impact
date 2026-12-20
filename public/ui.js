@@ -199,6 +199,15 @@ export function printedFrom() {
 window.addEventListener('beforeprint', () => {
   for (const p of document.querySelectorAll('.printed-from')) p.textContent = fromLine();
 });
+// A print saved as a PDF (Files on an iPhone, Downloads elsewhere) is named by the page's
+// title: while it prints, the title names what it is ("Pantry sort sign"), the site's own
+// again after.
+const SITE_TITLE = document.title;
+export function printNamed(name) {
+  document.title = name;
+  window.print();
+}
+window.addEventListener('afterprint', () => { document.title = SITE_TITLE; });
 
 // ---- a guest is this browser ----
 // A guest is one browser (SERVICE_LOG.md D2): what it does is kept there only, until an

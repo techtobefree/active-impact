@@ -137,8 +137,8 @@ the device's files, Escape to Cancel. Whether their person has a printer to hand
 to know from the card (run 2's Rosa had none at the park). The line says which happened and where
 it is, as a person knows it (run 3's Ken and Rosa, told only "printed" and a file of the sim's,
 could not tell where their page went): `printed on paper: the page is in your hand`, or `saved as
-a PDF, "Active Impact.pdf", in Files on this iPhone` (Downloads on an Android phone or a
-computer; the next one `Active Impact 2.pdf`). Either is kept in the world's
+a PDF, "Pantry sort sign.pdf", in Files on this iPhone` (named by the page's title as it printed;
+Downloads on an Android phone or a computer; the next one `Pantry sort sign 2.pdf`). Either is kept in the world's
 `prints/<person>-<step>.png` as it printed. A sheet with an event's check-in code on it, printed
 on paper, is that event's sign, posted from then on with the code it printed (a code regenerated
 since no longer checks anyone in). Until its leader prints one there is no sign: `scan sign` says
