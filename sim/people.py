@@ -1076,10 +1076,12 @@ class People:
         return None if p.dialog else self.loading()
 
     async def settle(self, p):
-        """Waits for the screen to settle: requests done and quiet a moment, or a pop-up open."""
+        """Waits for the screen to settle: requests done and quiet a moment, or a pop-up open; a
+        request in flight at most load_s, as a page an action opened (arrive), so a save answered
+        in place says so under load too (at load 25: "ok", the account saved)."""
         loop = asyncio.get_running_loop()
         await asyncio.sleep(0.12)
-        end, quiet = loop.time() + 4, loop.time()
+        end, quiet = loop.time() + self.load_s, loop.time()
         while loop.time() < end and not p.dialog:
             if p.inflight:
                 quiet = loop.time()

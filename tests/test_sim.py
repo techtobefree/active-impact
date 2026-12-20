@@ -932,7 +932,7 @@ def test_a_follower_gets_the_buzz_on_android_and_on_an_iphone_once_installed(tmp
         # wait wakes on whichever comes first.
         assert waited and (waited[0] == "a notification came: notifications shows it"
                            or 'link "Notifications, 1 new"' in waited[0]), waited
-        deadline = time.monotonic() + 10
+        deadline = time.monotonic() + w.people.load_s
         while (lock := act(w, "ken", "notifications")) == "no notifications":
             assert time.monotonic() < deadline, "the notification never came"
             time.sleep(0.2)
@@ -970,12 +970,12 @@ def test_a_follower_gets_the_buzz_on_android_and_on_an_iphone_once_installed(tmp
         second = post_project(w, "rosa", "Boggy Creek trail cleanup", "Boggy Creek", 72)
         act(w, "rosa", "goto", second)
         act(w, "rosa", "click", "RSVP")
-        deadline = time.monotonic() + 10  # as Ken's: 5 s ran out under the full suite's load
+        deadline = time.monotonic() + w.people.load_s  # the sim's longest wait: 10 s ran out at load 25
         while "Boggy Creek" not in act(w, "june", "notifications"):
             assert time.monotonic() < deadline, "the notification never came"
             time.sleep(0.2)
         assert act(w, "june", "tap", "1") == "now at /#/events/2"
-        got, deadline = [], time.monotonic() + 10  # his push may come after hers (full run, 12-20)
+        got, deadline = [], time.monotonic() + w.people.load_s  # his push may come after hers
         while not got:  # a run's next turn: what reached his phone since, told once
             assert time.monotonic() < deadline, "Ken's notification never came"
             time.sleep(0.2)
@@ -987,3 +987,24 @@ def test_a_follower_gets_the_buzz_on_android_and_on_an_iphone_once_installed(tmp
     finally:
         stop(w)
 
+
+
+@browser
+def test_an_account_saved_slowly_says_so(world):
+    """At load 25 (12-20, main alone) Create account outlasted the 4 s the sim waited on a request
+    in flight and read "ok", the account saved. An action answered in place now waits on its
+    request as long as on a page it opened, load_s, as Lit's sim does (lit 65571af)."""
+    act(world, "june", "goto", "/")
+    ctx, url = world.people.all["june"].ctx, world.base + "/api/auth/convert"
+
+    async def held(route):  # the app answering 5.5 s late, as a loaded box does
+        await asyncio.sleep(5.5)
+        try:
+            await route.continue_()
+        except Exception:  # the page left meanwhile
+            pass
+    world.call(ctx.route(url, held))
+    try:
+        register(world, "june")
+    finally:
+        world.call(ctx.unroute(url, held))
