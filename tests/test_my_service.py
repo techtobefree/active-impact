@@ -367,6 +367,32 @@ def test_her_page_says_how_much_of_her_time_a_leaders_scan_verified(register, ph
     expect(phone.locator("#view")).to_contain_text("⏱ 4h 2m served, 3h 2m of it verified by a leader's scan")
 
 
+def test_a_stranger_reads_her_hours_and_projects_on_her_page_and_no_tokens(register, phone, live_server):
+    """Her honor society's adviser opens her link signed out (human's walk 12-20): a chapter
+    counts no service paid for in money or goods, so another person's view of her page says
+    her hours and projects, not the tokens she earned nor how they are earned. Her own keeps both."""
+    from playwright.sync_api import expect
+
+    rosa, _r, _ = register("rosa", display_name="Rosa Delgado")
+    ken, ken_me = _phone_guest(phone)
+    _served(rosa, ken)                       # 3h 2m, Rosa's scan: 3 tokens
+    phone.goto(f"/#/u/{ken_me['id']}")
+    expect(phone.locator("#view")).to_contain_text("🪙 3 earned")
+    expect(phone.locator("#view")).to_contain_text("Each check-in earns 1 🪙 an hour")
+
+    for size in ({"width": 390, "height": 844}, {"width": 1280, "height": 720}):
+        adviser = phone.context.browser.new_context(base_url=live_server, viewport=size)
+        page = adviser.new_page()
+        page.set_default_timeout(10_000)
+        page.goto(f"/#/u/{ken_me['id']}")
+        view = page.locator("#view")
+        expect(view).to_contain_text("⏱ 3h 2m served, 3h 2m of it verified by a leader's scan · 📋 1 projects")
+        expect(view).not_to_contain_text("🪙")
+        expect(view).not_to_contain_text("earn")
+        expect(page.get_by_role("button", name="Tip tokens")).to_be_visible()
+        adviser.close()
+
+
 def test_an_unverified_line_says_a_leader_can_still_verify_it_by_her_code_on_its_page(register, phone):
     """Food drive ended two days ago, her 25 minutes there hold no tokens, and no leader
     scanned her. A leader of it can still verify them by scanning her code (scan.py

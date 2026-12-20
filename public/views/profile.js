@@ -264,14 +264,16 @@ export async function userView(id) {
   }
   card.append(el(`<p class="muted" style="margin:0">Joined ${esc(fmtDate(user.created_at))}</p>`));
   // What a leader's scan verified, where they served; what they gave, where their offers were
-  // claimed (free ones too: T5, a giver's return is this public tally).
+  // claimed (free ones too: T5, a giver's return is this public tally). Tokens earned and their
+  // rule only on my own: a school counts no service paid in goods, and an adviser who opens a
+  // student's link reads her page as a stranger (human's walk 12-20).
   const [served] = servedLines({ m: user.minutes_volunteered, v: user.minutes_verified });
   card.append(el(
     `<div class="row wrap muted">${esc(served)} · ` +
-    `🪙 ${esc(user.tokens_earned)} earned · 📋 ${esc(user.projects_joined)} projects` +
+    `${isMe ? `🪙 ${esc(user.tokens_earned)} earned · ` : ''}📋 ${esc(user.projects_joined)} projects` +
     `${user.given ? ` · 🎁 ${esc(user.given)} given` : ''}</div>`,
   ));
-  card.append(el(`<div class="muted small">${esc(TOKEN_RULE)}</div>`));
+  if (isMe) card.append(el(`<div class="muted small">${esc(TOKEN_RULE)}</div>`));
 
   // Follower / following counts, tappable through to the lists.
   card.append(el(
