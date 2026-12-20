@@ -394,7 +394,8 @@ def test_an_unverified_line_says_a_leader_can_still_verify_it_by_her_code_on_its
     code = phone.locator("#view details").filter(has_text="Show my code")
     expect(code.locator("summary")).to_contain_text("Your hours here are not yet verified.")
     code.locator("summary").click()
-    expect(code).to_contain_text("Hold this up for a leader of this event: their scan verifies your hours and releases your tokens.")
+    expect(code).to_contain_text("Hold this up for a leader of this event: their scan verifies your hours.")
+    expect(code).not_to_contain_text("tokens")      # her 25 minutes hold none
 
     # And a leader's scan of it does.
     qr = ken.get("/api/me").json()["qr_token"]

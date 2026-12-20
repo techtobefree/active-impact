@@ -26,6 +26,7 @@ async function makeProject(page, title) {
 
 test.describe('Inviting people', () => {
   test('invite someone from your follow graph and it reaches them', async ({ page, browser }, testInfo) => {
+    test.slow();   // four accounts made through the UI one after another: past 45 s on a loaded box
     await registerUI(page, uemail('host'), 'password123', 'Party Host');
     const hostId = await myId(page);
 

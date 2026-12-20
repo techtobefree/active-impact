@@ -42,7 +42,8 @@ async function stubPushManager(page, { endpoint = 'https://fcm.googleapis.com/fc
 }
 
 test.describe('Notifications on the phone', () => {
-  // A phone: a touch screen is what the card names a phone (ui.js deviceWord).
+  // A phone: a touch screen is what the card names a phone (ui.js deviceWord). Playwright Test
+  // gives these to browser.newContext() here as well, so a computer says it is none.
   test.use({ hasTouch: true, isMobile: true });
 
   test('a supported browser is offered the switch, and turning it on registers the device',
@@ -110,9 +111,9 @@ test.describe('Notifications on the phone', () => {
     });
 
   test('a browser that cannot do it says so plainly', async ({ browser }, testInfo) => {
-    const ctx = await browser.newContext({ viewport: { width: 390, height: 844 } });
+    const ctx = await browser.newContext({ hasTouch: false, isMobile: false });   // a computer
     const page = await ctx.newPage();
-    await page.addInitScript(() => { delete window.PushManager; });   // a computer, unsupported
+    await page.addInitScript(() => { delete window.PushManager; });   // unsupported
     await registerUI(page, uemail('nopush'), 'password123', 'No Push');
     await page.goto('/#/notifications');
 
@@ -125,7 +126,7 @@ test.describe('Notifications on the phone', () => {
   });
 
   test('a blocked permission is explained, not silently retried', async ({ browser }, testInfo) => {
-    const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+    const ctx = await browser.newContext({ viewport: { width: 390, height: 844 } });
     const page = await ctx.newPage();
     await page.addInitScript(() => {
       Object.defineProperty(Notification, 'permission', { get: () => 'denied' });
