@@ -15,6 +15,9 @@ services:
       VERSION: ${TAG}  # /api/version
       # X-Forwarded-Proto and -For believed from the front's fixed address alone (Dockerfile's uvicorn)
       FORWARDED_ALLOW_IPS: 172.16.80.2
+      ACCESS_LOG: /logs/access.log  # app/access.py: a file a day, kept past a deploy in logs/
+    volumes:
+      - ./logs:/logs
     depends_on:
       postgres:
         condition: service_healthy

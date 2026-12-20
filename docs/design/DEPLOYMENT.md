@@ -125,7 +125,13 @@ as the undo. A box lost is the same from the newest backup on the dev box.
 ```bash
 scripts/box.sh 'cd /root/active-impact && docker compose -f docker-compose.prod.yml ps'
 scripts/box.sh 'cd /root/active-impact && docker compose -f docker-compose.prod.yml logs --tail 50 app'
+scripts/box.sh 'tail -50 /root/active-impact/logs/access.log'
 ```
+
+Each request is a line of `logs/access.log` in the Combined Log Format, as nginx's (`app/access.py`):
+the visitor's address, the time, the request, its status, referrer and browser. It turns over at
+midnight UTC, `access.log.<day>`, 31 days kept; a deploy leaves `logs/` as it is. The container's own
+log keeps the server's start and the app's warnings and errors.
 
 ## Local development
 

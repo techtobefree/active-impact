@@ -13,4 +13,4 @@ EXPOSE 8000
 # --timeout-graceful-shutdown: an open page's stream never ends by itself (app/live.py:
 # each page someone is looking at, and a lead screen's roster), so a stop gives it 3 s,
 # then closes it; the page reconnects, to the new build.
-CMD ["sh", "-c", "python -m app.db --init && uvicorn app.main:app --host 0.0.0.0 --port 8000 --proxy-headers --timeout-graceful-shutdown 3"]
+CMD ["sh", "-c", "python -m app.db --init && uvicorn app.main:app --host 0.0.0.0 --port 8000 --proxy-headers --no-access-log --timeout-graceful-shutdown 3"]

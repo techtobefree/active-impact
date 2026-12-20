@@ -24,7 +24,7 @@ from fastapi.sse import EventSourceResponse, ServerSentEvent
 from fastapi.staticfiles import StaticFiles
 from starlette.exceptions import HTTPException
 
-from app import db, live, social
+from app import access, db, live, social
 from app.serializers import IS_OVER, who_can_come
 from app.auth import bearer, current_user
 from app.tokens import InsufficientBalance, auto_checkout
@@ -87,6 +87,9 @@ class NoCacheStatic(StaticFiles):
 
 
 app = FastAPI(title="Active Impact")
+app.add_middleware(access.AccessLog)
+if os.environ.get("ACCESS_LOG"):
+    access.to_file(os.environ["ACCESS_LOG"])
 
 
 @app.exception_handler(InsufficientBalance)
