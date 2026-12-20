@@ -403,6 +403,41 @@ def test_a_phone_that_cannot_buzz_is_offered_nothing(phone):
     expect(phone.get_by_text("Home Screen")).to_have_count(0)
 
 
+def test_claim_another_is_a_plain_button_as_share_is(register, phone):
+    """Rosa M. took one loaf of six, for six families: what the screen asks of her next is not
+    a second loaf (human's walk, 12-20). Claim another stays, as plain as Share."""
+    from playwright.sync_api import expect
+
+    hector, _h, _ = register("hector", display_name="Hector")
+    item = _offer(hector, quantity=6)
+    _guest_claims(phone, item["id"])
+
+    again = phone.get_by_role("button", name="Claim another")
+    expect(again).to_be_visible()
+    share = phone.get_by_role("button", name="Share")
+    assert again.get_attribute("class") == share.get_attribute("class") == "act block"
+
+
+@pytest.mark.parametrize("device, word", [
+    ("Desktop Chrome", "computer"), ("iPad Pro 11", "tablet"), ("Pixel 7", "phone")])
+def test_the_offer_names_the_device_she_is_on(live_server, device, word):
+    """The baker posts at her shop's computer: the card that offers to notify her names the
+    computer, not a phone (human's walk, 12-20); a tablet is a tablet. By its pointer: a fine
+    one is a computer, a touch screen a tablet from 600 wide on its short side, else a phone."""
+    from playwright.sync_api import expect
+    from tests.conftest import _chrome_page
+
+    with _chrome_page(live_server, _FAKE_PUSH, device=device) as page:
+        page.context.grant_permissions(["notifications"])
+        _post_bread(page)
+        card = page.locator(".card", has_text="when someone claims this")
+        expect(card).to_be_visible()
+        assert [x for x in card.inner_text().splitlines() if x.strip()][:2] == [
+            f"On this {word}",
+            f"Get a notification on this {word} when someone claims this, even when the app is closed."]
+        expect(card.get_by_role("button", name=f"Notify me on this {word}")).to_be_visible()
+
+
 def test_the_wallet_says_claimed_too(register, phone):
     from playwright.sync_api import expect
 

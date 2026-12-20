@@ -42,6 +42,9 @@ async function stubPushManager(page, { endpoint = 'https://fcm.googleapis.com/fc
 }
 
 test.describe('Notifications on the phone', () => {
+  // A phone: a touch screen is what the card names a phone (ui.js deviceWord).
+  test.use({ hasTouch: true, isMobile: true });
+
   test('a supported browser is offered the switch, and turning it on registers the device',
     async ({ page, context }, testInfo) => {
       await context.grantPermissions(['notifications']);
@@ -109,12 +112,12 @@ test.describe('Notifications on the phone', () => {
   test('a browser that cannot do it says so plainly', async ({ browser }, testInfo) => {
     const ctx = await browser.newContext({ viewport: { width: 390, height: 844 } });
     const page = await ctx.newPage();
-    await page.addInitScript(() => { delete window.PushManager; });   // desktop, unsupported
+    await page.addInitScript(() => { delete window.PushManager; });   // a computer, unsupported
     await registerUI(page, uemail('nopush'), 'password123', 'No Push');
     await page.goto('/#/notifications');
 
-    const card = page.locator('.card', { hasText: 'On this phone' });
-    await expect(card.getByText(/can't send notifications to your phone/i)).toBeVisible();
+    const card = page.locator('.card', { hasText: 'On this computer' });
+    await expect(card.getByText(/can't send notifications to this computer/i)).toBeVisible();
     await expect(card.getByText(/bell above still works/i)).toBeVisible();
     await expect(card.getByRole('button')).toHaveCount(0);
     await shot(page, testInfo, 'unsupported');
@@ -122,7 +125,7 @@ test.describe('Notifications on the phone', () => {
   });
 
   test('a blocked permission is explained, not silently retried', async ({ browser }, testInfo) => {
-    const ctx = await browser.newContext({ viewport: { width: 390, height: 844 } });
+    const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
     const page = await ctx.newPage();
     await page.addInitScript(() => {
       Object.defineProperty(Notification, 'permission', { get: () => 'denied' });

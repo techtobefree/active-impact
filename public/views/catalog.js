@@ -3,6 +3,7 @@ import { api, apiBlobURL, currentUser } from '../api.js';
 import {
   el, esc, mount, clear, spinner, emptyState, statusPill, fmtDate, fmtDateTime, fmtAt,
   addForm, imagesStrip, toast, toastErr, errMessage, pressed, localDT, shareButton, keptHere,
+  deviceWord,
 } from '../ui.js';
 import { refresh, refreshMe } from '../app.js';
 import { phoneCard } from './social.js';
@@ -307,7 +308,7 @@ export async function detailView(id) {
     if (detail.kind === 'offer' && detail.status === 'active') {
       wrap.append(phoneCard({
         askOnly: true,
-        offText: 'Get a notification on this phone when someone claims this, even when the app is closed.',
+        offText: `Get a notification on this ${deviceWord()} when someone claims this, even when the app is closed.`,
       }));
     }
     // Who claimed this, and when. Nothing to act on: a claim is already settled
@@ -460,7 +461,9 @@ function offerViewerCard(id, detail) {
   const again = mc && mc.status === 'redeemed';
   const price = free ? '' : ` for ${detail.price_tokens} 🪙`;
   const label = again ? `Claim another${price}` : `Claim${free ? ' (free)' : price}`;
-  const claim = el(`<button class="act primary block">${esc(label)}</button>`);
+  // Claimed already, a second is not what the screen asks of her next: one loaf of six, for six
+  // families (human's walk, 12-20). Claim another stays, as plain as Share.
+  const claim = el(`<button class="act${again ? '' : ' primary'} block">${esc(label)}</button>`);
   claim.onclick = async () => {
     if (!(await nameFirst())) return;
     // Free or priced, it is settled the moment it is made: ask first, and say under what name

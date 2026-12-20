@@ -6,7 +6,7 @@
 import { api, currentUser } from '../api.js';
 import {
   el, esc, mount, clear, spinner, emptyState, avatarEl,
-  toast, toastErr, errMessage, fmtDateTime, fmtAt, boxId, HOME_SCREEN_SIGNED_OUT, pressed,
+  toast, toastErr, errMessage, fmtDateTime, fmtAt, boxId, HOME_SCREEN_SIGNED_OUT, pressed, deviceWord,
 } from '../ui.js';
 import { recordCard, timeAgo } from './records.js';
 import { pushState, enablePush, disablePush } from '../push.js';
@@ -341,12 +341,13 @@ export async function notificationsView() {
 // could buzz and does not yet, and gone once it does or where it cannot.
 // `offText` says what it is for there.
 export function phoneCard({ askOnly = false, offText } = {}) {
+  const device = deviceWord();
   const card = el('<div class="card stack"></div>');
   const paint = (state) => {
     clear(card);
     card.classList.toggle('hidden', askOnly && state !== 'off');
     if (askOnly && state !== 'off') return;
-    card.append(el('<div><strong>On this phone</strong></div>'));
+    card.append(el(`<div><strong>On this ${device}</strong></div>`));
 
     if (state === 'ios-needs-install') {
       // The one case with a fix. Web Push does not exist in an iOS Safari tab at
@@ -371,7 +372,7 @@ export function phoneCard({ askOnly = false, offText } = {}) {
 
     if (state === 'unsupported') {
       card.append(el('<p class="muted" style="margin:0">This browser can\'t send ' +
-        'notifications to your phone. The bell above still works whenever the app is open.</p>'));
+        `notifications to this ${device}. The bell above still works whenever the app is open.</p>`));
       return;
     }
 
@@ -400,7 +401,7 @@ export function phoneCard({ askOnly = false, offText } = {}) {
     card.append(el(`<p class="muted" style="margin:0">${esc(offText || 'Get a notification on this ' +
       'device when someone claims your offer, invites you, or people you follow RSVP ' +
       'or check in, even when the app is closed.')}</p>`));
-    const on = el('<button class="act primary block">Notify me on this phone</button>');
+    const on = el(`<button class="act primary block">Notify me on this ${device}</button>`);
     on.onclick = async () => {
       on.disabled = true;
       try {

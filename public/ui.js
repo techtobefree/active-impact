@@ -82,6 +82,16 @@ function mapsURL(address) {
     ? `https://maps.apple.com/?q=${q}`
     : `https://www.google.com/maps/search/?api=1&query=${q}`;
 }
+// The device this app runs on, in the word its user has for it, where a line names it ("Notify me
+// on this computer"): by its main pointer, as CSS's media queries tell it, a fine one (a mouse,
+// a trackpad) a computer, a touch screen a tablet from 600 wide on its short side (Android's
+// tablet line), else a phone. The baker at her shop's computer is not told "this phone" (human's
+// walk, 12-20).
+export function deviceWord() {
+  if (!matchMedia('(pointer: coarse)').matches) return 'computer';
+  return Math.min(screen.width, screen.height) >= 600 ? 'tablet' : 'phone';
+}
+
 export function placeTag(address, { link = true, cls = '' } = {}) {
   return link
     ? `<div class="tag${cls}">📍 <a href="${esc(mapsURL(address))}" target="_blank" rel="noopener">${esc(address)}</a></div>`

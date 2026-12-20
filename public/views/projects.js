@@ -8,6 +8,7 @@ import {
   el, esc, mount, clear, addForm, avatarEl, statusPill, emptyState, spinner,
   toast, toastErr, errMessage, fmtDate, fmtAt, fmtDateTime, fmtDuration, imagesStrip, locationControl, placeTag,
   TOKEN_RULE, showCode, fmtEarned, fmtCheckout, keptHere, printedFrom, pressed, checkinOpen, CHECKIN_CLOSED, localDT, shareButton,
+  deviceWord,
 } from '../ui.js';
 import { recordStrip, recordFeed } from './records.js';
 import { activityCard } from './social.js';
@@ -1033,7 +1034,7 @@ export async function leadView(eventId, part) {
     qrCard.append(el(`<div class="muted small">or open <span class="code url">${esc(location.host)}/#/c/${esc(e.checkin_code)}</span></div>`));
     // My own, as I stand: checked in, I check out there; else I check in, while I still can.
     if (e.my_open_participation || !e.is_over) {
-      qrCard.append(el('<p class="muted small" style="margin-top:.6rem">For you, on this phone:</p>'));
+      qrCard.append(el(`<p class="muted small" style="margin-top:.6rem">For you, on this ${deviceWord()}:</p>`));
       qrCard.append(el(`<a class="act primary block" href="#/c/${esc(e.checkin_code)}">${e.my_open_participation ? 'Check out yourself' : 'Check in yourself'}</a>`));
     }
     if (!e.is_over) {

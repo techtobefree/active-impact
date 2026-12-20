@@ -909,8 +909,10 @@ def test_a_follower_gets_the_buzz_on_android_and_on_an_iphone_once_installed(tmp
                     act(w, person, "type", "Your name", people.card(w.cast, person).name)
                     act(w, person, "click", "Use this name")
             act(w, person, "click", "Notifications")
+            # the card names the device as the app sees it (ui.js deviceWord): June at her desk, a computer
+            where = "phone" if w.evaluate(person, "() => matchMedia('(pointer: coarse)').matches") else "computer"
             assert "wants to send you notifications" in act(
-                w, person, "click", "Notify me on this phone")
+                w, person, "click", f"Notify me on this {where}")
             return act(w, person, "press", "Enter" if allow else "Escape")
 
         act(w, "ken", "goto", project)
