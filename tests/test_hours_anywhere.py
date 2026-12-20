@@ -388,7 +388,12 @@ def test_kenzie_confirmed_on_the_spot_her_bell_rings_and_her_reflection_prints(l
     phone.get_by_label("Reflection").fill(REFLECTION)
     phone.get_by_label("Hours").fill("2")
     phone.get_by_label("Your supervisor there").fill("Dana Cole")
-    phone.get_by_role("button", name="Save, then send the link").click()
+    # Her contact blank, as Dana is beside her: the button says the code (human's walk, 12-20 13:32).
+    contact = phone.get_by_label("Their email or phone")
+    contact.fill("dana@")
+    expect(phone.get_by_role("button", name="Save, then send the link")).to_be_visible()
+    contact.fill("")
+    phone.get_by_role("button", name="Save, then show the code").click()
 
     expect(phone).to_have_url(re.compile(r"#/hours/\d+$"))
     view = phone.locator("#view")
@@ -405,6 +410,8 @@ def test_kenzie_confirmed_on_the_spot_her_bell_rings_and_her_reflection_prints(l
                       has_touch=True) as dana:
         dana.goto("/#" + link.split("/#", 1)[1])
         dana.get_by_label("Your title").fill("Shift lead")
+        expect(dana.locator("#view")).to_contain_text(  # why a student's app asks her number
+            "For the school to check these hours with you. A work number is fine.")
         dana.get_by_label("Your phone").fill("5155550177")
         dana.get_by_role("button", name="✓ Confirm these hours").click()
         expect(dana.locator("#view")).to_contain_text("You confirmed 2h. Thank you, Dana Cole.")

@@ -19,7 +19,7 @@ export function newView() {
   const today = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
   const form = addForm({
     title: 'Log hours served elsewhere',
-    submit: 'Save, then send the link',
+    submit: 'Save, then show the code',
     fields: [
       { name: 'organization', label: 'Where you served', required: true, placeholder: 'A library, a school, a shelter' },
       { name: 'what', label: 'What you did', type: 'textarea', rows: 3, required: true },
@@ -37,6 +37,13 @@ export function newView() {
       const h = await api('/hours', { body });
       location.hash = '#/hours/' + h.id;
     },
+  });
+  // The button says what Save leads to: the code, her contact left blank as they are beside her,
+  // or the link to send them (human's walk, 12-20 13:32).
+  const contact = form.querySelector('[name=supervisor_contact]');
+  const btn = form.querySelector('button[type=submit]');
+  contact.addEventListener('input', () => {
+    btn.textContent = contact.value.trim() ? 'Save, then send the link' : 'Save, then show the code';
   });
   const root = el('<div class="stack"></div>');
   root.append(el(`<div class="card stack"><p style="margin:0">Logged hours go on your record, My service, for
@@ -152,7 +159,8 @@ export async function confirmView(token) {
         { name: 'name', label: 'Your name', required: true, value: h.supervisor },
         { name: 'organization', label: 'Organization', required: true, value: h.organization },
         { name: 'title', label: 'Your title', required: true },
-        { name: 'phone', label: 'Your phone', type: 'tel', required: true },
+        { name: 'phone', label: 'Your phone', type: 'tel', required: true,
+          hint: 'For the school to check these hours with you. A work number is fine.' },
       ],
       onSubmit: async (body) => {
         body.minutes = Math.round(body.hours * 60);
