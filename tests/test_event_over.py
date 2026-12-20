@@ -344,8 +344,10 @@ def test_the_address_opens_the_phones_maps_on_an_iphone_and_an_android_phone(reg
     for device, url in MAPS.items():
         with _chrome_page(live_server, "", device=device) as page:
             opened = []
+            # Answered, not aborted: Chrome reloads a tab whose request failed, a second opening
+            # the full run's load let in before this loop ended (12-20).
             page.context.route(re.compile(r"^https://(maps\.apple\.com|www\.google\.com)/"),
-                               lambda route: (opened.append(route.request.url), route.abort()))
+                               lambda route: (opened.append(route.request.url), route.fulfill(body="maps")))
             page.goto("/#/")    # its own guest first, then Rosa's session in its place
             page.wait_for_function("localStorage.getItem('ai_token')")
             page.evaluate("t => { localStorage.setItem('ai_token', t); localStorage.removeItem('ai_user'); }",
