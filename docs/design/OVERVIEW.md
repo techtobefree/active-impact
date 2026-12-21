@@ -72,7 +72,7 @@ arise.
 ```
 
 - **Two containers** (prod): `app` → `postgres`, behind the box's front, Vouch's Caddy,
-  since every app of ours shares Hetzner's `apps` (DEPLOYMENT.md). Only it publishes ports (80/443).
+  as every app of ours shares Hetzner's `apps` (DEPLOYMENT.md). Only it publishes ports (80/443).
   Domain parameterized by a single env var `SITE_ADDRESS`; Caddy fetches/renews Let's
   Encrypt certs automatically.
 - **One origin**: the FastAPI container serves both the JSON API under `/api` and

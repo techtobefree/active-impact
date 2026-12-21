@@ -298,8 +298,8 @@ Public UGC from anonymous accounts needs a floor of safety:
   to a real account and confirm the record still shows as mine after "logging in"; delete.
 - **Data safety:** the `users` email/password → nullable migration must be guarded and
   reversible; verify on a copy of the (already-migrated) prod DB before "update the web".
-- **Deploy:** the standard `./deploy.sh` runs `alembic upgrade head` on the droplet
-  (currently at 0007) — the new migrations 0008+ apply there. Then flip nothing else.
+- **Deploy:** the standard `./deploy.sh`; the app runs `alembic upgrade head` as it boots
+  (DEPLOYMENT.md).
 
 ---
 

@@ -1,7 +1,7 @@
 # Deployment
 
 Active Impact runs at **https://sidekick.center** on Hetzner's `apps`, 37.27.81.93, the one box
-every app of ours shares since 2026-12-18 (before it, a DigitalOcean droplet it shared with Lit).
+every app of ours shares.
 Vouch's Caddy is the box's front and holds 80 and 443 (`/code/vouch/deploy/RUNBOOK.md`, "The
 front", whose rules Active Impact follows): Active Impact is one site in it, and has no Caddy of
 its own. The pattern is Lit's ship (`/code/lit/deploy/ship.sh`): a commit's source shipped and built
