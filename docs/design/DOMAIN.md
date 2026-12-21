@@ -596,7 +596,7 @@ confirmer_organization, confirmer_phone` and `confirmer_user_id` (the confirming
 confirmers come back and post). The person sends the supervisor the link herself, by her own mail or
 text (the app mails no one), or they scan its code on her phone; the supervisor confirms once,
 with no account, and her bell and phone are told (SOCIAL.md S19). It is the person's own
-record: no tokens (a leader's scan at an event is what earns them, prime 12-14), on no public page
+record: no tokens (a leader's scan at an event is what earns them, § Tokens need a leader's scan), on no public page
 (a user's `minutes_volunteered` counts events only), never confirmed by its own owner, and
 carried to the account when a guest merges into one.
 
@@ -655,7 +655,7 @@ checkout(participation, at=now):              # runs inside one tx, self/leader/
 
 ### Tokens need a leader's scan
 
-Prime (2026-12-14, [intent.md](../intent.md)): "Yes, require a leader's scan for tokens." A
+The founder (2026-12-14, [intent.md](../intent.md)): "Yes, require a leader's scan for tokens." A
 self check-in (the button, the event's code) is attendance, and its hours are worked out as
 above, but its tokens wait for a leader's scan.
 

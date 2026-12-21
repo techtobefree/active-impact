@@ -25,7 +25,7 @@ QUESTIONS = [
     "What in it would you never touch?",
     "What would make you stop using it?",
 ]
-DASHES = {0x2013: "-", 0x2014: "-"}  # written as plain hyphens (prime's style)
+DASHES = {0x2013: "-", 0x2014: "-"}  # written as plain hyphens (the project's style)
 # nothing of this box's own: no settings, no MCP servers, no slash commands, no session kept
 BARE = ("--setting-sources", "", "--strict-mcp-config", "--disable-slash-commands",
         "--no-session-persistence")

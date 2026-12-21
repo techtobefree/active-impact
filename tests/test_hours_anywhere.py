@@ -1,11 +1,11 @@
-"""Hours served anywhere, confirmed by the supervisor's tap (human's idea, prime's yes 12-19).
+"""Hours served anywhere, confirmed by the supervisor's tap.
 
 Maya must prove 20 hours to her honor society; 14 of them she served at the city library,
 which no app lists. She logs them on My service, with the day, the hours, what she did and
 who supervised her, and sends that person the link. Linda, the youth librarian, opens it,
 needing no account, and taps to confirm, giving her name, title, organization and phone;
 the line on Maya's record then shows them, for the adviser to check with a call. Tokens
-stay a leader's scan at an event (prime 12-14): logged hours earn none, and they are
+stay a leader's scan at an event (serializers.BACKED): logged hours earn none, and they are
 Maya's own record, on no public page.
 """
 from __future__ import annotations

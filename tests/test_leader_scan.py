@@ -1,4 +1,4 @@
-"""Tokens need a leader's scan (prime, 2026-12-14: "Yes, require a leader's scan for tokens.").
+"""Tokens need a leader's scan (the founder, 2026-12-14: "Yes, require a leader's scan for tokens.").
 
 A check-in by the button or the event's code is attendance, and its tokens wait until a
 leader of the event scans that person (tokens.BACKED). Check-out works the hours out as

@@ -2,7 +2,7 @@
 
 People (role-players: Claude, playing a person) use Active Impact through its real pages in a
 browser, in a throwaway world, so we hit the rough edges before a real volunteer does, and then fix
-what they find. Prime: "make an accurate as accurate as necessary simulation so that we can
+what they find. The founder: "make an accurate as accurate as necessary simulation so that we can
 anticipate their needs", and not expensive. The pattern is Lit Coaching's (`/code/lit/sim`), itself
 TK Homes', cut to what this app needs: there is no mail and no AI in the app, so neither is here.
 

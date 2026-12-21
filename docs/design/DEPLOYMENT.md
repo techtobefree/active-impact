@@ -86,7 +86,7 @@ the service's own loop (its first pass, as it starts):
 scripts/box.sh 'cd /root/active-impact && docker compose -f docker-compose.prod.yml restart backup'
 ```
 
-Off the box: the impact owner's daily check (`/code/owners/impact/scripts/check.sh`) and each deploy
+Off the box: a daily check from the dev box and each deploy
 bring every backup of the box's not yet here into the dev box's `/shared/impact-live/backups/`, which keeps the newest
 30 of each kind the same way, and says in a ✗ line when the box's newest daily backup is over 26 hours old: the service
 has stopped making them. By hand: `scripts/pull-backups.sh`.
@@ -116,7 +116,7 @@ scripts/box.sh 'mkdir -p /root/active-impact && cd /root/active-impact && [ -e .
 
 Then the data: on the old box, the app stopped and a backup made (Backups, above); that backup into
 `impact` on the new one, its app stopped (Restore, above), the app started, and the row counts
-compared. Last, the domain's A records to the new box (`/code/owners/bin/dns sidekick.center`, its
+compared. Last, the domain's A records to the new box (its
 records at Namecheap with Zoho Mail's, which stay), and the old box's stack stopped, its data kept
 as the undo. A box lost is the same from the newest backup on the dev box.
 

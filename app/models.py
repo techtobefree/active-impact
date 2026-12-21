@@ -604,7 +604,7 @@ class Report(Base):
 # Service at a place no event of ours is (a library, a school), logged by the person who
 # served and confirmed by their supervisor there, from a link and with no account. It goes
 # on the person's own record (My service) and nowhere public, and earns no tokens: those
-# stay a leader's scan at an event (prime 12-14).
+# stay a leader's scan at an event (serializers.BACKED).
 
 
 class LoggedHours(Base):

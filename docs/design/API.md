@@ -101,7 +101,7 @@ event's project (resolved event → project_id).
 The QR encodes a URL, so the volunteer's **native camera** opens the PWA at
 `#/c/{code}`; a check-in code belongs to an **event**. The frontend then drives:
 
-**The gate.** A check-in is the person's own signature, made at the event (prime:
+**The gate.** A check-in is the person's own signature, made at the event (the founder:
 *"when a user is at that project ... scan the QR code hit I agree ... that'll be your
 signature"*). All three check-ins (the event's button, the event's code, a person's
 code) POST `{waiver_id}`: the id of the waiver their landing screen showed them and

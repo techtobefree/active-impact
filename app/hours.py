@@ -8,7 +8,7 @@ phone's camera, and the supervisor opens it, needing no account, and confirms on
 they saw (the person's, or fewer or more), with their name, title, organization and phone,
 which the person's record then shows, for whoever accepts the hours to check with them; the
 person's bell and phone say so. The person's own record only, on no public page, and no
-tokens: those stay a leader's scan at an event (prime 12-14).
+tokens: those stay a leader's scan at an event (serializers.BACKED).
 
 See docs/design/API.md § Logged hours.
 """
