@@ -386,7 +386,7 @@ def test_a_stranger_reads_her_hours_and_projects_on_her_page_and_no_tokens(regis
         page.set_default_timeout(10_000)
         page.goto(f"/#/u/{ken_me['id']}")
         view = page.locator("#view")
-        expect(view).to_contain_text("⏱ 3h 2m served, 3h 2m of it verified by a leader's scan · 📋 1 projects")
+        expect(view).to_contain_text("⏱ 3h 2m served, 3h 2m of it verified by a leader's scan · 📋 1 project")
         expect(view).not_to_contain_text("🪙")
         expect(view).not_to_contain_text("earn")
         expect(page.get_by_role("button", name="Tip tokens")).to_be_visible()
