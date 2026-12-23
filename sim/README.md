@@ -34,7 +34,7 @@ its own process until stopped, and keeps its folder and its database after;
 `/shared/impact/sim/world.json` names the one running.
 
 **Time.** The app reads every "now" from Postgres's `now()`: a check-in's and a check-out's stamp,
-whether an event is over, its live window for logging service, a session's 30 days. So a world's
+whether an event is over, its live window for logging service, a session's 400 days. So a world's
 database has a schema `clock` on its search path, after `public` and before `pg_catalog`
 (`public, clock, pg_catalog`), and `clock.now()` there is the real `now()` plus the world's offset
 (`clock.ahead`). It is set up before the migrations run, so a column's default `now()` is the

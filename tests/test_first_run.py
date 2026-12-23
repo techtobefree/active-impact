@@ -48,7 +48,8 @@ def test_a_first_visit_to_a_link_opens_what_it_names(register, phone):
         (f"/#/c/{code}", "Wear gloves at the creek."),
     ]:
         phone.goto("/#/")
-        phone.evaluate("localStorage.clear()")   # a newcomer again, on a fresh load
+        phone.context.clear_cookies()             # a newcomer again, on a fresh load
+        phone.evaluate("localStorage.clear()")
         phone.goto("about:blank")
         phone.goto(link)
         expect(phone.get_by_text(shows).first).to_be_visible()

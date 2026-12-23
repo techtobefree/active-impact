@@ -135,3 +135,48 @@ def test_an_ended_event_i_came_to_offers_to_follow_its_organizer(register, phone
         phone.reload()
         expect(phone.locator("#view .pill", has_text="Ended")).to_be_visible()
         expect(phone.get_by_text("invite you to the next one")).to_have_count(0)
+
+
+def test_a_guest_keeps_her_hours_when_the_iphone_empties_the_pages_storage(iphone):
+    """Safari empties a site's storage, her token with it, after 7 days of browsing without a
+    visit; the session's cookie, which the server set and no script can read, gives it back.
+    Signed out, she stays out, however the sign-out went."""
+    from playwright.sync_api import expect
+
+    june, me = _phone_guest(iphone)
+    r = june.post("/api/hours", json={
+        "served_on": "2026-01-02", "minutes": 120, "organization": "Salt Lake City Public Library",
+        "what": "Shelved returns", "supervisor": "Linda Diaz", "supervisor_contact": "ld@slcpl.org"})
+    assert r.status_code == 201, r.text
+
+    iphone.evaluate("() => localStorage.clear()")
+    iphone.reload()
+    iphone.wait_for_function("localStorage.getItem('ai_token')")
+    assert iphone.evaluate("JSON.parse(localStorage.getItem('ai_user')).id") == me["id"]
+    iphone.goto("/#/me")
+    expect(iphone.locator("#view")).to_contain_text("Salt Lake City Public Library")
+
+
+def test_a_sign_out_with_no_signal_does_not_come_back_at_the_next_open(register, phone):
+    """Offline, the sign-out reaches no server, so the cookie stays: the page remembers it
+    signed out and asks for a fresh guest."""
+    from playwright.sync_api import expect
+
+    _c, account, _t = register("mo", display_name="Mo")
+    _phone_guest(phone)
+    phone.goto("/#/login")
+    phone.locator("input[name=email]").fill("mo@test.local")
+    phone.locator("input[name=password]").fill("password123")
+    phone.get_by_role("button", name="Sign in").click()
+    phone.wait_for_url("**/#/")
+    phone.goto("/#/me")
+    expect(phone.get_by_role("button", name="Sign out")).to_be_visible()
+
+    phone.context.set_offline(True)
+    phone.get_by_role("button", name="Sign out").click()
+    phone.wait_for_url("**/#/login")
+    phone.context.set_offline(False)
+    phone.goto("about:blank")
+    phone.goto("/#/")
+    phone.wait_for_function("localStorage.getItem('ai_token')")
+    assert phone.evaluate("JSON.parse(localStorage.getItem('ai_user')).id") != account["id"]

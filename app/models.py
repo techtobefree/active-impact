@@ -122,7 +122,7 @@ class Session(Base):
     __tablename__ = "sessions"
     token: Mapped[str] = mapped_column(Text, primary_key=True)  # secrets.token_hex(32)
     user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
-    expires_at: Mapped[datetime] = mapped_column(TS, nullable=False)  # now() + 30 days
+    expires_at: Mapped[datetime] = mapped_column(TS, nullable=False)  # now() + 400 days, moved on as it is used
     created_at: Mapped[datetime] = mapped_column(TS, nullable=False, server_default=func.now())
     __table_args__ = (Index("idx_sessions_user", "user_id"),)
 

@@ -28,7 +28,8 @@ def test_a_leader_checked_in_by_check_in_yourself_has_her_way_back_to_the_events
     expect(phone.get_by_role("img", name="Check-in QR code")).to_be_visible()
     expect(phone.get_by_role("link", name="Check out yourself")).to_be_visible()
 
-    phone.evaluate("() => localStorage.clear()")    # a volunteer's check-in screen has none
+    phone.context.clear_cookies()                   # a volunteer's check-in screen has none
+    phone.evaluate("() => localStorage.clear()")
     _phone_guest(phone)
     phone.goto(f"/#/c/{ev['checkin_code']}")
     expect(phone.get_by_role("button", name="I agree, check me in")).to_be_visible()

@@ -1,13 +1,13 @@
 # A guest whose session dies mid-use is told to "sign in again" — with no account
 
-**Status:** open · **Severity:** low (self-heals on reload; needs a real expiry to hit)
+**Status:** open · **Severity:** low (self-heals on reload; needs a session deleted, or unused 400 days)
 **Found:** 2026-08-01, while verifying the FEED.md work (a wiped dev DB reproduced it)
 **Pre-existing:** yes — unrelated to the feed merge
 
 ## What happens
 
-When an in-flight request 401s (a 30-day session expiry, or a token whose user no
-longer exists), `api.js` clears the token and the view renders its error card:
+When an in-flight request 401s (a session unused for 400 days, or a token whose user
+no longer exists), `api.js` clears the token and the view renders its error card:
 
 > Your session expired — sign in again.
 
@@ -18,12 +18,12 @@ until then the screen offers an action the guest cannot take.
 
 ## Why it is not urgent
 
-- It needs an actual expiry (30 days) or server-side deletion; a normal session
-  refreshes on every `/me`.
+- It needs an actual expiry (400 days unused) or server-side deletion; a session
+  used moves its expiry.
 - Any reload fixes it, and the PWA reloads on every new deploy anyway.
-- Guests are anonymous by construction, so nothing of theirs is *lost* — their
-  records still belong to the old guest row; they are simply unreachable, which
-  is already true the moment they clear their browser storage.
+- Guests are anonymous by construction, so nothing of theirs is *lost*: their
+  records still belong to the old guest row; they are simply unreachable, as when
+  both the page's storage and its cookie are cleared.
 
 ## Fix sketch (needs its own pass)
 

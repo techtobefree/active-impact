@@ -9,7 +9,10 @@ import subprocess
 import sys
 from pathlib import Path
 
+from fastapi.testclient import TestClient
+
 from app import db
+from app.main import app
 
 
 def test_register_returns_token_and_user(api):
@@ -140,3 +143,86 @@ def test_validation_bounds(api):
     assert reg("dn1@example.com", display_name="   ").status_code == 422
     assert reg("dn2@example.com", display_name="x" * 61).status_code == 422
     assert reg("dn3@example.com", display_name="x" * 60).status_code == 201
+
+
+# ---- a session kept: used, it lasts 400 days from then; its cookie outlives the page's storage
+
+def _days_left(token):
+    return db.query_one("SELECT extract(epoch FROM expires_at - now()) / 86400 AS days "
+                        "FROM sessions WHERE token = %s", (token,))["days"]
+
+
+def _cookie(response):
+    [cookie] = [v for v in response.headers.get_list("set-cookie") if v.startswith("ai_session=")]
+    return cookie
+
+
+def _alive(token):
+    return db.query_one("SELECT 1 FROM sessions WHERE token = %s", (token,)) is not None
+
+
+def test_a_session_used_lasts_400_days_from_then(register):
+    client, _user, token = register("heidi")
+    assert 399 < _days_left(token) <= 400
+    db.query("UPDATE sessions SET expires_at = now() + interval '2 days' WHERE token = %s", (token,))
+    assert client.get("/api/tokens/ledger").status_code == 200
+    assert 399 < _days_left(token) <= 400
+
+
+def test_the_session_is_kept_in_a_cookie_no_script_reads(api):
+    guest = api.post("/api/auth/guest")
+    cookie = _cookie(guest)
+    for part in (f"ai_session={guest.json()['token']};", "HttpOnly", "SameSite=lax",
+                 "Path=/api/auth", f"Max-Age={400 * 86400}"):
+        assert part in cookie
+    assert "Secure" not in cookie                                   # over http, as here
+    assert "Secure" in _cookie(TestClient(app, base_url="https://testserver").post("/api/auth/guest"))
+
+
+def test_a_guest_whose_storage_was_emptied_gets_her_session_back(api):
+    """No bearer, the cookie still sent: the same guest, not a new one. An expired one is not
+    given back, and a page that was signed out asks for a fresh one."""
+    first = api.post("/api/auth/guest").json()
+    assert api.post("/api/auth/guest").json() == first
+
+    fresh = api.post("/api/auth/guest", json={"fresh": True}).json()
+    assert fresh["user"]["id"] != first["user"]["id"]
+    assert api.post("/api/auth/guest").json() == fresh
+
+    db.query("UPDATE sessions SET expires_at = now() - interval '1 day' WHERE token = %s",
+             (fresh["token"],))
+    assert api.post("/api/auth/guest").json()["user"]["id"] != fresh["user"]["id"]
+
+
+def test_me_gives_the_cookie_to_a_session_made_before_there_was_one(register, api):
+    client, _user, token = register("ivan")
+    assert f"ai_session={token};" in _cookie(client.get("/api/me"))
+    client.headers.pop("Authorization")
+    assert client.post("/api/auth/guest").json()["token"] == token
+
+
+def test_each_way_into_an_account_puts_its_session_in_the_cookie(api):
+    body = {"email": "judy@example.com", "password": "password123"}
+    registered = api.post("/api/auth/register", json={**body, "display_name": "Judy"})
+    assert f"ai_session={registered.json()['token']};" in _cookie(registered)
+    signed_in = api.post("/api/auth/login", json=body)
+    assert f"ai_session={signed_in.json()['token']};" in _cookie(signed_in)
+    for email in ("kim@example.com", "judy@example.com"):          # made, then merged into Judy's
+        guest = api.post("/api/auth/guest", json={"fresh": True}).json()
+        r = api.post("/api/auth/convert", json={**body, "email": email},
+                     headers={"Authorization": "Bearer " + guest["token"]})
+        assert r.status_code == 200, r.text
+        assert f"ai_session={r.json()['token']};" in _cookie(r)
+
+
+def test_signing_out_ends_the_cookies_session_too(api):
+    body = {"email": "lee@example.com", "password": "password123"}
+    token = api.post("/api/auth/register", json={**body, "display_name": "Lee"}).json()["token"]
+    r = api.post("/api/auth/logout", headers={"Authorization": "Bearer " + token})
+    assert r.status_code == 204
+    assert 'ai_session="";' in _cookie(r) and "Max-Age=0" in _cookie(r)
+    assert not _alive(token)
+
+    token = api.post("/api/auth/login", json=body).json()["token"]
+    assert api.post("/api/auth/logout").status_code == 204          # the page's storage already gone
+    assert not _alive(token)

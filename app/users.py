@@ -8,11 +8,11 @@ See API.md § Users.
 """
 from __future__ import annotations
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Header, Request, Response
 from pydantic import BaseModel, field_validator
 
 from app import db, projects, serializers, social
-from app.auth import current_user
+from app.auth import bearer, current_user, keep
 from app.deps import api_error
 from app.serializers import me_shape, user_public
 
@@ -45,8 +45,12 @@ class MeUpdate(BaseModel):
 
 
 @router.get("/me")
-def get_me(user: dict = Depends(current_user)):
-    """Private self view -- includes balance."""
+def get_me(request: Request, response: Response, user: dict = Depends(current_user),
+           authorization: str | None = Header(default=None)):
+    """Private self view -- includes balance. The page asks it each time it opens, so the
+    session's cookie is set here too (auth.keep): a session made before there was one gets
+    it, and each visit gives it its full life again."""
+    keep(request, response, bearer(authorization))
     return me_shape(user)
 
 

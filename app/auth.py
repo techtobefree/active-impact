@@ -1,8 +1,10 @@
 """Auth: register / login / logout and the current_user dependency.
 
-Real email+password with bcrypt; login mints an opaque 30-day bearer token
-stored in the sessions table (instant revocation, nothing signed). See
-docs/design/API.md § Auth and OVERVIEW.md D3.
+Real email+password with bcrypt; login mints an opaque bearer token stored in the
+sessions table (instant revocation, nothing signed), which lasts 400 days from its
+last use. The page keeps it in localStorage and sends it as a header; a cookie holds
+it too, read only to give it back to a page whose storage was emptied, and to end it
+at sign-out. See docs/design/API.md § Auth and OVERVIEW.md D3.
 """
 from __future__ import annotations
 
@@ -11,7 +13,7 @@ import secrets
 
 import bcrypt
 import psycopg
-from fastapi import APIRouter, Depends, Header, Response
+from fastapi import APIRouter, Cookie, Depends, Header, Request, Response
 from pydantic import BaseModel, field_validator
 
 from app import db
@@ -22,7 +24,10 @@ router = APIRouter()
 
 EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
 EMAIL_MAX = 254
-SESSION_TTL = "30 days"
+SESSION_DAYS = 400  # from a session's last use; 400 is the longest a browser keeps a cookie
+SESSION_TTL = f"{SESSION_DAYS} days"
+COOKIE = "ai_session"
+COOKIE_PATH = "/api/auth"  # sent to /auth alone, so no other route can be moved by another site
 BCRYPT_ROUNDS = 12  # bcrypt's own default; the tests lower it to its least (tests/conftest.py)
 
 
@@ -53,6 +58,14 @@ def _new_session(c, user_id: int) -> str:
         (token, user_id, SESSION_TTL),
     )
     return token
+
+
+def keep(request: Request, response: Response, token: str) -> None:
+    """The session's token in a cookie the server sets and no script reads or clears:
+    what /auth/guest gives the session back by once the page's storage is empty (Safari
+    empties it after 7 days of browsing without a visit)."""
+    response.set_cookie(COOKIE, token, max_age=SESSION_DAYS * 86400, path=COOKIE_PATH,
+                        httponly=True, samesite="lax", secure=request.url.scheme == "https")
 
 
 def bearer(authorization: str | None) -> str | None:
@@ -118,6 +131,11 @@ class LoginIn(BaseModel):
     password: str
 
 
+class GuestIn(BaseModel):
+    """``fresh``: the page was signed out, so the cookie's session is not to be given back."""
+    fresh: bool = False
+
+
 class ConvertIn(BaseModel):
     """Attach-or-merge a guest into a real account. Reuses RegisterIn's rules:
     email regex/lowercase/length and password 1-72; display_name is optional.
@@ -152,11 +170,15 @@ class ConvertIn(BaseModel):
 
 
 def session_user(token: str) -> dict | None:
-    """The user row of an unexpired session's token, else None."""
+    """The user row of an unexpired session's token, else None. Used, the session lasts
+    SESSION_TTL from now (written once a day at most)."""
     return db.query_one(
+        "WITH slid AS (UPDATE sessions SET expires_at = now() + %(ttl)s::interval "
+        "  WHERE token = %(token)s AND expires_at > now() "
+        "  AND expires_at < now() + %(ttl)s::interval - interval '1 day') "
         "SELECT u.* FROM sessions s JOIN users u ON u.id = s.user_id "
-        "WHERE s.token = %s AND s.expires_at > now()",
-        (token,),
+        "WHERE s.token = %(token)s AND s.expires_at > now()",
+        {"token": token, "ttl": SESSION_TTL},
     )
 
 
@@ -172,7 +194,7 @@ def current_user(authorization: str | None = Header(default=None)) -> dict:
 
 
 @router.post("/auth/register", status_code=201)
-def register(body: RegisterIn):
+def register(body: RegisterIn, request: Request, response: Response):
     try:
         with db.tx() as c:
             user = c.execute(
@@ -184,11 +206,12 @@ def register(body: RegisterIn):
             token = _new_session(c, user["id"])
     except psycopg.errors.UniqueViolation:
         raise api_error(409, "email_taken")
+    keep(request, response, token)
     return {"token": token, "user": me_shape(user)}
 
 
 @router.post("/auth/login")
-def login(body: LoginIn):
+def login(body: LoginIn, request: Request, response: Response):
     email = body.email.strip().lower()
     user = db.query_one("SELECT * FROM users WHERE lower(email) = %s", (email,))
     if not user or not _check_password(body.password, user["password_hash"]):
@@ -200,21 +223,23 @@ def login(body: LoginIn):
             (user["id"],),
         )
         token = _new_session(c, user["id"])
+    keep(request, response, token)
     return {"token": token, "user": me_shape(user)}
 
 
 @router.post("/auth/guest", status_code=201)
-def guest(authorization: str | None = Header(default=None)):
+def guest(request: Request, response: Response, body: GuestIn | None = None,
+          authorization: str | None = Header(default=None),
+          ai_session: str | None = Cookie(default=None)):
     """Silently create an anonymous account + session (SERVICE_LOG.md §4).
 
-    Idempotent-ish: if a still-valid bearer token is already presented, return
-    that same session's {token, user} instead of minting another guest -- so a
-    reload/second call never spawns a spare guest.
+    Idempotent-ish: a still-valid bearer token, else the cookie's (unless ``fresh``),
+    returns that same session's {token, user} instead of minting another guest -- so a
+    reload, or a page whose storage was emptied, never spawns a spare guest.
     """
-    token = bearer(authorization)
-    if token:
-        row = session_user(token)
-        if row:
+    for token in (bearer(authorization), None if body and body.fresh else ai_session):
+        if token and (row := session_user(token)):
+            keep(request, response, token)
             return {"token": token, "user": me_shape(row)}
     with db.tx() as c:
         user = c.execute(
@@ -223,11 +248,13 @@ def guest(authorization: str | None = Header(default=None)):
             (_new_handle(), new_qr_token()),
         ).fetchone()
         new_token = _new_session(c, user["id"])
+    keep(request, response, new_token)
     return {"token": new_token, "user": me_shape(user)}
 
 
 @router.post("/auth/convert")
-def convert(body: ConvertIn, user: dict = Depends(current_user)):
+def convert(body: ConvertIn, request: Request, response: Response,
+            user: dict = Depends(current_user)):
     """Attach-or-merge the current GUEST into a real account (D7 / §4).
 
     - Only a guest (email IS NULL) may convert; a real account -> 409 not_a_guest.
@@ -272,6 +299,7 @@ def convert(body: ConvertIn, user: dict = Depends(current_user)):
         except psycopg.errors.UniqueViolation:
             # Lost a race for an email that was free at SELECT time.
             raise api_error(409, "email_taken")
+        keep(request, response, token)
         return {"token": token, "user": me_shape(row)}
 
     # MERGE: prove ownership of the existing account, then hand it everything.
@@ -281,6 +309,7 @@ def convert(body: ConvertIn, user: dict = Depends(current_user)):
         _merge(c, guest_id, existing["id"])
         token = _new_session(c, existing["id"])
         merged = c.execute("SELECT * FROM users WHERE id = %s", (existing["id"],)).fetchone()
+    keep(request, response, token)
     return {"token": token, "user": me_shape(merged)}
 
 
@@ -364,8 +393,10 @@ def _merge(c, guest_id: int, account_id: int) -> None:
 
 
 @router.post("/auth/logout", status_code=204)
-def logout(authorization: str | None = Header(default=None)):
-    token = bearer(authorization)
-    if token:
+def logout(authorization: str | None = Header(default=None),
+           ai_session: str | None = Cookie(default=None)):
+    for token in {bearer(authorization), ai_session} - {None}:
         db.query("DELETE FROM sessions WHERE token = %s", (token,))
-    return Response(status_code=204)
+    response = Response(status_code=204)
+    response.delete_cookie(COOKIE, path=COOKIE_PATH)
+    return response

@@ -8,8 +8,9 @@ test.describe('Wallet & profile', () => {
     // fails as user_not_found — a different error than the one under test.
     const recipient = uemail('payee');
     await registerUI(page, recipient, 'password123', 'Payee');
-    // Become a different person: clearing storage alone leaves no session at all,
-    // so reload and let boot mint a fresh guest to convert from.
+    // Become a different person: another browser has neither the storage nor the
+    // session's cookie, so boot mints a fresh guest to convert from.
+    await page.context().clearCookies();
     await page.evaluate(() => localStorage.clear());
     await page.reload();
     await registerUI(page, uemail('broke'), 'password123', 'Broke Tester');

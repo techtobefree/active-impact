@@ -157,6 +157,7 @@ test.describe('Service log on events (the one feed)', () => {
 
     // Become a brand-new guest: clear the session at the root and re-boot.
     await page.goto('/#/');
+    await page.context().clearCookies();
     await page.evaluate(() => localStorage.clear());
     await page.reload();
     await expect(page.getByRole('button', { name: /^upcoming$/i })).toBeVisible(); // fresh guest → Home (boot finished)
@@ -173,6 +174,7 @@ test.describe('Service log on events (the one feed)', () => {
 
     // A third identity logs its own record, converts, and still owns it.
     await page.goto('/#/');
+    await page.context().clearCookies();
     await page.evaluate(() => localStorage.clear());
     await page.reload();
     await expect(page.getByRole('button', { name: /^upcoming$/i })).toBeVisible(); // fresh guest → Home (boot finished)

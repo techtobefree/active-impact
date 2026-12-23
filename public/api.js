@@ -1,6 +1,7 @@
 // API client + session storage. One fetch helper with centralized 401 handling.
 const TOKEN_KEY = 'ai_token';
 const USER_KEY = 'ai_user';
+const OUT_KEY = 'ai_signed_out';
 const RETURN_KEY = 'ai_return';
 
 export function getToken() { return localStorage.getItem(TOKEN_KEY); }
@@ -8,6 +9,7 @@ export function currentUser() {
   try { return JSON.parse(localStorage.getItem(USER_KEY)); } catch { return null; }
 }
 export function setSession(token, user) {
+  localStorage.removeItem(OUT_KEY);
   localStorage.setItem(TOKEN_KEY, token);
   if (user) localStorage.setItem(USER_KEY, JSON.stringify(user));
 }
@@ -15,6 +17,11 @@ export function clearSession() {
   localStorage.removeItem(TOKEN_KEY);
   localStorage.removeItem(USER_KEY);
 }
+// The server keeps the session in a cookie too, and gives it back to a page whose storage
+// is empty. A sign-out that reached no server left that cookie: remembered here until the
+// next session, so the next one asked for is a fresh one.
+export function markSignedOut() { localStorage.setItem(OUT_KEY, '1'); }
+export function signedOut() { return localStorage.getItem(OUT_KEY) !== null; }
 export function stashReturn(hash) { sessionStorage.setItem(RETURN_KEY, hash || location.hash || '#/'); }
 export function popReturn() {
   const r = sessionStorage.getItem(RETURN_KEY);

@@ -8,7 +8,7 @@ import * as wallet from './views/wallet.js';
 import * as profile from './views/profile.js';
 import * as hours from './views/hours.js';
 import * as social from './views/social.js';
-import { api, getToken, currentUser, setSession, stashReturn, watch } from './api.js';
+import { api, getToken, currentUser, setSession, signedOut, stashReturn, watch } from './api.js';
 import { el, mount, errMessage } from './ui.js';
 
 // Route kinds: AUTH = the convert/"save account" screen (a real user is bounced
@@ -91,8 +91,9 @@ export async function refreshMe() {
   }
 }
 
-// Ensure we hold a valid session — validating an existing token, else silently
-// creating a GUEST (SERVICE_LOG.md §4).
+// Ensure we hold a valid session: validating an existing token, else silently
+// creating a GUEST (SERVICE_LOG.md §4), or taking back the one the server's cookie
+// holds, when the browser emptied this page's storage (not after a sign-out).
 //
 // SINGLE-FLIGHT: boot calls this, and so does the router when a route arrives
 // before boot has finished (a QR deep link on a first run). Sharing the one
@@ -114,7 +115,7 @@ async function _ensureSession() {
     if (getToken()) return;
   }
   try {
-    const data = await api('/auth/guest', { method: 'POST' });
+    const data = await api('/auth/guest', { method: 'POST', body: signedOut() ? { fresh: true } : undefined });
     setSession(data.token, data.user);
     updateBalance(data.user);
   } catch {

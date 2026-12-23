@@ -12,7 +12,7 @@
 ## Entities at a glance
 
 ```
-users ──┬── sessions                    (opaque bearer tokens, 30-day expiry)
+users ──┬── sessions                    (opaque bearer tokens, 400 days from last use)
         ├── push_subscriptions         (one row per DEVICE; Web Push — PUSH.md)
         ├── user_follows               (person -> PERSON; distinct from `follows` below)
         ├── blocks                     (one-way: "they may not see my activity"; keeps the follow)
@@ -157,7 +157,7 @@ CREATE UNIQUE INDEX IF NOT EXISTS idx_users_email ON users(lower(email));
 CREATE TABLE IF NOT EXISTS sessions (
   token      TEXT PRIMARY KEY,                 -- secrets.token_hex(32)
   user_id    INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-  expires_at TIMESTAMPTZ NOT NULL,             -- now() + 30 days at mint
+  expires_at TIMESTAMPTZ NOT NULL,             -- now() + 400 days, at mint and again as it is used
   created_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 CREATE INDEX IF NOT EXISTS idx_sessions_user ON sessions(user_id);
