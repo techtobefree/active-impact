@@ -2,6 +2,10 @@
 # writes it to /root/sites/active-impact.caddy, SITE_ADDRESS from the box's .env (its names,
 # comma-separated), validates and reloads the front, which gets and renews their certificates.
 {$SITE_ADDRESS} {
+	# One address: a www. name sends people and crawlers on to the bare one, path and query kept,
+	# so a search engine holds one home page and a sign-in belongs to one origin.
+	@www header_regexp www Host ^www\.(.+)$
+	redir @www https://{re.www.1}{uri} 308
 	encode zstd gzip
 	reverse_proxy active-impact-app:8000
 }

@@ -40,7 +40,8 @@ event catching the screen up (public/api.js, `watch`), measured 12-18.
    reloads. A file it refuses is put back as it was, since a bad one stops the front at its next
    start, every app's site with it.
 5. The live check, which only reads: each name in `SITE_ADDRESS` answers `/api/version` over HTTPS
-   with a valid certificate, the version being the commit. It writes nothing: `scripts/smoke.py`
+   with a valid certificate, the version being the commit; a `www.` name by its redirect (308) to the
+   bare one, as `Caddyfile` sends it. It writes nothing: `scripts/smoke.py`
    registers users, so it runs on local and throwaway instances only, never on the live one.
 
 The box's address and host key are pinned in `deploy.known_hosts` (Vouch's

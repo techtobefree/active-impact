@@ -75,7 +75,7 @@ names=$($box 'set -a; . /root/active-impact/.env; echo "$SITE_ADDRESS" | tr , " 
 for name in $names; do
   v=
   for i in $(seq 30); do  # a new name's certificate takes a moment
-    v=$(curl -sf --max-time 10 "https://$name/api/version") && break
+    v=$(curl -sfL --max-time 10 "https://$name/api/version") && break
     sleep 2
   done
   if [[ $v == *"\"$tag\""* ]]; then echo "✓ https://$name runs $tag"
