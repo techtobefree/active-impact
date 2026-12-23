@@ -55,6 +55,9 @@ def test_a_first_visit_to_a_link_opens_what_it_names(register, phone):
         assert phone.evaluate("location.hash") == link[1:]
 
 
+SITE_PAGE = re.compile(r"/community-service-hours/$")
+
+
 def test_a_first_visit_before_any_project_says_what_the_app_does(phone):
     from playwright.sync_api import expect
 
@@ -70,6 +73,13 @@ def test_a_first_visit_before_any_project_says_what_the_app_does(phone):
     log.click()
     expect(phone).to_have_url(re.compile(r"#/hours/new$"))
     expect(phone.get_by_text("Log hours served elsewhere").first).to_be_visible()
+    phone.go_back()
+
+    # A search engine renders this block: its one link to the page written for a search's visitor.
+    empty.get_by_role("link", name="Community service hours log: how it works").click()
+    expect(phone).to_have_url(SITE_PAGE)
+    expect(phone.get_by_role("heading", level=1)).to_have_text(
+        "Community service hours log, confirmed by your supervisor")
     phone.go_back()
 
     phone.get_by_placeholder("Search projects").fill("zzz")   # a search that finds nothing is not a first visit
