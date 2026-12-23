@@ -11,7 +11,7 @@ import {
   deviceWord, cleanServerMsg, printNamed,
 } from '../ui.js';
 import { recordStrip, recordFeed } from './records.js';
-import { activityCard } from './social.js';
+import { activityCard, followButton } from './social.js';
 import { scanQR, parseScan } from '../scan.js';
 import { nameFirst } from '../name.js';
 import { codeFirst } from '../codefirst.js';
@@ -245,13 +245,60 @@ function checkinBtn(evt, guard, { again = false } = {}) {
   return btn;
 }
 
-// Under a ✓ Going, wherever actionEl put one in `cell`: that the waiver is signed at check-in,
-// and to a guest that it is kept on this browser only (keptHere). Each once a screen
-// (style.css). Nothing without a ✓ Going.
-function goingNote(cell) {
+// Under a ✓ Going, wherever actionEl put one in `cell`: Add to calendar for that event, then,
+// each once a screen (style.css), that the waiver is signed at check-in, and to a guest that it
+// is kept on this browser only (keptHere). Nothing without a ✓ Going.
+function goingNote(cell, ev, title) {
   const note = document.createDocumentFragment();
-  if (cell.querySelector('.going')) note.append(el(`<p class="small muted at-checkin">${esc(GOING_WAIVER)}</p>`), keptHere());
+  if (cell.querySelector('.going')) note.append(calendarLink(ev, title), el(`<p class="small muted at-checkin">${esc(GOING_WAIVER)}</p>`), keptHere());
   return note;
+}
+
+// The event into my calendar: its name, place, time and a link back. An Android phone gets Google
+// Calendar's add screen, as a calendar file is not sure to open there; every other phone or
+// computer the event's .ics (app/events.py event_calendar), which an iPhone offers to add.
+function calendarLink(ev, title) {
+  const android = /Android/.test(navigator.userAgent);
+  let href = `/api/events/${ev.id}/calendar.ics`;
+  if (android) {
+    const stamp = (t) => new Date(t).toISOString().replace(/[-:]|\.\d{3}/g, '');
+    href = 'https://calendar.google.com/calendar/render?' + new URLSearchParams({
+      action: 'TEMPLATE',
+      text: title,
+      dates: `${stamp(ev.starts_at)}/${stamp(new Date(ev.starts_at).getTime() + ev.expected_minutes * 60e3)}`,
+      location: ev.location_text,
+      details: `${location.origin}/#/events/${ev.id}`,
+    });
+  }
+  const a = el(`<a class="act ghost block" href="${esc(href)}">📅 Add to calendar</a>`);
+  if (android) { a.target = '_blank'; a.rel = 'noopener'; }
+  a.onclick = (e) => e.stopPropagation();   // inside a card that is a link
+  return a;
+}
+
+// Who organized an event I came to, once it is over, with Follow beside each: an organizer
+// invites only those they follow or who follow them (SOCIAL.md S12), so this is the way to the
+// next one. Nothing where the only organizer is me.
+function organizersCard(organizers) {
+  const me = currentUser();
+  const others = (organizers || []).filter((p) => !me || p.id !== me.id);
+  const out = document.createDocumentFragment();
+  if (!others.length) return out;
+  const card = el('<section class="card stack"></section>');
+  for (const p of others) {
+    const say = el('<p class="small muted" style="margin:0"></p>');
+    const paint = () => {
+      say.textContent = p.is_following ? `${p.display_name} can invite you to the next one.`
+        : `Follow ${p.display_name} so they can invite you to the next one.`;
+    };
+    const row = el('<div class="row" style="align-items:center"></div>');
+    row.append(avatarEl(p), el(`<a class="grow" href="#/u/${esc(p.id)}">${esc(p.display_name)}</a>`),
+      followButton(p, { cls: 'act', onChange: paint }));
+    paint();
+    card.append(row, say);
+  }
+  out.append(el('<div class="section-label">Organized by</div>'), card);
+  return out;
 }
 
 // A project_card -> a tappable card node: cover on top, a details-left /
@@ -288,7 +335,7 @@ function projectCard(p) {
         renderBody(fresh);
       }, { stopNav: true }));
       row.append(cell);
-      body.append(row, myOutcome(evt), goingNote(cell), eventRecords(evt));
+      body.append(row, myOutcome(evt), goingNote(cell, evt, p.title), eventRecords(evt));
     } else {
       details.append(el('<div class="muted small">No upcoming events</div>'));
       row.append(details);
@@ -687,7 +734,7 @@ export async function detailView(id) {
     // first not-over event — computed, not assumed to be row one.
     const nextUp = p.events.find((ev) => !ev.is_over);
     for (const ev of p.events) {
-      root.append(eventRow(ev, p.am_leader, { nextUp: nextUp && ev.id === nextUp.id }));
+      root.append(eventRow(ev, p, { nextUp: nextUp && ev.id === nextUp.id }));
     }
   }
 
@@ -698,7 +745,7 @@ export async function detailView(id) {
 // event's latest photos, and (leader) a Manage link into the event lead hub. The
 // NEXT event up is marked and accented. The action refreshes just this row in
 // place (re-fetch GET /events/:id) so scroll + the rest of the page survive.
-function eventRow(event, amLeader, { nextUp = false } = {}) {
+function eventRow(event, project, { nextUp = false } = {}) {
   const card = el(`<section class="card stack${nextUp ? ' next-up' : ''}"></section>`);
   const render = (ev) => {
     clear(card);
@@ -721,10 +768,10 @@ function eventRow(event, amLeader, { nextUp = false } = {}) {
       render(fresh);
     }));
     row.append(cell);
-    card.append(row, myOutcome(ev), goingNote(cell));
+    card.append(row, myOutcome(ev), goingNote(cell, ev, project.title));
     card.append(eventRecords(ev));
     card.append(el(`<a class="act ghost block" href="#/events/${ev.id}">Open event</a>`));
-    if (amLeader) card.append(el(`<a class="act ghost block" href="#/events/${ev.id}/lead">Manage</a>`));
+    if (project.am_leader) card.append(el(`<a class="act ghost block" href="#/events/${ev.id}/lead">Manage</a>`));
   };
   render(event);
   return card;
@@ -880,7 +927,7 @@ export async function eventDetailView(eventId) {
       syncCodeCard(fresh);
     }));
     top.append(cell);
-    head.append(top, myOutcome(e), goingNote(cell));
+    head.append(top, myOutcome(e), goingNote(cell, e, project.title));
   };
 
   // Invite to THIS occurrence: "come on Saturday", as opposed to the project page's
@@ -915,6 +962,7 @@ export async function eventDetailView(eventId) {
   syncCodeCard(ev);
   root.append(head);
   if (!ev.is_over) root.append(inviteBtn, inviteSlot);
+  else if (!ev.am_leader && (ev.my_checkouts.length || ev.my_open_participation)) root.append(organizersCard(project.organizers));
   root.append(codeSlot);
 
   // Event photos: leaders can add/remove/set the event cover right here.

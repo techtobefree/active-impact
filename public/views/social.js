@@ -10,6 +10,7 @@ import {
 } from '../ui.js';
 import { recordCard, timeAgo } from './records.js';
 import { pushState, enablePush, disablePush } from '../push.js';
+import { nameFirst } from '../name.js';
 
 const PAGE = 20;
 
@@ -139,6 +140,30 @@ export function upcomingSection(userId) {
 }
 
 // ---- people lists -----------------------------------------------------------
+
+// Follow / Following a person, repainting in place; `onChange` repaints what else says it.
+// Following someone puts their activity in my feed and my notifications, and lets them invite me.
+export function followButton(user, { cls = 'act block', onChange = () => {} } = {}) {
+  const btn = el(`<button class="${esc(cls)}"></button>`);
+  const paint = () => {
+    btn.textContent = user.is_following ? '✓ Following' : 'Follow';
+    btn.classList.toggle('primary', !!user.is_following);
+  };
+  paint();
+  btn.onclick = async () => {
+    btn.disabled = true;
+    try {
+      if (!user.is_following && !(await nameFirst())) return;   // they see me among their followers
+      const r = await api(`/users/${user.id}/follow`, { method: user.is_following ? 'DELETE' : 'POST' });
+      user.is_following = r.is_following;
+      user.follower_count = r.follower_count;
+      paint();
+      onChange();
+    } catch (e) { toastErr(e); }
+    finally { btn.disabled = false; }
+  };
+  return btn;
+}
 
 // One person: avatar, name, and (on MY followers list) the Block control — the
 // screen the founder asked for it on. Blocking deliberately keeps the follow, so

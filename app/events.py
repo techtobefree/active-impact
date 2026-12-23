@@ -17,17 +17,17 @@ import asyncio
 import logging
 
 import psycopg
-from fastapi import APIRouter, Depends, Header, Query, Request
+from fastapi import APIRouter, Depends, Header, Query, Request, Response
 from fastapi.sse import EventSourceResponse, ServerSentEvent
 from pydantic import BaseModel, field_validator
 
-from datetime import datetime
+from datetime import datetime, timedelta, timezone
 
-from app import activity, audit, db, live, locations, matching, push, serializers
+from app import activity, audit, db, live, locations, matching, push, serializers, social
 from app.auth import bearer, current_user, session_user
 from app.deps import api_error
 from app.projects import (
-    Agreement, PlannedMinutes, agreed_waiver_id, current_waiver, is_leader, new_code,
+    Agreement, PlannedMinutes, agreed_waiver_id, current_waiver, is_leader, leaders, new_code,
 )
 from app.scan import attested_user_ids, has_attestation, qr_svg
 from app.tokens import check_out_elsewhere, do_checkout
@@ -122,6 +122,8 @@ def _event_response(event_id: int, user_id: int) -> dict:
         "id": pid,
         "title": proj["title"],
         "cover_image_id": serializers.cover_image_id("project", pid),
+        # Who to follow to be invited to the next one (SOCIAL.md S12), and whether I do.
+        "organizers": [{**p, "is_following": social.is_following(user_id, p["id"])} for p in leaders(pid)],
     }
     detail["waiver"] = current_waiver(pid)
     detail["am_leader"] = am_leader
@@ -383,6 +385,59 @@ def event_qr(event_id: int, request: Request, user: dict = Depends(current_user)
     ev = _require_leader(event_id, user["id"])
     host = request.headers.get("host", "")
     return qr_svg(f"{request.url.scheme}://{host}/#/c/{ev['checkin_code']}")
+
+
+# ---- add to calendar --------------------------------------------------------
+
+def _ics_text(value: str) -> str:
+    """A TEXT value, escaped as iCalendar reads it (RFC 5545 §3.3.11)."""
+    value = value.replace("\\", "\\\\").replace(";", "\\;").replace(",", "\\,")
+    return "\\n".join(value.splitlines())
+
+
+def _ics_fold(line: str) -> str:
+    """A content line folded at 75 octets (RFC 5545 §3.1), never inside a character."""
+    parts = [""]
+    for ch in line:
+        if len((parts[-1] + ch).encode()) > 75:
+            parts.append(" ")
+        parts[-1] += ch
+    return "\r\n".join(parts)
+
+
+@router.get("/events/{event_id}/calendar.ics")
+def event_calendar(event_id: int, request: Request):
+    """The event as a calendar entry: its project's name, its place and time, and a link to
+    its page. No session: a phone's calendar opens the link itself, and the name and place
+    are on the project's shared link already (app/main.py project_card)."""
+    ev = db.query_one(
+        "SELECT e.starts_at, e.expected_minutes, e.location_text, p.title "
+        "FROM events e JOIN projects p ON p.id = e.project_id WHERE e.id = %s", (event_id,))
+    if ev is None:
+        raise api_error(404, "not_found")
+    host = request.headers.get("host", "")
+    link = f"{request.url.scheme}://{host}/#/events/{event_id}"
+
+    def utc(t: datetime) -> str:
+        return t.astimezone(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
+
+    lines = [
+        "BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//Active Impact//EN", "BEGIN:VEVENT",
+        f"UID:event-{event_id}@{host}",
+        f"DTSTAMP:{utc(datetime.now(timezone.utc))}",
+        f"DTSTART:{utc(ev['starts_at'])}",
+        f"DTEND:{utc(ev['starts_at'] + timedelta(minutes=ev['expected_minutes']))}",
+        f"SUMMARY:{_ics_text(ev['title'])}",
+        f"LOCATION:{_ics_text(ev['location_text'])}",
+        f"URL:{link}",
+        f"DESCRIPTION:{link}",
+        "END:VEVENT", "END:VCALENDAR",
+    ]
+    return Response(
+        "".join(_ics_fold(line) + "\r\n" for line in lines),
+        media_type="text/calendar",
+        headers={"Content-Disposition": f'inline; filename="event-{event_id}.ics"'},
+    )
 
 
 # ---- roster -----------------------------------------------------------------

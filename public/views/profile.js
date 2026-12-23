@@ -10,7 +10,7 @@ import { nameFirst } from '../name.js';
 import { accountCard } from './auth.js';
 import { myRecords } from './records.js';
 import { dayOf, deleteHours } from './hours.js';
-import { activityFeed, upcomingSection, followTabs } from './social.js';
+import { activityFeed, upcomingSection, followTabs, followButton } from './social.js';
 import { offersSection } from './catalog.js';
 
 // "My log": everything I've logged, including the entries that matched no event
@@ -298,29 +298,6 @@ export async function userView(id) {
       : `Nothing from ${user.display_name} yet.`,
   }));
   mount(root);
-}
-
-// Follow / Following, repainting in place. Following someone is what puts their
-// activity in my feed and my notifications — nothing else.
-function followButton(user) {
-  const btn = el('<button class="act block"></button>');
-  const paint = () => {
-    btn.textContent = user.is_following ? '✓ Following' : 'Follow';
-    btn.classList.toggle('primary', !!user.is_following);
-  };
-  paint();
-  btn.onclick = async () => {
-    btn.disabled = true;
-    try {
-      if (!user.is_following && !(await nameFirst())) return;   // they see me among their followers
-      const r = await api(`/users/${user.id}/follow`, { method: user.is_following ? 'DELETE' : 'POST' });
-      user.is_following = r.is_following;
-      user.follower_count = r.follower_count;
-      paint();
-    } catch (e) { toastErr(e); }
-    finally { btn.disabled = false; }
-  };
-  return btn;
 }
 
 // A "Tip" button that reveals an inline tip form for `user`.
