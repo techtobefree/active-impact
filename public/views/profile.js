@@ -3,7 +3,7 @@ import { api, currentUser, getToken, setSession, clearSession, clearReturn } fro
 import {
   el, esc, mount, addForm, avatarEl, spinner, toast, toastErr,
   fmtDate, fmtAt, fmtDuration, fmtPhone, heldFor, servedLines, nameProblem, emptyState, errMessage, isStandalone, doInstall, TOKEN_RULE, boxId,
-  printedFrom, keptThere, printNamed,
+  printedFrom, keptThere, printNamed, plural, shareButton,
 } from '../ui.js';
 import { refresh, refreshMe } from '../app.js';
 import { nameFirst } from '../name.js';
@@ -78,6 +78,12 @@ function serviceTotal(rows, hours) {
   return el(`<div class="small service-total on-print">${lines.map((l) => `<div>${esc(l)}</div>`).join('')}</div>`);
 }
 const label = () => el('<div class="section-label on-print">My service</div>');
+// My public page's link, to send (my record's, beside Print, and on the page itself).
+function shareMyPage(me) {
+  const share = shareButton(`${me.display_name} on Active Impact`, `${location.origin}/#/u/${me.id}`, 'act ghost block');
+  share.textContent = '🔗 Share my page';
+  return share;
+}
 function serviceRecord(rows, me, { sample = false, hours = [] } = {}) {
   const events = new Map();
   for (const p of rows) {
@@ -99,6 +105,9 @@ function serviceRecord(rows, me, { sample = false, hours = [] } = {}) {
   print.onclick = () => printNamed(`${me.display_name} volunteer hours`);
   if (!sample) out.push(logHoursLink());
   out.push(print);
+  // Their page holds the hours served at events: its link to send, as the installed app shows
+  // no address bar.
+  if (events.size && !sample) out.push(shareMyPage(me));
   if (events.size && !sample) {
     out.push(el(`<p class="print-only on-print small">${esc(me.display_name)}'s page, open to anyone, with their
       hours served at events and verified: ${esc(`${location.host}/#/u/${me.id}`)}</p>`));
@@ -270,7 +279,7 @@ export async function userView(id) {
   const [served] = servedLines({ m: user.minutes_volunteered, v: user.minutes_verified });
   card.append(el(
     `<div class="row wrap muted">${esc(served)} · ` +
-    `${isMe ? `🪙 ${esc(user.tokens_earned)} earned · ` : ''}📋 ${esc(user.projects_joined)} projects` +
+    `${isMe ? `🪙 ${esc(user.tokens_earned)} earned · ` : ''}📋 ${esc(plural(user.projects_joined, 'project'))}` +
     `${user.given ? ` · 🎁 ${esc(user.given)} given` : ''}</div>`,
   ));
   if (isMe) card.append(el(`<div class="muted small">${esc(TOKEN_RULE)}</div>`));
@@ -278,14 +287,15 @@ export async function userView(id) {
   // Follower / following counts, tappable through to the lists.
   card.append(el(
     `<div class="row wrap"><a class="muted" href="#/u/${esc(user.id)}/followers">` +
-    `<strong>${esc(user.follower_count)}</strong> followers</a>` +
+    `<strong>${esc(user.follower_count)}</strong> follower${user.follower_count === 1 ? '' : 's'}</a>` +
     `<a class="muted" href="#/u/${esc(user.id)}/following">` +
     `<strong>${esc(user.following_count)}</strong> following</a></div>`,
   ));
 
   const root = el('<div class="stack"></div>');
   root.append(card);
-  if (!isMe) root.append(followButton(user), tipSection(user));
+  if (isMe) root.append(shareMyPage(user));
+  else root.append(followButton(user), tipSection(user));
 
   // Current information first: where they are right now, what they are going to.
   root.append(upcomingSection(user.id));

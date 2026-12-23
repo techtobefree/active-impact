@@ -8,7 +8,7 @@ import {
   el, esc, mount, clear, addForm, avatarEl, statusPill, emptyState, spinner,
   toast, toastErr, errMessage, fmtDate, fmtAt, fmtDateTime, fmtDuration, imagesStrip, locationControl, placeTag,
   TOKEN_RULE, showCode, fmtEarned, fmtCheckout, keptHere, printedFrom, pressed, checkinOpen, CHECKIN_CLOSED, localDT, shareButton,
-  deviceWord, cleanServerMsg, printNamed,
+  deviceWord, cleanServerMsg, printNamed, plural,
 } from '../ui.js';
 import { recordStrip, recordFeed } from './records.js';
 import { activityCard, followButton } from './social.js';
@@ -102,6 +102,9 @@ function eventPill(ev) {
 // scanning and I agree (DOMAIN.md, participations.checked_in_at), never ahead of the day.
 const WAIVER_AT_CHECKIN = 'You sign the waiver when you check in at the event: scanning its code and tapping I agree is your signature. Nothing to sign before.';
 const GOING_WAIVER = 'You sign the waiver at check-in. Nothing to sign before.';
+
+// Said to the organizer under the Waiver box, on making a project and on editing it.
+const WAIVER_HINT = 'Our standard template is not legal advice. Edit it to fit your project and where it is, before real events.';
 
 // The project's waiver, folded, with how it is signed under its name, read before it is opened.
 function waiverCard(waiver) {
@@ -455,9 +458,24 @@ export async function listView() {
   await load();
 }
 
-// The invite picker: everyone you follow or who follows you, each a single tap.
-// A filter appears once the list is long enough to need one.
-function invitePicker(scope, id) {
+// The link a project is sent by, without its #: the server gives that one the project's own card,
+// its name and place (app/main.py project_card), as a text or a post shows it. With it, the day
+// and place of the event `next` gives, in the sender's own time, said as theirs once they are
+// going to it or at it: else the friend meets "1 going" and nothing says who.
+function projectShare(project, next, cls) {
+  return shareButton(project.title, `${location.origin}/projects/${project.id}`, cls, () => {
+    const ev = next();
+    if (!ev) return '';
+    const when = `${fmtDateTime(ev.starts_at)} at ${ev.location_text}`;
+    const mine = ev.my_open_participation ? "I'm at" : ev.my_rsvp ? "I'm going to" : '';
+    return mine ? `${mine} ${project.title}, ${when}. Come?` : when;
+  });
+}
+
+// The invite picker: everyone you follow or who follows you, each a single tap; with no one to
+// pick, the link to send instead (`share`, a projectShare). A filter appears once the list is
+// long enough to need one.
+function invitePicker(scope, id, share) {
   const card = el('<div class="card stack"></div>');
   card.append(el('<div class="section-label" style="margin:0;padding:0;border:none">Invite someone</div>'));
   const list = el('<div class="stack"></div>');
@@ -470,7 +488,10 @@ function invitePicker(scope, id) {
       if (!card.isConnected) return;
       clear(list);
       if (!people.length) {
-        list.append(emptyState('Follow someone (or be followed) and they show up here.'));
+        const nobody = el('<div class="stack nobody-to-invite"></div>');
+        nobody.append(emptyState('People you follow, or who follow you, show up here. Send them the link instead.'),
+          share());
+        list.append(nobody);
         return;
       }
       filter.classList.toggle('hidden', people.length < 8);
@@ -575,7 +596,7 @@ export async function newView() {
         validate: pastStart },
       hoursField(120),
       { name: 'waiver_text', label: 'Waiver', type: 'textarea', rows: 6, placeholder: 'Leave blank to use the standard template.',
-        hint: 'Leaving the waiver blank uses our standard template, which is not legal advice. Edit it to fit your project.' },
+        hint: `Leaving the waiver blank uses our standard template. ${WAIVER_HINT}` },
     ],
     onSubmit: async (body) => {
       minutesFrom(body);
@@ -632,19 +653,15 @@ export async function detailView(id) {
 
   // Share / Follow / Invite — available to every signed-in viewer.
   const social = el('<div class="row" style="gap:.5rem"></div>');
-  // Its link without the #: the server gives that one the project's own card, its name and place
-  // (app/main.py project_card), as a text or a post shows it.
-  const next = (p.events || []).find((ev) => !ev.is_over);
-  const shareBtn = shareButton(p.title, location.origin + '/projects/' + id, 'act grow',
-    next ? `${fmtDateTime(next.starts_at)} at ${next.location_text}` : '');
+  const next = () => (p.events || []).find((ev) => !ev.is_over);
+  const shareBtn = projectShare(p, next, 'act grow');
 
   const followBtn = el('<button class="act grow"></button>');
   const followers = el('<div class="small muted"></div>');
-  const plural = (n) => `${n} follower${n === 1 ? '' : 's'}`;
   const paintFollow = () => {
     followBtn.textContent = p.is_following ? '✓ Following' : 'Follow';
     followBtn.classList.toggle('primary', !!p.is_following);
-    followers.textContent = plural(p.follower_count || 0);
+    followers.textContent = plural(p.follower_count || 0, 'follower');
   };
   followBtn.onclick = async () => {
     followBtn.disabled = true;
@@ -664,7 +681,7 @@ export async function detailView(id) {
   const inviteSlot = el('<div></div>');
   inviteBtn.onclick = () => {
     if (inviteSlot.firstChild) { clear(inviteSlot); return; }   // tap again to close
-    clear(inviteSlot).append(invitePicker('projects', id));
+    clear(inviteSlot).append(invitePicker('projects', id, () => projectShare(p, next, 'act primary block')));
   };
 
   social.append(shareBtn, followBtn, inviteBtn);
@@ -678,6 +695,21 @@ export async function detailView(id) {
     edit.onclick = () => openEdit(id, p);
     bar.append(edit);
     root.append(bar, keptHere('Only this phone or browser can edit this project.'));
+  }
+
+  // Events (occurrences): upcoming first, then past (server-ordered). Each row
+  // carries its own meta + status + action; leaders get a Manage link + Add event.
+  root.append(el('<div class="section-label">Events</div>'));
+  if (p.am_leader) root.append(addEventControl(id));
+  if (!p.events || !p.events.length) {
+    root.append(emptyState('No events scheduled yet.'));
+  } else {
+    // The server orders upcoming ASC then past DESC, so the NEXT ONE UP is the
+    // first not-over event — computed, not assumed to be row one.
+    const nextUp = p.events.find((ev) => !ev.is_over);
+    for (const ev of p.events) {
+      root.append(eventRow(ev, p, { nextUp: nextUp && ev.id === nextUp.id }));
+    }
   }
 
   // Organizers (project_leaders — project-wide powers). Leaders add/remove here.
@@ -723,19 +755,10 @@ export async function detailView(id) {
 
   root.append(waiverCard(p.waiver));
 
-  // Events (occurrences): upcoming first, then past (server-ordered). Each row
-  // carries its own meta + status + action; leaders get a Manage link + Add event.
-  root.append(el('<div class="section-label">Events</div>'));
-  if (p.am_leader) root.append(addEventControl(id));
-  if (!p.events || !p.events.length) {
-    root.append(emptyState('No events scheduled yet.'));
-  } else {
-    // The server orders upcoming ASC then past DESC, so the NEXT ONE UP is the
-    // first not-over event — computed, not assumed to be row one.
-    const nextUp = p.events.find((ev) => !ev.is_over);
-    for (const ev of p.events) {
-      root.append(eventRow(ev, p, { nextUp: nextUp && ev.id === nextUp.id }));
-    }
+  // Someone with no part in this project yet (a friend opening its link) gets no floating button
+  // over it, which sat on the next event's RSVP on their first screen (style.css).
+  if (!p.am_leader && !(p.events || []).some((ev) => ev.my_rsvp || ev.my_open_participation || (ev.my_checkouts || []).length)) {
+    root.classList.add('newcomer');
   }
 
   mount(root);
@@ -764,8 +787,8 @@ function eventRow(event, project, { nextUp = false } = {}) {
     cell.append(el(eventPill(ev)));
     cell.append(actionEl(ev, async () => {
       await refreshMe();
-      const fresh = await api('/events/' + ev.id);
-      render(fresh);
+      Object.assign(event, await api('/events/' + ev.id));
+      render(event);
     }));
     row.append(cell);
     card.append(row, myOutcome(ev), goingNote(cell, ev, project.title));
@@ -865,7 +888,7 @@ function openEdit(id, p) {
       { name: 'title', label: 'Title', required: true, value: p.title },
       { name: 'description', label: 'Description', type: 'textarea', value: p.description || '', allowClear: true },
       ...agesFields(p),
-      { name: 'waiver_text', label: 'Waiver', type: 'textarea', rows: 6, value: (p.waiver && p.waiver.text) || '' },
+      { name: 'waiver_text', label: 'Waiver', type: 'textarea', rows: 6, value: (p.waiver && p.waiver.text) || '', hint: WAIVER_HINT },
     ],
     onSubmit: async (body) => {
       await api('/projects/' + id, { method: 'PATCH', body });
@@ -922,7 +945,7 @@ export async function eventDetailView(eventId) {
     if (e.my_open_participation) cell.append(attestPill(e.my_open_participation.attested));
     cell.append(actionEl(e, async () => {
       await refreshMe();
-      const fresh = await api('/events/' + eventId);
+      const fresh = Object.assign(ev, await api('/events/' + eventId));
       renderHead(fresh);
       syncCodeCard(fresh);
     }));
@@ -937,7 +960,7 @@ export async function eventDetailView(eventId) {
   const inviteSlot = el('<div></div>');
   inviteBtn.onclick = () => {
     if (inviteSlot.firstChild) { clear(inviteSlot); return; }
-    clear(inviteSlot).append(invitePicker('events', eventId));
+    clear(inviteSlot).append(invitePicker('events', eventId, () => projectShare(project, () => ev, 'act primary block')));
   };
 
   // My personal code for this event, the thing OTHER people scan to check in
@@ -1012,6 +1035,14 @@ function myCodeCard(eventId) {
       .then((u) => { img.src = u; })
       .catch(() => { clear(box).append(el('<div class="muted">Code unavailable</div>')); });
   });
+  return det;
+}
+
+// My code, on the check-in screen that asks me to show it to a leader: the event page's card,
+// saying what it is for while I am checked in (`part`) and no leader has scanned me.
+export function waitingCodeCard(eventId, part) {
+  const det = myCodeCard(eventId);
+  sayCodeIsFor(det, 0, part, part.leads, false);
   return det;
 }
 

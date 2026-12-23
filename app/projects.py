@@ -26,14 +26,14 @@ from app.deps import Page, api_error, pagination
 router = APIRouter()
 
 # Placeholder waiver — deliberately NOT legal advice. Project owners are expected
-# to replace it with something appropriate before running real events.
+# to replace it with something appropriate before running real events. The volunteer
+# agrees to these words, so that note is the organizer's, said where they edit it
+# (public/views/projects.js WAIVER_HINT), never part of the text.
 DEFAULT_WAIVER = (
     "By checking in to this project you acknowledge that you are volunteering at "
     "your own risk, release the organizers and Active Impact from liability for "
     "any injury or loss, and agree to follow the safety instructions of the "
-    "project leaders. (Placeholder template -- not legal advice. Replace with a "
-    "waiver appropriate to your project and jurisdiction before running real "
-    "events.)"
+    "project leaders."
 )
 
 # An event still live FOR THE CALLER (alias ``e``; one %s, their user id): not

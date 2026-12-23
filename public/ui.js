@@ -320,13 +320,18 @@ export function toast(msg) {
 }
 export function toastErr(e) { toast(errMessage(e)); }
 
-// Share: the phone's share sheet, else the link copied. A project's and an offer's; `text`, if
-// any, goes with the link (a project's next day and place, in the sender's own time).
+// "1 project", "2 projects".
+export const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
+
+// Share: the phone's share sheet, else the link copied. A project's, an offer's and my page's;
+// `text`, if any, goes with the link (projectShare, projects.js): words, or a function read at
+// the tap, so they say what is so then.
 export function shareButton(title, url, cls = 'act grow', text = '') {
   const btn = el(`<button class="${esc(cls)}">Share</button>`);
   btn.onclick = async () => {
     try {
-      if (navigator.share) await navigator.share(text ? { title, text, url } : { title, url });
+      const words = typeof text === 'function' ? text() : text;
+      if (navigator.share) await navigator.share(words ? { title, text: words, url } : { title, url });
       else { await navigator.clipboard.writeText(url); toast('Link copied'); }
     } catch (e) {
       if (!(e && e.name === 'AbortError')) toastErr(e);
