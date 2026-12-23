@@ -76,7 +76,7 @@ def test_a_first_visit_before_any_project_says_what_the_app_does(phone):
     phone.go_back()
 
     # A search engine renders this block: its one link to the page written for a search's visitor.
-    empty.get_by_role("link", name="Community service hours log: how it works").click()
+    empty.get_by_role("link", name="Community service hours log").click()
     expect(phone).to_have_url(SITE_PAGE)
     expect(phone.get_by_role("heading", level=1)).to_have_text(
         "Community service hours log, confirmed by your supervisor")
