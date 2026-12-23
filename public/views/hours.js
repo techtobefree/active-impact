@@ -19,7 +19,7 @@ export function newView() {
   const d = new Date();
   const today = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
   const form = addForm({
-    title: 'Log hours served elsewhere',
+    title: 'Log your service hours',
     submit: 'Save, then show the code',
     fields: [
       { name: 'organization', label: 'Where you served', required: true, placeholder: 'A library, a school, a shelter' },
@@ -49,7 +49,7 @@ export function newView() {
   });
   const root = el('<div class="stack"></div>');
   root.append(el(`<div class="card stack"><p style="margin:0">Logged hours go on your record, My service, for
-    whoever must accept them. They earn no 🪙 (a leader's scan at an event does), and are on no public page.</p></div>`),
+    whoever must accept them, and are on no public page.</p></div>`),
     form);
   mount(root);
 }

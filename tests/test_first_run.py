@@ -72,7 +72,7 @@ def test_a_first_visit_before_any_project_says_what_the_app_does(phone):
     expect(empty).to_contain_text("Served somewhere already? Log those hours.")
     log.click()
     expect(phone).to_have_url(re.compile(r"#/hours/new$"))
-    expect(phone.get_by_text("Log hours served elsewhere").first).to_be_visible()
+    expect(phone.get_by_text("Log your service hours").first).to_be_visible()
     phone.go_back()
 
     # A search engine renders this block: its one link to the page written for a search's visitor.
@@ -208,4 +208,4 @@ def test_a_search_for_proof_of_hours_lands_on_a_page_that_ends_in_log_hours(api,
     expect(phone.get_by_role("link", name="a sample record")).to_have_attribute("href", "/#/me/sample")
     phone.get_by_role("link", name="Log hours").click()
     expect(phone).to_have_url(re.compile(r"/#/hours/new$"))
-    expect(phone.get_by_text("Log hours served elsewhere").first).to_be_visible()
+    expect(phone.get_by_text("Log your service hours").first).to_be_visible()

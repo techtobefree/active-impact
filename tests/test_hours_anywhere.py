@@ -171,7 +171,10 @@ def test_maya_logs_on_my_service_sends_the_link_and_linda_confirms_on_her_phone(
     phone.goto("/#/me")
     phone.get_by_role("link", name="＋ Log hours served elsewhere").click()
     expect(phone).to_have_url(re.compile(r"#/hours/new$"))
-    expect(phone.locator("#view")).to_contain_text("earn no 🪙")
+    # What a student from a search reads first: her hours, not coins or events she has not met.
+    expect(phone.locator("#view")).to_contain_text("Log your service hours")
+    expect(phone.locator("#view")).to_contain_text("for whoever must accept them, and are on no public page")
+    expect(phone.locator("#view")).not_to_contain_text("🪙 (")
     phone.get_by_label("Where you served").fill(LIBRARY)
     phone.get_by_label("What you did").fill(SHELVED)
     phone.get_by_label("Hours").fill("3.5")
