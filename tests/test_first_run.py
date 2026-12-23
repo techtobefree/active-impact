@@ -163,3 +163,39 @@ def test_a_projects_shared_link_carries_its_name_and_place_and_opens_it(register
                           owner.get(f"/api/projects/{pid}").json()["events"][0]["starts_at"])
     assert shared == {"title": "River trail <cleanup>", "url": phone.evaluate("location.origin") + f"/projects/{pid}",
                       "text": f"{when} at Jordan River Parkway & 1700 S"}
+
+
+def test_a_search_for_proof_of_hours_lands_on_a_page_that_ends_in_log_hours(api, phone):
+    """A student types "community service hours log" or "proof of volunteer hours" and meets
+    blank school forms: sidekick.center has one page that answers in those words, at its own
+    address, read without the app, and ends in Log hours."""
+    from playwright.sync_api import expect
+
+    address = SITE + "community-service-hours/"
+    r = api.get("/community-service-hours/")
+    assert r.status_code == 200
+    head = _Head(r.text)
+    assert head.title == "Community service hours log, confirmed by your supervisor"
+    assert head.meta["description"].startswith("Free proof of your volunteer hours:")
+    assert len(head.meta["description"]) <= 160   # what a search shows whole
+    assert head.link["canonical"] == address == head.meta["og:url"]
+    assert (head.meta["og:title"], head.meta["og:description"]) == (head.title, head.meta["description"])
+    assert head.meta["og:image"] == SITE + "og.png"
+    assert f"<loc>{address}</loc>" in api.get("/sitemap.xml").text
+    # Typed without its last slash, it is the same page.
+    bare = api.get("/community-service-hours", follow_redirects=False)
+    assert bare.status_code in (301, 307) and bare.headers["location"].endswith("/community-service-hours/")
+
+    phone.goto("/community-service-hours/")
+    expect(phone.get_by_role("heading", level=1)).to_have_text(head.title)
+    body = phone.locator("body")
+    for says in ["Ask first: some schools take only their own form",
+                 "They need no account",
+                 "Print it, or save it as a PDF",
+                 "not a drawn signature"]:
+        expect(body).to_contain_text(says)
+    assert phone.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
+    expect(phone.get_by_role("link", name="a sample record")).to_have_attribute("href", "/#/me/sample")
+    phone.get_by_role("link", name="Log hours").click()
+    expect(phone).to_have_url(re.compile(r"/#/hours/new$"))
+    expect(phone.get_by_text("Log hours served elsewhere").first).to_be_visible()

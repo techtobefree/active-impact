@@ -3,7 +3,7 @@
 A guest starts with a name the app made up (auth._new_handle, "Swift Robin"), so
 they can use everything at once. The first time they do something others will
 see as theirs (post a project, an offer or a need, RSVP, check in, claim, log a
-service, invite, tip or follow someone), the app says the name it will show and lets them put their own, right
+service or hours served elsewhere, invite, tip or follow someone), the app says the name it will show and lets them put their own, right
 there, once: nameFirst() in public/name.js, the one ask every one of those places
 makes. Keeping the made-up name is a choice too, made knowingly. Someone who has
 chosen a name, and anyone with an account, is never asked.
@@ -212,6 +212,14 @@ def _do_log(phone):
     phone.get_by_role("button", name="Post", exact=True).click()
 
 
+def _do_hours(phone):
+    phone.get_by_label("Where you served").fill("Westside Food Pantry")
+    phone.get_by_label("What you did").fill("Sorted cans and stocked shelves")
+    phone.get_by_label("Hours").fill("2")
+    phone.get_by_label("Your supervisor there").fill("Linda Park")
+    phone.get_by_role("button", name="Save, then show the code").click()
+
+
 def _count(sql):
     return lambda uid: db.query_one(sql, (uid,))["c"]
 
@@ -266,6 +274,9 @@ PLACES = {
               _count("SELECT COUNT(*) AS c FROM catalog_claims WHERE claimant_id=%s")),
     "log a service": (_setup_log, _do_log,
                       _count("SELECT COUNT(*) AS c FROM service_records WHERE user_id=%s")),
+    # Their supervisor reads the name, and it heads the record they print.
+    "log hours": (lambda rosa: "/#/hours/new", _do_hours,
+                  _count("SELECT COUNT(*) AS c FROM logged_hours WHERE user_id=%s")),
     # Each names the guest to one person: the invite in her bell and on her phone, the tip
     # in her wallet, the follow in her followers.
     "invite": (_setup_rosa(lambda rosa: f"/#/projects/{make_project(rosa)['id']}"), _do_invite,
