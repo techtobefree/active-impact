@@ -4,9 +4,9 @@ back. The address is the visitor's: uvicorn takes it from the front's X-Forwarde
 (FORWARDED_ALLOW_IPS). Its file, ACCESS_LOG (docker-compose.prod.yml's logs/ on the box, past a
 deploy), turns over at midnight UTC and keeps DAYS_KEPT days; unset (dev, tests), no file.
 
-Left out: the container's health check, every 30 s. A path's secret, a supervisor's confirm link or
-an event's check-in code, is logged as its route names it (/api/hours/confirm/{token}). The size is
-'-': a line is written as its answer starts, a page's stream's answer never ending."""
+Left out: the container's health check, every 30 s. A path's secret, a supervisor's confirm link, a
+person's or an event's check-in code, is logged as its route names it (/api/hours/confirm/{token}).
+The size is '-': a line is written as its answer starts, a page's stream's answer never ending."""
 from __future__ import annotations
 
 import logging
@@ -14,7 +14,7 @@ import time
 from logging.handlers import TimedRotatingFileHandler
 
 DAYS_KEPT = 31
-SECRET_PARAMS = ("token", "code")
+SECRET_PARAMS = ("token", "code", "qr_token")
 log = logging.getLogger("access")
 log.setLevel(logging.INFO)
 

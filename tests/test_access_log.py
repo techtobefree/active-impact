@@ -51,11 +51,15 @@ def test_the_health_check_is_no_visitor(api, logged):
 def test_a_secret_in_a_path_logged_as_its_route_names_it(api, logged):
     api.get("/api/hours/confirm/s3cretConfirmLink")
     api.get("/api/checkin/s3cretCheckinCode")
+    api.get("/api/scan/s3cretPersonCode/7")
+    api.post("/api/scan/s3cretPersonCode/7/confirm")
     lines = logged()
-    assert len(lines) == 2
+    assert len(lines) == 4
     assert not any("s3cret" in line for line in lines), lines
     assert '"GET /api/hours/confirm/{token} HTTP/1.1"' in lines[0]
     assert '"GET /api/checkin/{code} HTTP/1.1"' in lines[1]
+    assert '"GET /api/scan/{qr_token}/7 HTTP/1.1"' in lines[2]
+    assert '"POST /api/scan/{qr_token}/7/confirm HTTP/1.1"' in lines[3]
 
 
 def test_kept_in_a_file_a_day(tmp_path):
