@@ -25,7 +25,7 @@ from datetime import datetime, timedelta, timezone
 
 from app import activity, audit, db, live, locations, matching, push, serializers, social
 from app.auth import bearer, current_user, session_user
-from app.deps import api_error
+from app.deps import When, api_error
 from app.projects import (
     Agreement, PlannedMinutes, agreed_waiver_id, current_waiver, is_leader, leaders, new_code,
 )
@@ -45,7 +45,7 @@ class EventUpdate(BaseModel):
     ``lat``/``lon`` pin the event for record matching (FEED.md F5); send both
     (nulls clear them). Everything is optional -- only what is sent is written.
     """
-    starts_at: datetime | None = None
+    starts_at: When | None = None
     location_text: str | None = None
     expected_minutes: PlannedMinutes | None = None
     lat: locations.Latitude | None = None

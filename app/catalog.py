@@ -24,7 +24,6 @@ See docs/design/API.md § Catalog and DOMAIN.md (invariants I7, I8, I10).
 from __future__ import annotations
 
 import logging
-from datetime import datetime
 from typing import Literal
 
 from fastapi import APIRouter, Depends, Query
@@ -32,7 +31,7 @@ from pydantic import BaseModel, Field, field_validator
 
 from app import db, push, serializers, tokens
 from app.auth import current_user
-from app.deps import Page, api_error, pagination
+from app.deps import Page, When, api_error, pagination
 
 router = APIRouter()
 log = logging.getLogger(__name__)
@@ -46,7 +45,7 @@ class CatalogCreate(BaseModel):
     description: str | None = None
     price_tokens: int | None = Field(default=None, ge=0)
     quantity: int | None = Field(default=None, gt=0)
-    open_until: datetime | None = None
+    open_until: When | None = None
 
     @field_validator("title")
     @classmethod
@@ -69,7 +68,7 @@ class CatalogUpdate(BaseModel):
     description: str | None = None
     price_tokens: int | None = Field(default=None, ge=0)
     quantity: int | None = Field(default=None, gt=0)
-    open_until: datetime | None = None
+    open_until: When | None = None
     status: Literal["active", "closed"] | None = None
 
     @field_validator("title")

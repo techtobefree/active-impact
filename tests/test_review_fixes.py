@@ -7,7 +7,7 @@
 import threading
 
 from app import db, tokens
-from tests.conftest import back_in_sql
+from tests.conftest import back_in_sql, soon
 
 
 def _balance(uid):
@@ -123,3 +123,28 @@ def test_i2_ledger_written_only_by_tokens_module():
         if "set balance" in src:  # e.g. "UPDATE users SET balance = balance + ..."
             offenders.append(f"{f.name}: writes users.balance")
     assert not offenders, offenders
+
+
+def test_a_year_at_either_end_is_refused_not_stored(register):
+    """Such a date was stored, then failed every list that read it: the hour before a start, or
+    the shift to another zone, left Python's years. Only SQL undid it."""
+    ca, _u, _ = register("revdate")
+    event = {"location_text": "L", "expected_minutes": 60, "starts_at": soon()}
+    project = ca.post("/api/projects", json={"title": "P", **event}).json()
+    pid, eid = project["id"], project["events"][0]["id"]
+    need = {"kind": "need", "title": "N"}
+    item = ca.post("/api/catalog", json=need).json()
+    takes_a_date = (
+        (ca.post, "/api/projects", {"title": "P", **event}, "starts_at"),
+        (ca.post, f"/api/projects/{pid}/events", event, "starts_at"),
+        (ca.patch, f"/api/events/{eid}", {}, "starts_at"),
+        (ca.post, "/api/catalog", need, "open_until"),
+        (ca.patch, f"/api/catalog/{item['id']}", {}, "open_until"),
+    )
+    for when in ("9999-12-31T23:59:59-12:00", "0001-01-01T00:00:00Z"):
+        for send, path, body, field in takes_a_date:
+            r = send(path, json={**body, field: when})
+            assert r.status_code == 422, (path, when, r.status_code)
+            assert r.json()["detail"][0]["loc"] == ["body", field], r.text
+    for path in ("/api/projects", "/api/catalog", f"/api/events/{eid}"):
+        assert ca.get(path).status_code == 200, path

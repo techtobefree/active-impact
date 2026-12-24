@@ -12,7 +12,6 @@ app/events.py. See docs/design/API.md § Projects and DOMAIN.md.
 from __future__ import annotations
 
 import secrets
-from datetime import datetime
 from typing import Annotated
 
 import psycopg
@@ -21,7 +20,7 @@ from pydantic import AfterValidator, BaseModel, Field, ValidationInfo, field_val
 
 from app import activity, db, locations, serializers
 from app.auth import current_user
-from app.deps import Page, api_error, pagination
+from app.deps import Page, When, api_error, pagination
 
 router = APIRouter()
 
@@ -92,7 +91,7 @@ class ProjectCreate(Ages):
     waiver_text: str | None = None
     # first event
     location_text: str
-    starts_at: datetime
+    starts_at: When
     expected_minutes: PlannedMinutes
     lat: locations.Latitude | None = None  # optional: where the event actually is (FEED.md F5)
     lon: locations.Longitude | None = None
@@ -152,7 +151,7 @@ class ProjectUpdate(Ages):
 class EventCreate(BaseModel):
     """Add another occurrence of an existing project."""
     location_text: str
-    starts_at: datetime
+    starts_at: When
     expected_minutes: PlannedMinutes
     lat: locations.Latitude | None = None  # optional: where it actually is (FEED.md F5)
     lon: locations.Longitude | None = None
