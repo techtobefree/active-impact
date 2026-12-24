@@ -220,6 +220,13 @@ window.addEventListener('afterprint', () => { document.title = SITE_TITLE; });
 // a guest's hours and tokens at check-out, and on what a guest posted, where they manage it
 // (`lead`: only this phone can edit it), a tap from the account card (on Me, right under the
 // name). Nothing for someone signed in.
+// Who runs the app, how to reach them, and what a parent should know, at the foot of Home, of a
+// project and of Me (human's walks: 12-19 no page said who ran it, 12-24 a parent asking "is this
+// real?" lands on a child's link). The address is the app's own mailbox.
+export const aboutLine = () => el('<p class="small muted center about-line">Active Impact is a non-profit for local service projects, '
+  + 'and sidekick.center is Active Impact\'s site. Write to us at '
+  + '<a href="mailto:hello@sidekick.center">hello@sidekick.center</a>. <a href="/for-parents/">For parents</a></p>');
+
 // At the foot of another's project, offer or need: anyone who finds it wrong says so by a mail to
 // hello@ (read daily), its subject naming the thing and its body where it is.
 export function reportLine(kind, path, title) {
@@ -273,6 +280,7 @@ const ERRORS = {
   invalid_token: 'Your session expired. Sign in again.',
   insufficient_balance: 'Not enough tokens.',
   cannot_tip_self: "You can't tip yourself.",
+  cannot_tip: "You can't tip this person.",
   user_not_found: 'No account with that email.',
   not_found: 'Not found.',
   invalid_code: "That check-in code isn't one we know.",

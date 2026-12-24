@@ -1,7 +1,7 @@
 // Profile views: public profile (#/u/:id) + my profile/edit (#/me).
 import { api, currentUser, getToken, setSession, clearSession, markSignedOut, clearReturn } from '../api.js';
 import {
-  el, esc, mount, addForm, avatarEl, spinner, toast, toastErr,
+  aboutLine, el, esc, mount, addForm, avatarEl, spinner, toast, toastErr,
   fmtDate, fmtAt, fmtDuration, fmtPhone, heldFor, servedLines, nameProblem, emptyState, errMessage, isStandalone, doInstall, TOKEN_RULE, boxId,
   printedFrom, keptThere, printNamed, plural, shareButton,
 } from '../ui.js';
@@ -257,11 +257,6 @@ export function sampleView() {
   root.append(wrap);
   mount(root);
 }
-
-// Who runs the app and how to reach them, at the foot of Me, guest or account (human's
-// walkthrough 12-19: no page said it). The address is the app's own mailbox.
-const aboutLine = () => el('<p class="small muted center">Active Impact is a non-profit for local service projects. '
-  + 'Write to us at <a href="mailto:hello@sidekick.center">hello@sidekick.center</a>.</p>');
 
 // ---- public profile: #/u/:id ----
 export async function userView(id) {

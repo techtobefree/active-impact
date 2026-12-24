@@ -374,6 +374,8 @@ dialog.ask-name label { margin-top: 0; }
 .fab:active { transform: translateY(1px); }
 /* Not over a project the viewer has no part in yet (detailView, projects.js). */
 body:has(#view .newcomer) .fab { display: none; }
+/* Where it floats, the page's foot (aboutLine) ends above it, so its link can be tapped. */
+body:has(.fab:not(.hidden)) .about-line { margin-bottom: 56px; }
 
 /* ---- toast ---- */
 #toast {

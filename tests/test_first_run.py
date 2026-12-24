@@ -262,3 +262,63 @@ def test_a_search_for_a_sign_in_sheet_lands_on_one_that_prints_and_can_skip_the_
     phone.get_by_role("link", name="Post a service project").click()
     expect(phone).to_have_url(re.compile(r"#/projects/new$"))
     expect(phone.get_by_role("button", name="Create project")).to_be_visible()
+
+
+def test_a_parent_finds_who_runs_it_and_what_others_see_of_a_teenager(register, api, phone):
+    """A parent gets their child's link and asks "is this real?" (human, 12-24): the foot of
+    Home, of a project and of Me says who runs sidekick.center and how to write, and leads to one
+    page saying what others see of a teenager, which a search and Create account lead to too."""
+    from playwright.sync_api import expect
+
+    owner, _o, _ = register("rosa_parents")
+    pid = make_project(owner)["id"]
+
+    for where in ["/#/", f"/#/projects/{pid}", "/#/me"]:
+        phone.goto(where)
+        for says in ["Active Impact is a non-profit for local service projects",
+                     "sidekick.center is Active Impact's site"]:
+            expect(phone.locator("#view")).to_contain_text(says)
+        expect(phone.get_by_role("link", name="hello@sidekick.center")).to_have_attribute(
+            "href", "mailto:hello@sidekick.center")
+        expect(phone.get_by_role("link", name="For parents")).to_have_attribute("href", "/for-parents/")
+
+    phone.set_viewport_size({"width": 390, "height": 500})   # a feed longer than the screen
+    for where in ["/#/", f"/#/projects/{pid}"]:
+        phone.goto(where)
+        link = phone.get_by_role("link", name="For parents")
+        link.wait_for()
+        phone.wait_for_function("!document.querySelector('#view .spinner')")
+        phone.evaluate("window.scrollTo(0, document.body.scrollHeight)")
+        assert link.evaluate("""(a) => { const r = a.getClientRects()[0];
+            return document.elementFromPoint(r.right - 2, r.top + r.height / 2) === a; }"""), where
+    phone.set_viewport_size({"width": 390, "height": 844})
+
+    address = SITE + "for-parents/"
+    r = api.get("/for-parents/")
+    assert r.status_code == 200
+    head = _Head(r.text)
+    assert head.title == "Active Impact at sidekick.center: for parents"
+    assert len(head.meta["description"]) <= 160
+    assert head.link["canonical"] == address == head.meta["og:url"]
+    assert (head.meta["og:title"], head.meta["og:description"]) == (head.title, head.meta["description"])
+    assert head.meta["og:image"] == SITE + "og.png"
+    assert f"<loc>{address}</loc>" in api.get("/sitemap.xml").text
+
+    phone.goto("/#/me")   # a teenager about to sign up, their parent beside them
+    phone.get_by_role("heading", name="Create an account to save your service").wait_for()
+    phone.get_by_role("link", name="What parents should know").click()
+    expect(phone).to_have_url(re.compile(r"/for-parents/$"))
+    expect(phone.get_by_role("heading", level=1)).to_have_text("For parents")
+    body = phone.locator("body")
+    for says in ["sidekick.center is Active Impact's site",
+                 "anyone can open, signed in or not",
+                 "each with its time and place",
+                 "Their email address is never shown",
+                 "There is no chat or private message",
+                 "with a note",
+                 "nobody checks it first",
+                 "does not ask anyone's age",
+                 "No parent's signature is collected",
+                 "from the account's email"]:
+        expect(body).to_contain_text(says)
+    assert phone.evaluate("document.documentElement.scrollWidth <= window.innerWidth")

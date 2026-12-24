@@ -201,6 +201,26 @@ def test_tip_self_and_unknown_and_bad_amount(register):
     assert ca.post("/api/tokens/tip", json={"to_email": "solo@test.local", "amount": 0}).status_code == 422
 
 
+def test_someone_i_blocked_cannot_tip_me(register):
+    """A tip carries a note, which its receiver reads in Wallet: a block means "stop reaching
+    me", as with invites."""
+    ana, a, _ta = register("tipana")
+    ben, b, _tb = register("tipben")
+    with db.tx() as c:
+        tokens.mint(c, a["id"], 5)
+        tokens.mint(c, b["id"], 5)
+    assert ana.post(f"/api/users/{b['id']}/block").status_code == 200
+    for to in [{"to_user_id": a["id"]}, {"to_email": "tipana@test.local"}]:
+        r = ben.post("/api/tokens/tip", json={**to, "amount": 1, "note": "where do you live"})
+        assert r.status_code == 409 and r.json()["detail"] == "cannot_tip", r.text
+    assert _balance(a["id"]) == 5 and _balance(b["id"]) == 5
+    assert [row["kind"] for row in ana.get("/api/tokens/ledger").json()] == ["earn"]
+    # One way only: she may still thank him, and unblocked he may tip her again.
+    assert ana.post("/api/tokens/tip", json={"to_user_id": b["id"], "amount": 1}).status_code == 201
+    ana.delete(f"/api/users/{b['id']}/block")
+    assert ben.post("/api/tokens/tip", json={"to_user_id": a["id"], "amount": 1}).status_code == 201
+
+
 def test_ledger_lists_entries(register):
     ca, a, _ta = register("led")
     _cb, b, _tb = register("led2")

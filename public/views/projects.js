@@ -8,7 +8,7 @@ import {
   el, esc, mount, clear, addForm, avatarEl, statusPill, emptyState, spinner,
   toast, toastErr, errMessage, fmtDate, fmtAt, fmtDateTime, fmtDuration, imagesStrip, locationControl, placeTag,
   TOKEN_RULE, showCode, fmtEarned, fmtCheckout, keptHere, printedFrom, pressed, checkinOpen, CHECKIN_CLOSED, CALLED_OFF, localDT, shareButton,
-  deviceWord, cleanServerMsg, printNamed, plural, reportLine, calendarLink,
+  deviceWord, cleanServerMsg, printNamed, plural, reportLine, aboutLine, calendarLink,
 } from '../ui.js';
 import { recordStrip, recordFeed } from './records.js';
 import { activityCard, followButton, pushAsk } from './social.js';
@@ -440,7 +440,7 @@ export async function listView() {
   }
 
   const root = el('<div class="stack"></div>');
-  root.append(newBtn, search, tabs, results);
+  root.append(newBtn, search, tabs, results, aboutLine());
   mount(root);
   await load();
 }
@@ -742,6 +742,7 @@ export async function detailView(id) {
 
   root.append(waiverCard(p.waiver));
   if (!p.am_leader) root.append(reportLine('project', `/projects/${p.id}`, p.title));
+  root.append(aboutLine());
 
   // Someone with no part in this project yet (a friend opening its link) gets no floating button
   // over it, which sat on the next event's RSVP on their first screen (style.css).

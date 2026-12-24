@@ -385,6 +385,9 @@ def tip(body: TipIn, user: dict = Depends(current_user)):
         raise api_error(404, "user_not_found")
     if to["id"] == user["id"]:
         raise api_error(409, "cannot_tip_self")
+    from app import social  # social imports catalog, which imports this module
+    if social.is_blocked(to["id"], user["id"]):   # a tip's note reaches them (S15)
+        raise api_error(409, "cannot_tip")
     if body.catalog_item_id is not None and not db.query_one(
         "SELECT 1 FROM catalog_items WHERE id = %s", (body.catalog_item_id,)
     ):
