@@ -6,7 +6,7 @@ import re
 
 import pytest
 
-from app import access
+from app import access, db
 
 Q = r'(?:[^"\\]|\\.)*'  # a quoted field, its " and \ escaped
 COMBINED = re.compile(
@@ -73,3 +73,18 @@ def test_kept_in_a_file_a_day(tmp_path):
     finally:
         logging.getLogger("access").removeHandler(handler)
         handler.close()
+
+
+def test_an_error_nothing_caught_is_a_500_in_the_log(api, logged, monkeypatch):
+    """A crash answers 500 from outside this middleware, and its traceback in the server's output
+    is gone at the next deploy: the line and the traceback both go in the log that is kept."""
+    def boom(*args, **kwargs):
+        raise RuntimeError("kaboom")
+    for name in ("query", "query_one", "tx"):
+        monkeypatch.setattr(db, name, boom)
+    with pytest.raises(RuntimeError):
+        api.post("/api/auth/guest")
+    line, trace = logged()
+    m = COMBINED.match(line)
+    assert m and m["status"] == "500" and m["request"] == "POST /api/auth/guest HTTP/1.1"
+    assert "Traceback" in trace and "RuntimeError: kaboom" in trace

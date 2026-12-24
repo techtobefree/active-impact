@@ -6,11 +6,13 @@ deploy), turns over at midnight UTC and keeps DAYS_KEPT days; unset (dev, tests)
 
 Left out: the container's health check, every 30 s. A path's secret, a supervisor's confirm link, a
 person's or an event's check-in code, is logged as its route names it (/api/hours/confirm/{token}).
-The size is '-': a line is written as its answer starts, a page's stream's answer never ending."""
+The size is '-': a line is written as its answer starts, a page's stream's answer never ending.
+A crash is a 500 line with its traceback under it (owners/impact's daily CHECK reads for it)."""
 from __future__ import annotations
 
 import logging
 import time
+import traceback
 from logging.handlers import TimedRotatingFileHandler
 
 DAYS_KEPT = 31
@@ -57,9 +59,21 @@ class AccessLog:
         if scope["type"] != "http" or scope["path"] == "/api/health":
             return await self.app(scope, receive, send)
 
+        started = False
+
         async def sending(message):
+            nonlocal started
             if message["type"] == "http.response.start":
+                started = True
                 log.info(_line(scope, message["status"]))
             await send(message)
 
-        await self.app(scope, receive, sending)
+        try:
+            await self.app(scope, receive, sending)
+        except Exception:
+            # Its 500 is answered outside this middleware, and the server's own output is gone
+            # at the next deploy: the line and the traceback go here.
+            if not started:
+                log.info(_line(scope, 500))
+            log.error(traceback.format_exc().rstrip())
+            raise
