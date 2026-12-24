@@ -103,6 +103,7 @@ def test_kens_me_has_his_name_and_under_it_each_event_he_served_at(register, pho
     expect(root.locator(":scope > :nth-child(1)")).to_contain_text("Ken Okafor")
     expect(root.locator(":scope > :nth-child(2)")).to_contain_text("Create an account to save your service")
     expect(root.locator(":scope > :nth-child(3)")).to_contain_text("My service")
+    expect(phone.locator("#view")).to_contain_text("A time short, say after a late scan?")
     me_text = card.inner_text()
     assert CLEANUP in me_text, me_text
     assert "3h 2m of service · ＋3 🪙" in me_text, me_text

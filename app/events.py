@@ -23,7 +23,7 @@ from pydantic import BaseModel, field_validator
 
 from datetime import datetime, timedelta, timezone
 
-from app import activity, audit, db, live, locations, matching, push, serializers, social
+from app import activity, audit, db, live, locations, matching, push, serializers, social, told
 from app.auth import bearer, current_user, session_user
 from app.deps import When, api_error
 from app.projects import (
@@ -213,6 +213,12 @@ def update_event(
                 f"UPDATE events SET {sets}, updated_at = now() WHERE id = %s",
                 list(data.values()) + [event_id],
             )
+            # A new time or place is news to whoever is coming, while it can still be.
+            moved = any(k in data and data[k] != ev[k] for k in ("starts_at", "location_text")) and c.execute(
+                f"UPDATE events e SET moved_at = now() WHERE e.id = %s AND NOT {serializers.IS_OVER} "
+                "RETURNING id", (event_id,)).fetchone()
+        if moved:
+            told.tell(event_id, "New time or place. Tap to see it.")
     return _event_response(event_id, user["id"])
 
 
@@ -343,15 +349,17 @@ def set_rsvp_leader(
 
 @router.post("/events/{event_id}/close")
 def close_event(event_id: int, user: dict = Depends(current_user)):
-    """Leader: complete the event and check out everyone still on site (mint)."""
+    """Leader: complete the event and check out everyone still on site (mint). Before its
+    start, that calls it off, which whoever said they are coming is told (S20)."""
     ev = _require_leader(event_id, user["id"])
     if ev["status"] != "open":
         raise api_error(409, "event_not_open")
     with db.tx() as c:
-        c.execute(
-            "UPDATE events SET status = 'completed', updated_at = now() WHERE id = %s",
-            (event_id,),
-        )
+        off = c.execute(
+            "UPDATE events SET status = 'completed', updated_at = now(), "
+            "called_off_at = CASE WHEN now() < starts_at THEN now() END "
+            "WHERE id = %s RETURNING called_off_at", (event_id,),
+        ).fetchone()["called_off_at"]
         # Check out everyone still on site, in the same tx (capped mint each).
         open_parts = c.execute(
             "SELECT p.id, p.user_id, p.checked_in_at, p.event_id, "
@@ -362,6 +370,8 @@ def close_event(event_id: int, user: dict = Depends(current_user)):
         ).fetchall()
         for part in open_parts:
             do_checkout(c, part, actor_user_id=user["id"])
+    if off:
+        told.tell(event_id, "Called off. Don't go.")
     return _event_response(event_id, user["id"])
 
 

@@ -39,6 +39,7 @@ const MARK = {
 // feed never wraps a card in a card.
 export function activityCard(a) {
   if (a.kind === 'logged' && a.record) return recordCard(a.record, { linkDetail: true });
+  if (a.kind === 'moved' || a.kind === 'called_off') return eventNewsCard(a);
 
   const card = el('<article class="card activity"></article>');
   const row = el('<div class="row"></div>');
@@ -68,6 +69,24 @@ export function activityCard(a) {
   row.append(body);
   const [tone, label] = MARK[a.kind] || ['muted', ''];
   if (label) row.append(el(`<span class="pill ${tone}">${label}</span>`));
+  card.append(row);
+  return card;
+}
+
+// An event I said I was coming to, moved or called off (told.py): what became of it, and
+// where and when it is now.
+function eventNewsCard(a) {
+  const off = a.kind === 'called_off';
+  const ev = a.event;
+  const card = el('<article class="card activity"></article>');
+  const row = el('<div class="row"></div>');
+  row.append(el(
+    `<div class="grow"><div><a href="#/events/${esc(ev.id)}">${esc(ev.project_title)}</a> `
+    + `<span class="muted">${off ? 'was called off' : 'has a new time or place'}</span></div>`
+    + `<div class="small muted">${esc(timeAgo(a.created_at))} · ${off ? 'was ' : 'now '}${esc(fmtDateTime(ev.starts_at))}`
+    + `${off || !ev.location_text ? '' : ` at ${esc(ev.location_text)}`}</div></div>`,
+  ));
+  row.append(el(off ? '<span class="pill red">Called off</span>' : '<span class="pill amber">Changed</span>'));
   card.append(row);
   return card;
 }

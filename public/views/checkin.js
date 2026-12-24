@@ -20,7 +20,7 @@
 import { api } from '../api.js';
 import {
   el, mount, esc, spinner, toast, toastErr, errMessage, fmtDate, fmtDateTime, fmtDuration, placeTag, keptHere,
-  fmtTokens, fmtEarned, fmtCheckout, TOKEN_RULE, checkinOpen, CHECKIN_CLOSED,
+  fmtTokens, fmtEarned, fmtCheckout, TOKEN_RULE, checkinOpen, CHECKIN_CLOSED, CALLED_OFF,
 } from '../ui.js';
 import { scanQR, parseScan } from '../scan.js';
 import { nameFirst } from '../name.js';
@@ -293,7 +293,7 @@ function renderOver(container, project, event) {
   container.replaceChildren();
   const outs = event.my_checkouts || [];
   if (!outs.length) {
-    container.append(el(`<p class="muted">${CHECKIN_CLOSED}</p>`), links(project, event));
+    container.append(el(`<p class="muted">${event.called_off ? CALLED_OFF : CHECKIN_CLOSED}</p>`), links(project, event));
     return;
   }
   container.append(el('<div class="banner info center"><strong>✅ This event is over. Thanks for coming!</strong></div>'));

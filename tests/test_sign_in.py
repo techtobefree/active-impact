@@ -50,6 +50,21 @@ def test_signing_in_with_a_wrong_password_is_refused(api, register):
     assert r.status_code == 401 and r.json()["detail"] == "invalid_credentials"
 
 
+def test_a_password_reset_by_hand_lets_its_owner_back_in(api, register):
+    from app.reset_password import reset
+
+    ken, _k, _t = register("ken_forgot", password="forgotten-one")
+    new = reset(" Ken_Forgot@test.local ")
+    assert new and ken.get("/api/me").status_code == 401      # signed out everywhere
+
+    token, _g = _guest(api)
+    sign_in = lambda pw: api.post("/api/auth/convert", headers=_bearer(token), json={  # noqa: E731
+        "email": "ken_forgot@test.local", "password": pw, "sign_in": True})
+    assert sign_in("forgotten-one").status_code == 401
+    assert sign_in(new).status_code == 200
+    assert reset("nobody@test.local") is None
+
+
 # ---- on a screen ------------------------------------------------------------------
 
 def _open_me(phone):
@@ -73,6 +88,7 @@ def test_me_has_a_sign_in_that_reads_as_signing_in(register, phone):
     form.locator("[name=password]").fill("wrong-pass")
     form.get_by_role("button", name="Sign in").click()
     expect(form).to_contain_text("Wrong email or password.")
+    expect(form).to_contain_text("Forgot your password? Write to hello@sidekick.center")
     expect(phone.get_by_role("heading", name="Sign in", exact=True)).to_be_visible()
 
     form.locator("[name=password]").fill("right-pass")

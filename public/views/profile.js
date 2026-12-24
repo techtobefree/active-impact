@@ -104,6 +104,12 @@ function serviceRecord(rows, me, { sample = false, hours = [] } = {}) {
   }
   const print = el('<button class="act ghost block">🖨 Print or save as PDF</button>');
   print.onclick = () => printNamed(`${me.display_name} volunteer hours`);
+  // A check-in's minutes are set once (DOMAIN.md I4): what a late scan missed is logged as
+  // hours of its own, which its leader confirms.
+  if (!sample && events.size > 0) {
+    out.push(el('<p class="small muted screen-only">A time short, say after a late scan? Log the missing '
+      + 'minutes with the button below and have your leader confirm them.</p>'));
+  }
   if (!sample) out.push(logHoursLink());
   out.push(print);
   // Their page holds the hours served at events: its link to send, as the installed app shows

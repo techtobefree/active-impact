@@ -179,6 +179,10 @@ class Event(Base):
     location_id: Mapped[int | None] = mapped_column(ForeignKey("locations.id", ondelete="SET NULL"))
     status: Mapped[str] = mapped_column(Text, nullable=False, server_default="open")
     checkin_code: Mapped[str] = mapped_column(Text, nullable=False, unique=True)  # secrets.token_urlsafe(6)
+    # News to whoever said they are coming (SOCIAL.md S20): when the time or place last
+    # changed, and when a close came before the start, which called it off.
+    moved_at: Mapped[datetime | None] = mapped_column(TS)
+    called_off_at: Mapped[datetime | None] = mapped_column(TS)
     updated_at: Mapped[datetime] = mapped_column(TS, nullable=False, server_default=func.now())
     created_at: Mapped[datetime] = mapped_column(TS, nullable=False, server_default=func.now())
     __table_args__ = (

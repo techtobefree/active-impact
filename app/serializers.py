@@ -380,6 +380,7 @@ def event_card(event: dict | None, state: dict) -> dict | None:
         "expected_minutes": event["expected_minutes"],
         "status": event["status"],
         "is_over": event_is_over(event),
+        "called_off": event["called_off_at"] is not None,
         "checkin_opens_at": checkin_opens_at(event),
         "cover_image_id": st["cover_image_id"],
         # Turnout: who is here now, and who came and their hours together.

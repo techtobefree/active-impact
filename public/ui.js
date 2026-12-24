@@ -51,6 +51,8 @@ export function fmtAt(iso, day) {
 // Open from checkin_opens_at (the server's: shortly before the start) until the event is over.
 export const checkinOpen = (ev) => Date.now() >= new Date(ev.checkin_opens_at);
 export const CHECKIN_CLOSED = 'This event is over, so check-in is closed.';
+// Closed before it started (events.called_off_at).
+export const CALLED_OFF = 'This event was called off.';
 
 // ---- a person's name ----
 // At most 60 characters, as the server takes it (users.MeUpdate): what is wrong, or null.

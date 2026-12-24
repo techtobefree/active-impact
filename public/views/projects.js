@@ -7,7 +7,7 @@ import { api, apiBlobURL, currentUser, watch } from '../api.js';
 import {
   el, esc, mount, clear, addForm, avatarEl, statusPill, emptyState, spinner,
   toast, toastErr, errMessage, fmtDate, fmtAt, fmtDateTime, fmtDuration, imagesStrip, locationControl, placeTag,
-  TOKEN_RULE, showCode, fmtEarned, fmtCheckout, keptHere, printedFrom, pressed, checkinOpen, CHECKIN_CLOSED, localDT, shareButton,
+  TOKEN_RULE, showCode, fmtEarned, fmtCheckout, keptHere, printedFrom, pressed, checkinOpen, CHECKIN_CLOSED, CALLED_OFF, localDT, shareButton,
   deviceWord, cleanServerMsg, printNamed, plural, reportLine,
 } from '../ui.js';
 import { recordStrip, recordFeed } from './records.js';
@@ -44,6 +44,7 @@ function errScreen(e) {
 // of those checked out, so while anyone is still here it is so far, theirs not in it.
 // Nothing before check-in opens: nobody can be here yet (eventMeta says who is going).
 function turnout(ev) {
+  if (ev.called_off) return null;   // eventMeta says so
   if (ev.is_over) {
     if (!ev.came_count) return 'No one checked in';
     return cameLine(ev);
@@ -85,7 +86,8 @@ function eventMeta(ev, { maps = true, sign = false } = {}) {
     <div class="tag">⏱ ${esc(fmtDuration(ev.expected_minutes))}</div>
   </div>`);
   const t = turnout(ev);
-  meta.append(t ? el(`<div class="tag">👥 ${esc(t)}</div>`) : goingTag(ev));
+  if (ev.called_off) meta.prepend(el('<div><span class="pill red">Called off</span></div>'));
+  else meta.append(t ? el(`<div class="tag">👥 ${esc(t)}</div>`) : goingTag(ev));
   if (!ev.is_over && Date.now() >= new Date(ev.starts_at)) {
     meta.prepend(el('<div><span class="pill green">● Happening now</span></div>'));
   }
@@ -93,8 +95,9 @@ function eventMeta(ev, { maps = true, sign = false } = {}) {
 }
 
 // What an event is, in one pill beside its action: Ended once it is over, whether its leader
-// closed it or its time ran out; until then its status.
+// closed it or its time ran out; until then its status. Called off says so in its meta.
 function eventPill(ev) {
+  if (ev.called_off) return '';
   return ev.is_over ? '<span class="pill muted">Ended</span>' : statusPill(ev.status);
 }
 
@@ -1145,7 +1148,7 @@ export async function leadView(eventId, part) {
   const drawCode = (e) => {
     clear(qrCard);
     if (e.is_over && !e.checked_in_count) {
-      qrCard.append(el(`<p class="muted">${CHECKIN_CLOSED}</p>`), printRosterBtn());
+      qrCard.append(el(`<p class="muted">${e.called_off ? CALLED_OFF : CHECKIN_CLOSED}</p>`), printRosterBtn());
       return;
     }
     if (e.is_over) qrCard.append(el(`<p class="muted">${CHECKIN_CLOSED} Anyone still here can scan it to check out.</p>`));
@@ -1232,15 +1235,18 @@ export async function leadView(eventId, part) {
 
   // ---- close event ---- only while it does something: the event not over, or someone still
   // checked in to check out (the QR's own condition). Over with no one here, it reads Ended already.
+  // Before its start, closing it calls it off (events.close_event), and the button says so.
   let closeBtn = null;
   if (ev.status === 'open' && (!ev.is_over || ev.checked_in_count)) {
-    closeBtn = el('<button class="act del block" style="margin-top:1rem">Close event</button>');
+    const early = () => Date.now() < new Date(ev.starts_at);
+    closeBtn = el(`<button class="act del block" style="margin-top:1rem">${early() ? 'Call off event' : 'Close event'}</button>`);
     closeBtn.onclick = async () => {
-      if (!confirm('Close this event? This checks out everyone still on site and marks it completed.')) return;
+      if (!confirm(early() ? 'Call off this event? It is marked called off, and everyone who said they are coming is told. This cannot be undone.'
+        : 'Close this event? This checks out everyone still on site and marks it completed.')) return;
       closeBtn.disabled = true;
       try {
-        await api(`/events/${eventId}/close`, { method: 'POST' });
-        toast('Event closed');
+        const done = await api(`/events/${eventId}/close`, { method: 'POST' });
+        toast(done.called_off ? 'Event called off' : 'Event closed');
         await refreshMe();
         refresh();
       } catch (e) { closeBtn.disabled = false; toastErr(e); }

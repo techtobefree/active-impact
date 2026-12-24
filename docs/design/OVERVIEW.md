@@ -191,7 +191,7 @@ Blockchain/monetary value for tokens · differentiated token rates · groups/org
 in-app messaging or comments · moderation/admin tooling ·
 rotating/signed/expiring QR codes, proximity checks, or attestation-based scoring
 (CHECKIN_PROOF.md § Non-goals) ·
-sending email (an address is only for signing in and being found) · password reset (re-register or future feature) ·
+sending email (an address is only for signing in and being found) · a password reset of its own (by hand, `app/reset_password.py`) ·
 offline data sync (shell-only offline) · maps/geocoding
 (location is text) · rate limiting & request-size hardening · CI pipeline ·
 avatars (UI renders initials) · generic audit table (D18) · account deletion /

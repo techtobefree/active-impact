@@ -3,7 +3,8 @@
 // the guest you are. Create account attaches credentials to this guest (or, when
 // the email has an account and the password is right, signs into it); Sign in only
 // signs in (sign_in), so a mistyped email never makes an account. Either way what
-// the guest did comes along. No password reset: the app sends no mail.
+// the guest did comes along. The app sends no mail, so a forgotten password is reset by hand
+// (app/reset_password.py): a sign-in that fails says whom to write.
 // POST /auth/convert: 401 = wrong email or password; 409 not_a_guest (already real)
 // -> just go home; 422 = bad shape (surfaced per field by addForm).
 import { api, setSession, currentUser, getToken, popReturn, peekReturn } from '../api.js';
@@ -42,9 +43,12 @@ const passwordField = (autocomplete) => ({
   },
 });
 
+const forgot = () => el('<p class="small muted forgot">Forgot your password? Write to '
+  + '<a href="mailto:hello@sidekick.center">hello@sidekick.center</a> from your account’s email.</p>');
+
 // One form: mode 'create' or 'signin'. `onSuccess(data, mode)` overrides the
-// default (return-to navigation). A sign-in that fails says, under the error, where what a
-// guest did on another device is (keptThere): the same whatever was typed, and once a screen,
+// default (return-to navigation). A sign-in that fails says, under the error, whom to write for a
+// forgotten password, and where what a guest did on another device is (keptThere): the same whatever was typed, and once a screen,
 // so none where one already shows (Me's, for a guest with no service).
 function convertForm({ mode, onSuccess }) {
   const signIn = mode === 'signin';
@@ -70,8 +74,10 @@ function convertForm({ mode, onSuccess }) {
         if (e && e.detail === 'not_a_guest') { await refreshMe(); location.hash = '#/'; return; }
         // Creating, a 401 can only mean the email has an account: say so, there.
         if (!signIn && e && e.detail === 'invalid_credentials') throw { ...e, detail: 'email_taken' };
-        if (signIn && e && e.detail === 'invalid_credentials' && !document.querySelector('#view .kept-there')) {
-          form.querySelector('.field-error').after(keptThere());
+        if (signIn && e && e.detail === 'invalid_credentials') {
+          const under = form.querySelector('.field-error');
+          if (!document.querySelector('#view .kept-there')) under.after(keptThere());
+          if (!form.querySelector('.forgot')) under.after(forgot());
         }
         throw e; // let addForm surface invalid_credentials / 422 per field
       }
