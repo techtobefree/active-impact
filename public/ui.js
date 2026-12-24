@@ -146,9 +146,11 @@ export function showCode(part) {
 // How much someone served, and of it what a leader's scan verified, the lines under My service
 // (on the paper too) and on their page (userView), said once: {m, v} minutes at events, and where
 // hours were served elsewhere too, `elsewhere` {m, c}, minutes and of them a supervisor's confirmed.
-// An array of lines, none for what was never served.
+// An array of lines, none for what was never served. Served both ways, the one total comes first,
+// the number a school's form counts.
 export function servedLines({ m, v, elsewhere = null }) {
   const lines = [];
+  if (m && elsewhere) lines.push(`⏱ ${fmtDuration(m + elsewhere.m)} served in all`);
   const atEvents = elsewhere ? 'served at events' : 'served';
   if (m || !elsewhere) lines.push(`⏱ ${fmtDuration(m)} ${atEvents}` + (m ? `, ${fmtDuration(v)} of it verified by a leader's scan` : ''));
   if (elsewhere) lines.push(`⏱ ${fmtDuration(elsewhere.m)} served elsewhere, ${fmtDuration(elsewhere.c)} of it confirmed by a supervisor`);

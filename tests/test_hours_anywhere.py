@@ -229,6 +229,8 @@ def test_maya_logs_on_my_service_sends_the_link_and_linda_confirms_on_her_phone(
     assert re.fullmatch(r"🗓 \w{3}, \w{3} \d{1,2}, \d{4}", lines[4]), lines
     assert lines[5:7] == [SHELVED, "3h 30m of service"], lines
     assert lines[7].startswith("✓ Confirmed by Linda Diaz, Youth Services Librarian"), lines
+    # A school's form wants a drawn signature, which her tap is not: lines to sign under it.
+    assert lines[8] == f"For Linda Diaz at {LIBRARY} to sign:", lines
     for word in ("Log hours", "Send the link", "Delete", "Print"):
         assert not any(word in ln for ln in lines), (word, lines)
 
@@ -261,6 +263,20 @@ def test_jess_logs_pantry_hours_linda_confirms_two_of_three_and_the_paper_holds(
     expect(text).to_have_attribute("href", re.compile(r"^sms:5155550142\?"))
     link = phone.locator("#view input.link").input_value()
 
+    def printed():
+        phone.emulate_media(media="print")
+        lines = [ln.strip() for ln in phone.locator("body").inner_text().splitlines() if ln.strip()]
+        phone.emulate_media(media="screen")
+        return lines
+
+    # A school that wants a signature has where to get one, before any tap too (human, 12-24).
+    sign = f"For Linda Park at {PANTRY} to sign:"
+    phone.goto("/#/me")
+    expect(phone.locator("#view .service .card")).to_have_count(1)
+    lines = printed()
+    assert lines[lines.index("Not yet confirmed by Linda Park") + 1] == sign, lines
+    expect(phone.locator("#view .signed-by:visible")).to_have_count(0)   # the paper's alone
+
     with _chrome_page(live_server, "", viewport={"width": 390, "height": 844}, is_mobile=True,
                       has_touch=True) as linda:
         linda.goto("/#" + link.split("/#", 1)[1])
@@ -280,20 +296,16 @@ def test_jess_logs_pantry_hours_linda_confirms_two_of_three_and_the_paper_holds(
     expect(card).to_contain_text(
         f"✓ Confirmed by Linda Park, Volunteer coordinator, {PANTRY}, 515-555-0142, on ")
 
-    def printed():
-        phone.emulate_media(media="print")
-        lines = [ln.strip() for ln in phone.locator("body").inner_text().splitlines() if ln.strip()]
-        phone.emulate_media(media="screen")
-        return lines
-
-    # Hours served elsewhere alone: nothing left blank to sign, and no page that holds none of them.
-    # The app cannot know that whoever opened the link is Linda, and says so under her.
+    # Hours served elsewhere alone: lines for Linda to sign under her tap, which draws no
+    # signature, and no page that holds none of them. The app cannot know that whoever opened
+    # the link is Linda, and says so under her.
     lines = printed()
-    assert lines[-3].startswith("✓ Confirmed by Linda Park"), lines
+    at = next(i for i, ln in enumerate(lines) if ln.startswith("✓ Confirmed by Linda Park"))
+    assert lines[at + 1] == sign, lines
     assert lines[-2] == ("Active Impact does not check who confirms hours served elsewhere: "
                          "their name and phone are above, to call."), lines
     assert lines[-1].startswith("Active Impact · "), lines
-    assert not any("to sign" in ln or "open to anyone" in ln for ln in lines), lines
+    assert not any("open to anyone" in ln or "served in all" in ln for ln in lines), lines
 
     # An event of ours on it too: lines for its leader to sign, and her page for its hours,
     # which says those served elsewhere are not on it.
@@ -303,9 +315,11 @@ def test_jess_logs_pantry_hours_linda_confirms_two_of_three_and_the_paper_holds(
     phone.goto("/#/me")
     expect(phone.locator("#view .service .card")).to_have_count(2)
     lines = printed()
-    assert not any("to sign" in ln for ln in lines), lines   # Rosa's event is verified: nothing to sign
-    assert lines[2].startswith("⏱ 3h 2m served at events, 3h 2m of it verified by a leader's scan"), lines
-    assert lines[3].startswith("⏱ 2h served elsewhere, 2h of it confirmed by a supervisor"), lines
+    assert [ln for ln in lines if "to sign" in ln] == [sign], lines   # Rosa's event is verified
+    # Served both ways, the one total first: the number a school's form counts (human, 12-24).
+    assert lines[2] == "⏱ 5h 2m served in all", lines
+    assert lines[3].startswith("⏱ 3h 2m served at events, 3h 2m of it verified by a leader's scan"), lines
+    assert lines[4].startswith("⏱ 2h served elsewhere, 2h of it confirmed by a supervisor"), lines
     tail = lines[lines.index(next(ln for ln in lines if "page, open to anyone" in ln)):]
     assert re.fullmatch(rf"Jess Ortiz's page, open to anyone, with their hours served at events and verified: "
                         rf"127\.0\.0\.1:\d+/#/u/{me['id']}", tail[0]), tail

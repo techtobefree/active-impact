@@ -54,11 +54,10 @@ const logHoursLink = () => el('<a class="act ghost block screen-only" href="#/ho
 // near; hours logged elsewhere (GET /me/hours) are cards among them, by their day. Printed, by
 // its Print button or the browser's own Print, it is the person's record: their name and every
 // entry, all of them, under their name the hours served in all (serviceTotal), and under each event no
-// leader's scan has verified, lines for a leader of it to sign, as a court's or a school's form
-// has one for each activity; then the address of their page, open to anyone, with the hours
-// served at events to check the paper against, which says hours served elsewhere are on no page
-// (their supervisor's confirmation, on their card, already signs for them: human's walk as Jess,
-// 12-20), and that the app does not check who confirms those: it cannot know who opened the link,
+// leader's scan has verified and each entry of hours served elsewhere, lines to sign (signLines);
+// then the address of their page, open to anyone, with the hours served at events to check the
+// paper against, which says hours served elsewhere are on no page, and that the app does not check
+// who confirms those: it cannot know who opened the link,
 // which the person themselves could, signed out; and where it comes from (printedFrom); nothing else (style.css, printing: what is marked
 // on-print stays). A `sample` links to no event and no page.
 const SERVICE_SHOWN = 3;
@@ -132,6 +131,15 @@ function serviceRecord(rows, me, { sample = false, hours = [] } = {}) {
   return out;
 }
 
+// Lines for whoever was there to sign, as a court's or a school's form has them for each activity
+// (print only): under an event no leader's scan has verified, and under each entry of hours served
+// elsewhere, confirmed or not, as a supervisor's tap is not a drawn signature.
+function signLines(who) {
+  const blank = (...words) => `<div>${words.map((w) => `<span>${w}</span><span class="blank"></span>`).join('')}</div>`;
+  return `<div class="print-only on-print signed-by small">
+      <p>${esc(`For ${who} to sign:`)}</p>${blank('Name', 'Phone')}${blank('Signature', 'Date')}</div>`;
+}
+
 // One event I served at: the project, its date and place, then each check-in there, when I
 // checked in and out (a time on another day than the event's carries its date) and the time
 // served and the tokens, as the wallet words them; who verified my hours there and when, the
@@ -168,11 +176,7 @@ function serviceCard({ event, leaders, checkIns }, myId, sample) {
     return `<div style="margin-top:.3rem"><div class="small">${esc(times)}</div>${served}</div>`;
   }).join('');
   const led = new Intl.ListFormat('en').format(leaders.map((l) => l.display_name));
-  const blank = (...words) => `<div>${words.map((w) => `<span>${w}</span><span class="blank"></span>`).join('')}</div>`;
-  // Under each event no leader's scan has verified, a line for one to sign for it, as her form's
-  // own has one for each activity (print only).
-  const signs = checkIns[0].verified_by ? '' : `<div class="print-only on-print signed-by small">
-      <p>${esc(`For a leader of ${event.project_title} (${led}) to sign:`)}</p>${blank('Name', 'Phone')}${blank('Signature', 'Date')}</div>`;
+  const signs = checkIns[0].verified_by ? '' : signLines(`a leader of ${event.project_title} (${led})`);
   return el(`<div class="card on-print">
     <h3 style="margin:0 0 .2rem">${sample ? esc(event.project_title)
       : `<a href="#/events/${esc(event.id)}">${esc(event.project_title)}</a>`}</h3>
@@ -202,7 +206,7 @@ function hoursCard(h, sample) {
     <div class="small" style="margin-top:.3rem">${esc(h.what)}</div>${h.reflection
       ? `<div class="small" style="white-space:pre-wrap">Reflection: ${esc(h.reflection)}</div>` : ''}
     <div class="small"><strong>${esc(served)} of service</strong>${esc(logged)}</div>
-    <div class="small">${esc(status)}</div></div>`);
+    <div class="small">${esc(status)}</div>${signLines(`${c ? c.name : h.supervisor} at ${h.organization}`)}</div>`);
   if (!sample) {
     const row = el('<div class="row screen-only" style="margin-top:.3rem"></div>');
     const del = el('<button class="act del">Delete</button>');

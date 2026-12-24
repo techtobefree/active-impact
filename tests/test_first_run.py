@@ -207,6 +207,9 @@ def test_a_search_for_proof_of_hours_lands_on_a_page_that_ends_in_log_hours(api,
     for says in ["Ask first: some schools take only their own form",
                  "They need no account",
                  "Print it, or save it as a PDF",
+                 "community involvement hours",
+                 "your board's own form",
+                 "lines under each entry for them to sign",
                  "not a drawn signature"]:
         expect(body).to_contain_text(says)
     assert phone.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
