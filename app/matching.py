@@ -146,10 +146,10 @@ def resolve_event(
 def bootstrap_coords(c, event_id: int, user_id: int, lat: float | None, lon: float | None) -> None:
     """Let a matched record geolocate its event, once (FEED.md F5/F-I7).
 
-    Leaders will not reliably fill in a map field, so the first person who checks
-    in and posts a photo pins the event for everyone after them. Only someone checked
-    in there: an event's coordinates are on its page for anyone, and a person's are
-    not (F6), so a photo from someone who only RSVPed, posted from home, pins nothing.
+    Leaders will not reliably fill in a map field, so the first of them checked in
+    there to post a photo pins the event for everyone after. Nobody else's does: an
+    event's coordinates are on its page for anyone and a person's are not (F6), and a
+    volunteer, still checked in, may post that evening from home.
     Guarded on NULL: a leader's own coordinates are never overwritten.
 
     The event's LOCATION learns it too (LOCATIONS.md L4), so the knowledge outlives
@@ -163,8 +163,10 @@ def bootstrap_coords(c, event_id: int, user_id: int, lat: float | None, lon: flo
     row = c.execute(
         "UPDATE events SET lat = %s, lon = %s "
         "WHERE id = %s AND lat IS NULL AND lon IS NULL AND EXISTS (SELECT 1 FROM participations "
-        "  WHERE event_id = %s AND user_id = %s AND checked_out_at IS NULL) RETURNING location_id",
-        (lat, lon, event_id, event_id, user_id),
+        "  WHERE event_id = %s AND user_id = %s AND checked_out_at IS NULL) AND EXISTS "
+        "  (SELECT 1 FROM project_leaders WHERE project_id = events.project_id AND user_id = %s) "
+        "RETURNING location_id",
+        (lat, lon, event_id, event_id, user_id, user_id),
     ).fetchone()
     if row:
         locations.teach(c, row["location_id"], lat, lon)

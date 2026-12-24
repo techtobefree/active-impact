@@ -349,11 +349,12 @@ def create_claim(item_id: int, user: dict = Depends(current_user)):
             )
 
     # After the commit (P5): the poster hears who claimed what.
-    push.send_to(it["poster_id"], {
-        "title": user["display_name"],
-        "body": f"claimed {it['title']}",
-        "url": f"#/catalog/{item_id}",
-    })
+    if db.query_one(f"SELECT 1 {_HEARD_CLAIMS} AND cc.id = %s", (it["poster_id"], claim["id"])):
+        push.send_to(it["poster_id"], {
+            "title": user["display_name"],
+            "body": f"claimed {it['title']}",
+            "url": f"#/catalog/{item_id}",
+        })
     return claim_full(claim, _get_item(item_id))
 
 
@@ -385,6 +386,15 @@ def list_claims(
 
 # ---- as a notification source (S18) -----------------------------------------
 
+# The claims on one poster's offers that are news to them, for the phone, the bell and its count.
+# Not a claimant they have blocked (S15: a block means stop reaching me): the claim still stands,
+# as the offer's page and /claims show. Binds one param: the poster's id.
+_HEARD_CLAIMS = (
+    "FROM catalog_claims cc JOIN catalog_items ci ON ci.id = cc.item_id "
+    "WHERE ci.poster_id = %s AND NOT EXISTS (SELECT 1 FROM blocks b "
+    "  WHERE b.blocker_id = ci.poster_id AND b.blocked_id = cc.claimant_id)"
+)
+
 def news_for(user_id: int, limit: int, offset: int) -> list[dict]:
     """Claims on my offers, newest first, as notification cards.
 
@@ -392,13 +402,11 @@ def news_for(user_id: int, limit: int, offset: int) -> list[dict]:
     ``claimed``, the actor is the claimant, and ``item`` is what they claimed.
     """
     rows = db.query(
-        "SELECT cc.id, cc.created_at, ci.id AS item_id, ci.title, "
+        "SELECT h.id, h.created_at, h.item_id, h.title, "
         "       u.id AS actor_id, u.display_name, u.email "
-        "FROM catalog_claims cc "
-        "JOIN catalog_items ci ON ci.id = cc.item_id "
-        "JOIN users u ON u.id = cc.claimant_id "
-        "WHERE ci.poster_id = %s "
-        "ORDER BY cc.created_at DESC, cc.id DESC LIMIT %s OFFSET %s",
+        f"FROM (SELECT cc.id, cc.created_at, cc.claimant_id, ci.id AS item_id, ci.title {_HEARD_CLAIMS}) h "
+        "JOIN users u ON u.id = h.claimant_id "
+        "ORDER BY h.created_at DESC, h.id DESC LIMIT %s OFFSET %s",
         (user_id, limit, offset),
     )
     return [
@@ -423,9 +431,7 @@ def news_for(user_id: int, limit: int, offset: int) -> list[dict]:
 def unread_count(user: dict) -> int:
     """Claims on my offers since I last opened the bell: the one watermark."""
     row = db.query_one(
-        "SELECT COUNT(*) AS c FROM catalog_claims cc "
-        "JOIN catalog_items ci ON ci.id = cc.item_id "
-        "WHERE ci.poster_id = %s "
+        f"SELECT COUNT(*) AS c {_HEARD_CLAIMS} "
         "AND (%s::timestamptz IS NULL OR cc.created_at > %s::timestamptz)",
         (user["id"], user["notifications_seen_at"], user["notifications_seen_at"]),
     )

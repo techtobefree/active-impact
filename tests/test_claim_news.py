@@ -485,3 +485,25 @@ def test_every_page_of_the_bell_holds_the_next_of_its_news_none_skipped_none_twi
         if len(items) < 20:
             break
     assert paged == every
+
+
+def test_a_claimant_the_giver_blocked_is_not_news(register, sent):
+    """A free offer with no limit takes any number of claims, each under whatever name the
+    claimant has just typed: blocking them ends the buzzing, the bell rows and the count. The
+    claim itself stands."""
+    hector, _h, _ = register("hector")
+    hector.post("/api/push/subscribe", json={
+        "endpoint": "https://fcm.googleapis.com/fcm/send/hector", "p256dh": "k", "auth": "a"})
+    pest, pu, _ = register("pest")
+    denise, _d, _ = register("denise")
+    item = _offer(hector)
+    assert hector.post(f"/api/users/{pu['id']}/block").status_code == 200
+    _claim(pest, item["id"])
+    _claim(denise, item["id"])
+    _drain()
+
+    data = hector.get("/api/notifications").json()
+    assert data["unread"] == 1
+    assert [n["actor"]["display_name"] for n in data["items"]] == ["denise"]
+    assert [p["title"] for p in sent] == ["denise"]
+    assert len(hector.get("/api/claims?role=poster").json()) == 2

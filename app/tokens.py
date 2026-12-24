@@ -146,7 +146,18 @@ def do_checkout(c, participation: dict, actor_user_id: int | None = None,
     out_at = at or c.execute("SELECT now() AS now").fetchone()["now"]
     seconds = (out_at - participation["checked_in_at"]).total_seconds()
     minutes = elapsed_minutes(seconds)
-    tokens = tokens_for(minutes, participation["expected_minutes"])
+    # Rounded on the person's time at the event, not on each check-in: one leader's scan backs
+    # them all, and in and out every half hour paid a token each. This one is due what the total
+    # earns, less what the earlier ones were given.
+    before = c.execute(
+        "SELECT COALESCE(SUM(minutes), 0)::int AS minutes, "
+        "       COALESCE(SUM(tokens_awarded + tokens_held), 0)::int AS tokens "
+        "FROM participations WHERE event_id = %s AND user_id = %s AND id <> %s "
+        "AND checked_out_at IS NOT NULL",
+        (participation["event_id"], participation["user_id"], participation["id"]),
+    ).fetchone()
+    tokens = max(0, tokens_for(before["minutes"] + minutes, participation["expected_minutes"])
+                 - before["tokens"])
     # Atomic transition: only the request that flips checked_out_at from NULL
     # mints. Without the `AND checked_out_at IS NULL` guard, a double-tap,
     # self-vs-leader, checkout-vs-close or any of them vs auto_checkout race would
@@ -226,6 +237,10 @@ def check_out_elsewhere(c, user_id: int, event_id: int) -> list[dict]:
     planned end, the app's, as auto_checkout's. Returns each it closed as an event's
     my_checkouts gives it, with its title, for the check-in to say (G2: the app says so
     where it acts on someone's hours)."""
+    # One of this person's check-ins at a time: two sent at once each read no other open and put
+    # in its own. An advisory lock, not their users row, which a check-out locks after its
+    # participation (mint): locked first here, the two would deadlock.
+    c.execute("SELECT pg_advisory_xact_lock(hashtext('check-in'), %s)", (user_id,))
     closed = []
     for part in c.execute(_OPEN + "AND p.user_id = %s AND p.event_id <> %s ORDER BY p.id",
                           (user_id, event_id)).fetchall():

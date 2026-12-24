@@ -646,9 +646,11 @@ NOT be used anywhere in this math.** Integer half-up expressions only:
 checkout(participation, at=now):              # runs inside one tx, self/leader/close/auto alike
   elapsed_seconds = (at - checked_in_at).total_seconds()
   minutes  = (int(elapsed_seconds) + 30) // 60          # actual elapsed, half-up — stored truthfully
-  credited = min(minutes, 2 * event.expected_minutes)   # MINT CAP: forgotten checkouts
+  total    = minutes + this person's earlier minutes at this event      # rounded together, not
+  credited = min(total, 2 * event.expected_minutes)     # MINT CAP: forgotten checkouts
                                                         # cannot inflate the token supply (D6/D7)
   tokens   = (credited + 30) // 60                      # nearest hour, half-up; may be 0
+             - what those earlier ones were given (awarded or held), never below 0
   UPDATE participations SET checked_out_at = at, minutes = minutes, tokens_awarded = 0,
                             tokens_held = tokens, auto_checked_out = (the app set `at`)
   if tokens > 0: release_held(...)                      # mints at once if the person is BACKED

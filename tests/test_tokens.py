@@ -7,7 +7,9 @@ import threading
 
 import pytest
 
-from app import db, tokens
+from app import db, events, tokens
+from tests.conftest import check_in, leader_saw
+from tests.test_events import make_project
 
 
 # ---- I12: checkout math boundaries + cap ------------------------------------
@@ -212,3 +214,53 @@ def test_ledger_lists_entries(register):
     # No ledger row ever exposes an email.
     for row in rows:
         assert row["counterparty"] is None or "email" not in row["counterparty"]
+
+
+def test_short_stints_at_an_event_are_rounded_together(register):
+    """One scan backs every check-in a person makes at an event. Rounded one at a time, each half
+    hour paid a token, so in and out ten times in five hours paid ten."""
+    lead, lu, _ = register("stintlead")
+    ben, bu, _ = register("stintben")
+    eid = make_project(lead, expected_minutes=180)["events"][0]["id"]
+    leader_saw(eid, lu, bu)
+    paid = []
+    for _ in range(3):
+        part = check_in(ben, f"/api/events/{eid}/checkin").json()
+        db.query("UPDATE participations SET checked_in_at = now() - interval '30 minutes' "
+                 "WHERE user_id = %s AND checked_out_at IS NULL", (bu["id"],))
+        r = ben.post(f"/api/participations/{part['my_open_participation']['id']}/checkout")
+        assert r.status_code == 200, r.text
+        paid.append(r.json()["tokens_awarded"])
+    assert paid == [1, 0, 1]          # 30, 60 and 90 minutes in all: 1, 1 and 2 tokens
+    assert _balance(bu["id"]) == 2
+
+
+def test_two_check_ins_sent_at_once_leave_one_open(register, monkeypatch):
+    """Each read that no other check-in was open and put in its own: one person at two events,
+    earning at both."""
+    lead, _lu, _ = register("racelead")
+    ben, bu, _ = register("raceben")
+    eids = [make_project(lead, title=t)["events"][0]["id"] for t in ("A", "B")]
+    both, real = threading.Barrier(2), events.check_out_elsewhere
+
+    def look_then_wait_for_the_other(c, user_id, event_id):
+        closed = real(c, user_id, event_id)
+        try:
+            both.wait(timeout=5)     # both have looked before either puts its row in
+        except threading.BrokenBarrierError:
+            pass                     # the other is held back till this one is in
+        return closed
+
+    monkeypatch.setattr(events, "check_out_elsewhere", look_then_wait_for_the_other)
+    answers = []
+    sent = [threading.Thread(target=lambda e=e: answers.append(
+        check_in(ben, f"/api/events/{e}/checkin").status_code)) for e in eids]
+    for t in sent:
+        t.start()
+    for t in sent:
+        t.join()
+    # One may be told the other has already taken its place; neither crashes.
+    assert len(answers) == 2 and set(answers) <= {200, 409}
+    rows = db.query("SELECT checked_out_at FROM participations WHERE user_id = %s", (bu["id"],))
+    assert len(rows) == 2
+    assert [r["checked_out_at"] for r in rows].count(None) == 1

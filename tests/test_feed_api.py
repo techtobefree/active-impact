@@ -96,7 +96,7 @@ def test_coordinates_are_never_served(register):
 # ---- geo bootstrap (F-I7) ---------------------------------------------------
 
 def test_a_matched_record_geolocates_its_event(register):
-    """The first checked-in volunteer's phone pins the event for everyone after."""
+    """A checked-in organizer's photo pins the event for everyone after."""
     client, _, _ = register("ana")
     p, ev = _now_event(client)
     check_in(client, f"/api/events/{ev['id']}/checkin")
@@ -119,6 +119,19 @@ def test_only_a_photo_from_someone_checked_in_there_pins_the_event(register):
     assert _post(ben, lat=41.5, lon=-70.0).json()["event"]["id"] == ev["id"]
     seen = _guest_client(client).get(f"/api/events/{ev['id']}").json()
     assert (seen["lat"], seen["lon"]) == (None, None)
+
+
+def test_a_volunteers_photo_pins_nothing(register):
+    """Still checked in, a volunteer posts that evening from home: their home would be the
+    event's place, and the venue's, for anyone to read. Only an organizer's photo pins."""
+    client, _, _ = register("ana")
+    _, ev = _now_event(client)
+    ben, _, _ = register("ben")
+    check_in(ben, f"/api/events/{ev['id']}/checkin")
+    assert _post(ben, lat=41.5, lon=-70.0).json()["event"]["id"] == ev["id"]
+    seen = _guest_client(client).get(f"/api/events/{ev['id']}").json()
+    assert (seen["lat"], seen["lon"]) == (None, None)
+    assert db.query("SELECT 1 FROM locations WHERE lat IS NOT NULL") == []
 
 
 def test_an_event_is_pinned_on_the_earth_or_not_at_all(register):

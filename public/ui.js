@@ -280,6 +280,7 @@ const ERRORS = {
   waiver_not_agreed: 'Read the waiver, then tap I agree to check in.',
   waiver_changed: 'The waiver was just updated. Read the new one, then agree.',
   already_checked_in: "You're already checked in here.",
+  checked_in_elsewhere: 'You have just checked in at another event. Open this one again to check in here.',
   already_checked_out: 'Already checked out.',
   not_allowed: "You can't do that.",
   not_a_leader: 'Only project leaders can do that.',

@@ -123,6 +123,7 @@ def register(api):
         r = api.post("/api/auth/register", json=body)
         r.raise_for_status()
         data = r.json()
+        api.cookies.clear()  # ``api`` stays a stranger, whom no session's cookie gives back
         client = TestClient(app)
         client.headers.update({"Authorization": "Bearer " + data["token"]})
         return client, data["user"], data["token"]

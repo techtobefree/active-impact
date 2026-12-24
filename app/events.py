@@ -305,6 +305,8 @@ def self_checkin(
         raise api_error(409, "already_checked_in")
     push.announce_activity(user, "checked_in", event_id)
     out = _event_response(event_id, user["id"])
+    if not out["my_open_participation"]:  # a check-in sent at the same moment has closed this one
+        raise api_error(409, "checked_in_elsewhere")
     out["my_open_participation"]["checked_out_elsewhere"] = closed
     return out
 
