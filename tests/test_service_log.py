@@ -28,6 +28,7 @@ def _client(token: str) -> TestClient:
 
 def _guest(api):
     """Bootstrap a fresh guest -> (authed_client, user, token)."""
+    api.cookies.clear()  # a stranger: the last guest's cookie would give that one back
     r = api.post("/api/auth/guest")
     assert r.status_code == 201, r.text
     data = r.json()
@@ -71,9 +72,10 @@ def test_guest_bootstrap_idempotent_with_valid_token(api):
     assert db.query_one("SELECT COUNT(*) AS c FROM users")["c"] == 1
 
 
-def test_guest_bootstrap_without_token_mints_distinct(api):
+def test_guest_bootstrap_without_token_or_cookie_mints_distinct(api):
     a = api.post("/api/auth/guest").json()
-    b = api.post("/api/auth/guest").json()   # `api` sends no Authorization header
+    api.cookies.clear()                      # `api` sends no Authorization header either
+    b = api.post("/api/auth/guest").json()
     assert a["user"]["id"] != b["user"]["id"]
     assert db.query_one("SELECT COUNT(*) AS c FROM users")["c"] == 2
 

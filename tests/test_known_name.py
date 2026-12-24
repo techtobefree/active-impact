@@ -44,6 +44,7 @@ def test_a_new_guest_has_not_chosen_a_name(api):
 
 def test_putting_a_name_chooses_it_even_the_made_up_one(api):
     for new in ("June Whitaker", None):
+        api.cookies.clear()  # else the second turn is the first turn's guest, a name chosen
         g = api.post("/api/auth/guest").json()
         name = new or g["user"]["display_name"]
         me = api.patch("/api/me", json={"display_name": name}, headers=_bearer(g["token"])).json()
