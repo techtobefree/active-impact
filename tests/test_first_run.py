@@ -82,6 +82,10 @@ def test_a_first_visit_before_any_project_says_what_the_app_does(phone):
     expect(phone.get_by_role("heading", level=1)).to_have_text(
         "Community service hours log, confirmed by your supervisor")
     phone.go_back()
+    empty.get_by_role("link", name="Volunteer sign-in sheet").click()
+    expect(phone).to_have_url(re.compile(r"/volunteer-sign-in-sheet/$"))
+    expect(phone.get_by_role("heading", level=1)).to_have_text("Volunteer sign-in sheet, free to print")
+    phone.go_back()
 
     phone.get_by_placeholder("Search projects").fill("zzz")   # a search that finds nothing is not a first visit
     expect(empty).to_have_text("No projects yet. Post the first one.")
@@ -210,3 +214,48 @@ def test_a_search_for_proof_of_hours_lands_on_a_page_that_ends_in_log_hours(api,
     phone.get_by_role("link", name="Log hours").click()
     expect(phone).to_have_url(re.compile(r"/#/hours/new$"))
     expect(phone.get_by_text("Log your service hours").first).to_be_visible()
+
+
+def test_a_search_for_a_sign_in_sheet_lands_on_one_that_prints_and_can_skip_the_paper(api, phone):
+    """An organizer types "volunteer sign in sheet": sidekick.center has the sheet itself, free,
+    which prints alone on one page, and under it the way without paper: post the project, which
+    needs no account."""
+    from playwright.sync_api import expect
+
+    address = SITE + "volunteer-sign-in-sheet/"
+    r = api.get("/volunteer-sign-in-sheet/")
+    assert r.status_code == 200
+    head = _Head(r.text)
+    assert head.title == "Volunteer sign-in sheet, free to print"
+    assert len(head.meta["description"]) <= 160
+    assert head.link["canonical"] == address == head.meta["og:url"]
+    assert (head.meta["og:title"], head.meta["og:description"]) == (head.title, head.meta["description"])
+    assert head.meta["og:image"] == SITE + "og.png"
+    assert f"<loc>{address}</loc>" in api.get("/sitemap.xml").text
+
+    phone.goto("/volunteer-sign-in-sheet/")
+    expect(phone.get_by_role("heading", level=1)).to_have_text(head.title)
+    assert phone.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
+    sheet = phone.locator(".blank-sheet")
+    columns = ["Name", "Phone or email", "In", "Out", "Hours", "Signature"]
+    expect(sheet.locator("thead th")).to_have_text(columns)
+    expect(sheet.locator("tbody tr")).to_have_count(20)
+
+    phone.evaluate("window.print = () => { window.__printed = 1; }")
+    phone.get_by_role("button", name="Print").click()
+    assert phone.evaluate("window.__printed") == 1
+    # On paper: the sheet alone, on one page, letter or A4, its foot saying where it came from.
+    phone.set_viewport_size({"width": round(7.3 * 96), "height": round(9.8 * 96)})
+    phone.emulate_media(media="print")
+    lines = [ln.strip() for ln in phone.locator("body").inner_text().splitlines() if ln.strip()]
+    assert lines[:5] == ["Volunteer sign-in sheet", "Project:", "Date:", "Place:", "Leader:"], lines
+    assert lines[5].split("\t") == columns, lines
+    assert lines[-1] == "Free from sidekick.center", lines
+    for paper in ["Letter", "A4"]:
+        assert len(re.findall(rb"/Type\s*/Page\b", phone.pdf(format=paper))) == 1, paper
+    phone.emulate_media(media="screen")
+    phone.set_viewport_size({"width": 390, "height": 844})
+
+    phone.get_by_role("link", name="Post a service project").click()
+    expect(phone).to_have_url(re.compile(r"#/projects/new$"))
+    expect(phone.get_by_role("button", name="Create project")).to_be_visible()

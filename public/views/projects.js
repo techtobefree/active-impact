@@ -417,7 +417,8 @@ export async function listView() {
     they can print, with hours they serve elsewhere, confirmed by a supervisor's tap.
     <a href="#/me/sample">See a sample record</a></p><p>${esc(emptyMsg())}</p>
     <p>Served somewhere already? <a href="#/hours/new">Log those hours</a>.</p>
-    <p class="small"><a href="/community-service-hours/">Community service hours log</a></p></div>`);
+    <p class="small"><a href="/community-service-hours/">Community service hours log</a></p>
+    <p class="small"><a href="/volunteer-sign-in-sheet/">Volunteer sign-in sheet</a></p></div>`);
 
   // Tab taps and keystrokes both call load(), so two can be in flight at once —
   // and the slower one used to win the paint, putting project cards under the

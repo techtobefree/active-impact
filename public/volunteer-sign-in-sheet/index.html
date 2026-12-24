@@ -1,0 +1,83 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="theme-color" content="#2e7d5b" />
+  <!-- The page for an organizer's search for a sign-in sheet, read without the app: the sheet
+       itself, which prints alone on one page, then the way without paper
+       (tests/test_first_run.py). What it says of the app is views/projects.js and
+       views/checkin.js: change them together. -->
+  <title>Volunteer sign-in sheet, free to print</title>
+  <meta name="description" content="A free printable volunteer sign-in sheet: name, contact, time in and out, hours and signature, 20 rows on one page." />
+  <link rel="canonical" href="https://sidekick.center/volunteer-sign-in-sheet/" />
+  <meta property="og:type" content="article" />
+  <meta property="og:site_name" content="Active Impact" />
+  <meta property="og:title" content="Volunteer sign-in sheet, free to print" />
+  <meta property="og:description" content="A free printable volunteer sign-in sheet: name, contact, time in and out, hours and signature, 20 rows on one page." />
+  <meta property="og:url" content="https://sidekick.center/volunteer-sign-in-sheet/" />
+  <meta property="og:image" content="https://sidekick.center/og.png" />
+  <meta property="og:image:width" content="1200" />
+  <meta property="og:image:height" content="630" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <link rel="icon" href="/icon.svg" type="image/svg+xml" />
+  <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+  <link rel="stylesheet" href="/style.css" />
+</head>
+<body>
+  <header id="topbar">
+    <a href="/" class="brand">🌱 Active Impact</a>
+  </header>
+
+  <main>
+    <h1>Volunteer sign-in sheet, free to print</h1>
+    <p>One page with 20 rows. Fill in the project, then pass it around as people arrive and again as
+      they leave. No account, nothing to download.</p>
+    <p><button class="act primary block big" type="button" onclick="window.print()">🖨 Print</button></p>
+
+    <div class="card blank-sheet on-print">
+      <h2>Volunteer sign-in sheet</h2>
+      <p>Project:</p>
+      <p>Date:</p>
+      <p>Place:</p>
+      <p>Leader:</p>
+      <table>
+        <thead><tr><th>Name</th><th>Phone or email</th><th>In</th><th>Out</th><th>Hours</th><th>Signature</th></tr></thead>
+        <tbody>
+          <tr><td></td><td></td><td></td><td></td><td></td><td></td></tr>
+          <tr><td></td><td></td><td></td><td></td><td></td><td></td></tr>
+          <tr><td></td><td></td><td></td><td></td><td></td><td></td></tr>
+          <tr><td></td><td></td><td></td><td></td><td></td><td></td></tr>
+          <tr><td></td><td></td><td></td><td></td><td></td><td></td></tr>
+          <tr><td></td><td></td><td></td><td></td><td></td><td></td></tr>
+          <tr><td></td><td></td><td></td><td></td><td></td><td></td></tr>
+          <tr><td></td><td></td><td></td><td></td><td></td><td></td></tr>
+          <tr><td></td><td></td><td></td><td></td><td></td><td></td></tr>
+          <tr><td></td><td></td><td></td><td></td><td></td><td></td></tr>
+          <tr><td></td><td></td><td></td><td></td><td></td><td></td></tr>
+          <tr><td></td><td></td><td></td><td></td><td></td><td></td></tr>
+          <tr><td></td><td></td><td></td><td></td><td></td><td></td></tr>
+          <tr><td></td><td></td><td></td><td></td><td></td><td></td></tr>
+          <tr><td></td><td></td><td></td><td></td><td></td><td></td></tr>
+          <tr><td></td><td></td><td></td><td></td><td></td><td></td></tr>
+          <tr><td></td><td></td><td></td><td></td><td></td><td></td></tr>
+          <tr><td></td><td></td><td></td><td></td><td></td><td></td></tr>
+          <tr><td></td><td></td><td></td><td></td><td></td><td></td></tr>
+          <tr><td></td><td></td><td></td><td></td><td></td><td></td></tr>
+        </tbody>
+      </table>
+      <p class="printed-from small">Free from sidekick.center</p>
+    </div>
+
+    <h2 style="margin-top:1.25rem">Or skip the paper</h2>
+    <p>Post your event. Volunteers check in at the site by scanning its QR code, and their hours go on
+      a record they can print, so there is no sheet to type up and no hours form to sign for each of
+      them later.</p>
+    <p><a class="act block big" href="/#/projects/new">Post a service project</a></p>
+    <p class="small muted">Free, and you need no account to post.</p>
+
+    <p class="small muted center">Active Impact is a non-profit for local service projects.
+      Write to us at <a href="mailto:hello@sidekick.center">hello@sidekick.center</a>.</p>
+  </main>
+</body>
+</html>

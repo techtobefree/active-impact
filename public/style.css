@@ -382,6 +382,19 @@ body:has(#view .newcomer) .fab { display: none; }
   font-size: .9rem; box-shadow: 0 4px 12px rgba(0,0,0,.2); max-width: 90%;
 }
 
+/* The blank sign-in sheet (/volunteer-sign-in-sheet/): ruled rows to write on, on screen as on
+   paper. */
+.blank-sheet h2 { margin: 0 0 .5rem; }
+.blank-sheet > p { margin: 0; padding: .35rem 0; border-bottom: 1px solid var(--line); }
+.blank-sheet table { width: 100%; table-layout: fixed; border-collapse: collapse; font-size: .7rem; margin-top: .75rem; }
+.blank-sheet th, .blank-sheet td { border: 1px solid var(--line); padding: .25rem .15rem; text-align: left; }
+.blank-sheet td { height: 1.6rem; }
+.blank-sheet th:nth-child(1), .blank-sheet th:nth-child(2) { width: 21%; }
+.blank-sheet th:nth-child(3) { width: 9%; }
+.blank-sheet th:nth-child(4) { width: 11%; }
+.blank-sheet th:nth-child(5) { width: 15%; }
+.blank-sheet .printed-from { border: none; }
+
 /* ---- printing: a screen that prints marks what goes on paper .on-print; printed, by its own
    button or the browser's Print, the page holds only that, black on white even in Dark mode,
    and nothing else of the app. Two screens print: the lead screen (#/events/:id/lead) is the
@@ -440,4 +453,11 @@ body:has(#view .newcomer) .fab { display: none; }
   .roster-total, .roster-sheet .printed-from { break-before: avoid; }
   .roster-total { margin-top: 8pt; }
   .printed-from { margin-top: 14pt; }
+
+  /* The blank sheet: one page, letter or A4, its rows tall enough to sign. */
+  .blank-sheet > p { padding: 9pt 0 2pt; border-color: #000; }
+  .blank-sheet table { font-size: 10pt; }
+  .blank-sheet th, .blank-sheet td { border: .5pt solid #000; padding: 2pt 4pt; }
+  .blank-sheet td { height: .34in; }
+  .blank-sheet .printed-from { padding: 0; }
 }
