@@ -8,10 +8,10 @@ import {
   el, esc, mount, clear, addForm, avatarEl, statusPill, emptyState, spinner,
   toast, toastErr, errMessage, fmtDate, fmtAt, fmtDateTime, fmtDuration, imagesStrip, locationControl, placeTag,
   TOKEN_RULE, showCode, fmtEarned, fmtCheckout, keptHere, printedFrom, pressed, checkinOpen, CHECKIN_CLOSED, CALLED_OFF, localDT, shareButton,
-  deviceWord, cleanServerMsg, printNamed, plural, reportLine,
+  deviceWord, cleanServerMsg, printNamed, plural, reportLine, calendarLink,
 } from '../ui.js';
 import { recordStrip, recordFeed } from './records.js';
-import { activityCard, followButton } from './social.js';
+import { activityCard, followButton, pushAsk } from './social.js';
 import { scanQR, parseScan } from '../scan.js';
 import { nameFirst } from '../name.js';
 import { codeFirst } from '../codefirst.js';
@@ -97,8 +97,8 @@ function eventMeta(ev, { maps = true, sign = false } = {}) {
 // What an event is, in one pill beside its action: Ended once it is over, whether its leader
 // closed it or its time ran out; until then its status. Called off says so in its meta.
 function eventPill(ev) {
-  if (ev.called_off) return '';
-  return ev.is_over ? '<span class="pill muted">Ended</span>' : statusPill(ev.status);
+  if (ev.called_off) return document.createDocumentFragment();
+  return el(ev.is_over ? '<span class="pill muted">Ended</span>' : statusPill(ev.status));
 }
 
 // How the waiver is signed, said where it is shown and to someone going: at check-in, by
@@ -252,34 +252,17 @@ function checkinBtn(evt, guard, { again = false } = {}) {
 }
 
 // Under a ✓ Going, wherever actionEl put one in `cell`: Add to calendar for that event, then,
-// each once a screen (style.css), that the waiver is signed at check-in, and to a guest that it
-// is kept on this browser only (keptHere). Nothing without a ✓ Going.
+// each once a screen (style.css), the way to be told on this phone if it moves (not to its
+// organizer, who moves it), that the waiver is signed at check-in, and to a guest that it is kept
+// on this browser only (keptHere). Nothing without a ✓ Going.
 function goingNote(cell, ev, title) {
   const note = document.createDocumentFragment();
-  if (cell.querySelector('.going')) note.append(calendarLink(ev, title), el(`<p class="small muted at-checkin">${esc(GOING_WAIVER)}</p>`), keptHere());
-  return note;
-}
-
-// The event into my calendar: its name, place, time and a link back. An Android phone gets Google
-// Calendar's add screen, as a calendar file is not sure to open there; every other phone or
-// computer the event's .ics (app/events.py event_calendar), which an iPhone offers to add.
-function calendarLink(ev, title) {
-  const android = /Android/.test(navigator.userAgent);
-  let href = `/api/events/${ev.id}/calendar.ics`;
-  if (android) {
-    const stamp = (t) => new Date(t).toISOString().replace(/[-:]|\.\d{3}/g, '');
-    href = 'https://calendar.google.com/calendar/render?' + new URLSearchParams({
-      action: 'TEMPLATE',
-      text: title,
-      dates: `${stamp(ev.starts_at)}/${stamp(new Date(ev.starts_at).getTime() + ev.expected_minutes * 60e3)}`,
-      location: ev.location_text,
-      details: `${location.origin}/#/events/${ev.id}`,
-    });
+  if (cell.querySelector('.going')) {
+    note.append(calendarLink(ev, title));
+    if (!ev.am_leader) note.append(pushAsk('🔔 Tell me if it moves or is called off'));
+    note.append(el(`<p class="small muted at-checkin">${esc(GOING_WAIVER)}</p>`), keptHere());
   }
-  const a = el(`<a class="act ghost block" href="${esc(href)}">📅 Add to calendar</a>`);
-  if (android) { a.target = '_blank'; a.rel = 'noopener'; }
-  a.onclick = (e) => e.stopPropagation();   // inside a card that is a link
-  return a;
+  return note;
 }
 
 // Who organized an event I came to, once it is over, with Follow beside each: an organizer
@@ -334,7 +317,7 @@ function projectCard(p) {
       details.append(eventMeta(evt, { maps: false }));
       row.append(details);
       const cell = el('<div class="action-cell"></div>');
-      cell.append(el(eventPill(evt)));
+      cell.append(eventPill(evt));
       cell.append(actionEl(evt, async () => {
         await refreshMe();
         const fresh = await api('/events/' + evt.id);
@@ -789,7 +772,7 @@ function eventRow(event, project, { nextUp = false } = {}) {
     left.append(eventMeta(ev));
     row.append(left);
     const cell = el('<div class="action-cell"></div>');
-    cell.append(el(eventPill(ev)));
+    cell.append(eventPill(ev));
     cell.append(actionEl(ev, async () => {
       await refreshMe();
       Object.assign(event, await api('/events/' + ev.id));
@@ -840,6 +823,9 @@ function addEventControl(id) {
   return wrap;
 }
 
+// How many of those coming a change was news to (told.py), for whoever made it.
+const wereTold = (n) => `${plural(n, 'person')} coming ${n === 1 ? 'was' : 'were'} told`;
+
 // Leader control: correct THIS occurrence — when, where, how long, and (the new
 // bit) where exactly, so photos logged nearby attach to it automatically.
 function editEventControl(ev) {
@@ -865,8 +851,8 @@ function editEventControl(ev) {
         minutesFrom(body);
         if (body.expected_minutes === ev.expected_minutes) delete body.expected_minutes;
         if (coords) { body.lat = coords.lat; body.lon = coords.lon; }
-        await api(`/events/${ev.id}`, { method: 'PATCH', body });
-        toast('Event saved');
+        const done = await api(`/events/${ev.id}`, { method: 'PATCH', body });
+        toast(done.told ? `Saved. ${wereTold(done.told)}` : 'Event saved');
         refresh();
       },
     });
@@ -946,7 +932,7 @@ export async function eventDetailView(eventId) {
     left.append(eventMeta(e));
     top.append(left);
     const cell = el('<div class="action-cell"></div>');
-    cell.append(el(eventPill(e)));
+    cell.append(eventPill(e));
     if (e.my_open_participation) cell.append(attestPill(e.my_open_participation.attested));
     cell.append(actionEl(e, async () => {
       await refreshMe();
@@ -1235,18 +1221,20 @@ export async function leadView(eventId, part) {
 
   // ---- close event ---- only while it does something: the event not over, or someone still
   // checked in to check out (the QR's own condition). Over with no one here, it reads Ended already.
-  // Before its start, closing it calls it off (events.close_event), and the button says so.
+  // Before its start, with nobody checked in yet, closing it calls it off (events.close_event),
+  // and the button says so.
   let closeBtn = null;
+  const early = () => Date.now() < new Date(ev.starts_at) && !ev.came_count;
+  const closeWord = () => (early() ? 'Call off event' : 'Close event');
   if (ev.status === 'open' && (!ev.is_over || ev.checked_in_count)) {
-    const early = () => Date.now() < new Date(ev.starts_at);
-    closeBtn = el(`<button class="act del block" style="margin-top:1rem">${early() ? 'Call off event' : 'Close event'}</button>`);
+    closeBtn = el(`<button class="act del block" style="margin-top:1rem">${closeWord()}</button>`);
     closeBtn.onclick = async () => {
       if (!confirm(early() ? 'Call off this event? It is marked called off, and everyone who said they are coming is told. This cannot be undone.'
         : 'Close this event? This checks out everyone still on site and marks it completed.')) return;
       closeBtn.disabled = true;
       try {
         const done = await api(`/events/${eventId}/close`, { method: 'POST' });
-        toast(done.called_off ? 'Event called off' : 'Event closed');
+        toast(!done.called_off ? 'Event closed' : done.told ? `Called off. ${wereTold(done.told)}` : 'Event called off');
         await refreshMe();
         refresh();
       } catch (e) { closeBtn.disabled = false; toastErr(e); }
@@ -1262,6 +1250,8 @@ export async function leadView(eventId, part) {
       const [fresh, r] = await Promise.all([api('/events/' + eventId), api(`/events/${eventId}/roster`)]);
       clear(metaSlot).append(eventMeta(fresh, { sign: true }));
       drawRoster(fresh, r);
+      Object.assign(ev, fresh);
+      if (closeBtn) closeBtn.textContent = closeWord();
       // Over, and the last one here has checked out: as the screen opened now reads.
       if (fresh.is_over && !fresh.checked_in_count) {
         drawCode(fresh);

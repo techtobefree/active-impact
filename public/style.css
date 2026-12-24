@@ -268,10 +268,11 @@ dialog.ask-name label { margin-top: 0; }
 .banner.info { background: color-mix(in srgb, var(--green) 12%, transparent); }
 .banner.warn { background: color-mix(in srgb, var(--amber) 15%, transparent); }
 .empty { text-align: center; color: var(--muted); padding: 2rem 1rem; }
-/* The notes under a ✓ Going (goingNote, projects.js), the waiver signed at check-in and a
-   guest's "kept on this phone or browser only" (keptHere, ui.js): once a screen, under the
-   first card with a ✓ Going, not again under each one after it. */
-.card:has(.kept-here) ~ .card .kept-here, .card:has(.at-checkin) ~ .card .at-checkin { display: none; }
+/* The notes under a ✓ Going (goingNote, projects.js), the ask to be told on this phone, the
+   waiver signed at check-in and a guest's "kept on this phone or browser only" (keptHere,
+   ui.js): once a screen, under the first card with a ✓ Going, not again under each one after it. */
+.card:has(.kept-here) ~ .card .kept-here, .card:has(.at-checkin) ~ .card .at-checkin,
+.card:has(.push-ask) ~ .card .push-ask { display: none; }
 /* Offline, each part of a screen that could not load says so (emptyState, ui.js): once a screen,
    the first, as Me's My service over its My log. */
 #view :is(.offline, :has(.offline)) ~ .offline, #view :is(.offline, :has(.offline)) ~ * .offline { display: none; }

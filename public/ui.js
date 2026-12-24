@@ -694,3 +694,25 @@ export async function doInstall() {
     alert('To install: open your browser menu and choose "Install app" / "Add to Home Screen".');
   }
 }
+
+// The event into my calendar: its name, place, time and a link back. An Android phone gets Google
+// Calendar's add screen, as a calendar file is not sure to open there; every other phone or
+// computer the event's .ics (app/events.py event_calendar), which an iPhone offers to add.
+export function calendarLink(ev, title, label = '📅 Add to calendar', cls = 'act ghost block') {
+  const android = /Android/.test(navigator.userAgent);
+  let href = `/api/events/${ev.id}/calendar.ics`;
+  if (android) {
+    const stamp = (t) => new Date(t).toISOString().replace(/[-:]|\.\d{3}/g, '');
+    href = 'https://calendar.google.com/calendar/render?' + new URLSearchParams({
+      action: 'TEMPLATE',
+      text: title,
+      dates: `${stamp(ev.starts_at)}/${stamp(new Date(ev.starts_at).getTime() + ev.expected_minutes * 60e3)}`,
+      location: ev.location_text,
+      details: `${location.origin}/#/events/${ev.id}`,
+    });
+  }
+  const a = el(`<a class="${cls}" href="${esc(href)}">${esc(label)}</a>`);
+  if (android) { a.target = '_blank'; a.rel = 'noopener'; }
+  a.onclick = (e) => e.stopPropagation();   // inside a card that is a link
+  return a;
+}

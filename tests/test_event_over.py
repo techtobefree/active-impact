@@ -194,7 +194,7 @@ def test_the_leaders_screen_of_an_event_over_offers_no_check_in(register, phone)
     expect(code).to_be_visible()
     expect(yourself).to_have_text("Check in yourself")
     expect(phone.get_by_role("button", name="Regenerate code")).to_be_visible()
-    expect(phone.get_by_role("button", name="Close event")).to_be_visible()
+    expect(phone.get_by_role("button", name="Call off event")).to_be_visible()   # not started, nobody in
 
     # Over with no one there: nothing left to close, closed or over by time both read Ended.
     for ev in (over, closed):
@@ -219,6 +219,7 @@ def test_the_leaders_screen_of_an_event_over_offers_no_check_in(register, phone)
     phone.goto(f"/#/events/{live['id']}/lead")
     expect(code).to_be_visible()
     expect(yourself).to_have_text("Check out yourself")
+    expect(phone.get_by_role("button", name="Close event")).to_be_visible()      # somebody is in
 
 
 def test_an_event_over_keeps_its_code_whoever_asks_for_a_new_one(register):

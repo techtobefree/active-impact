@@ -7,6 +7,7 @@ import { api, currentUser } from '../api.js';
 import {
   el, esc, mount, clear, spinner, emptyState, avatarEl,
   toast, toastErr, errMessage, fmtDateTime, fmtAt, fmtDuration, boxId, HOME_SCREEN_SIGNED_OUT, pressed, deviceWord,
+  calendarLink,
 } from '../ui.js';
 import { recordCard, timeAgo } from './records.js';
 import { pushState, enablePush, disablePush } from '../push.js';
@@ -73,21 +74,30 @@ export function activityCard(a) {
   return card;
 }
 
-// An event I said I was coming to, moved or called off (told.py): what became of it, and
-// where and when it is now.
+// An event I said I was coming to, moved or called off (told.py): what became of it, where
+// and when it is now, when it was to start before, and what to do about my calendar, whose
+// entry (calendarLink) does not change by itself.
 function eventNewsCard(a) {
   const off = a.kind === 'called_off';
   const ev = a.event;
+  const what = off ? '' : [a.moved.time && 'time', a.moved.place && 'place'].filter(Boolean).join(' and ');
   const card = el('<article class="card activity"></article>');
   const row = el('<div class="row"></div>');
   row.append(el(
     `<div class="grow"><div><a href="#/events/${esc(ev.id)}">${esc(ev.project_title)}</a> `
-    + `<span class="muted">${off ? 'was called off' : 'has a new time or place'}</span></div>`
+    + `<span class="muted">${off ? 'was called off' : `has a new ${what}`}</span></div>`
     + `<div class="small muted">${esc(timeAgo(a.created_at))} · ${off ? 'was ' : 'now '}${esc(fmtDateTime(ev.starts_at))}`
-    + `${off || !ev.location_text ? '' : ` at ${esc(ev.location_text)}`}</div></div>`,
+    + `${off || !ev.location_text ? '' : ` at ${esc(ev.location_text)}`}`
+    + `${a.moved && a.moved.was_starts_at ? `, was ${esc(fmtDateTime(a.moved.was_starts_at))}` : ''}</div></div>`,
   ));
   row.append(el(off ? '<span class="pill red">Called off</span>' : '<span class="pill amber">Changed</span>'));
   card.append(row);
+  if (off) {
+    card.append(el('<p class="small muted">If it’s in your calendar, take it out: it doesn’t leave by itself.</p>'));
+  } else if (Date.now() < new Date(ev.starts_at).getTime() + ev.expected_minutes * 60e3) {
+    card.append(el('<p class="small muted">Your calendar doesn’t change by itself.</p>'),
+      calendarLink(ev, ev.project_title, `📅 Add the new ${what} to your calendar`));
+  }
   return card;
 }
 
@@ -383,6 +393,40 @@ export async function notificationsView() {
   api('/notifications/seen', { method: 'POST' }).catch(() => {});
 }
 
+// What the bell and the phone tell, as the reader says it and as it is said to them.
+const told = (i, im, my, me) => `an event ${im} going to changes or is called off, when someone `
+  + `is coming to one ${i} run, confirms ${my} hours, claims ${my} offer or invites ${me}, `
+  + `or when people ${i} follow RSVP or check in`;
+const TOLD_MINE = told('I', 'I’m', 'my', 'me');
+const TOLD_YOURS = told('you', 'you’re', 'your', 'you');
+
+// Turn this device's notifications on, from a tap, saying how it went. Returns the new state.
+async function turnOn() {
+  const next = await enablePush();
+  if (next === 'on') toast('Notifications on 🔔');
+  else if (next === 'denied') toast('Your browser blocked notifications.');
+  return next;
+}
+
+// The same ask as one button, where what it is for is beside it (under ✓ Going): shown only
+// while this device could buzz and does not yet, the person's switch on, and gone once tapped.
+export function pushAsk(label) {
+  const btn = el(`<button class="act ghost block push-ask hidden">${esc(label)}</button>`);
+  pushState().then((s) => {
+    if (s === 'off' && (currentUser() || {}).notify_activity !== false) btn.classList.remove('hidden');
+  }).catch(() => {});
+  btn.onclick = async (e) => {
+    e.preventDefault(); e.stopPropagation();   // inside a card that is a link
+    btn.disabled = true;
+    try {
+      const next = await turnOn();
+      if (next === 'off') btn.disabled = false;
+      else btn.remove();
+    } catch (err) { btn.disabled = false; toastErr(err); }
+  };
+  return btn;
+}
+
 // Notifications on the PHONE, with the app closed (PUSH.md §6). Shows exactly one
 // of five states, so a person always learns WHY they will or will not be buzzed —
 // and never gets a switch that cannot work.
@@ -435,9 +479,8 @@ export function phoneCard({ askOnly = false, offText } = {}) {
     }
 
     if (state === 'on') {
-      card.append(el('<p class="muted" style="margin:0">🔔 This device will buzz when ' +
-        'someone confirms your hours, claims your offer, invites you, or people you follow RSVP or check in, ' +
-        'even with the app closed.</p>'));
+      card.append(el(`<p class="muted" style="margin:0">🔔 This device will buzz when ${TOLD_YOURS}, `
+        + 'even with the app closed.</p>'));
       const off = el('<button class="act block">Turn off on this device</button>');
       off.onclick = async () => {
         off.disabled = true;
@@ -449,18 +492,12 @@ export function phoneCard({ askOnly = false, offText } = {}) {
     }
 
     // 'off' — supported, not registered here yet.
-    card.append(el(`<p class="muted" style="margin:0">${esc(offText || 'Get a notification on this ' +
-      'device when someone confirms your hours, claims your offer, invites you, or people you follow RSVP ' +
-      'or check in, even when the app is closed.')}</p>`));
+    card.append(el(`<p class="muted" style="margin:0">${esc(offText
+      || `Get a notification on this device when ${TOLD_YOURS}, even when the app is closed.`)}</p>`));
     const on = el(`<button class="act primary block">Notify me on this ${device}</button>`);
     on.onclick = async () => {
       on.disabled = true;
-      try {
-        const next = await enablePush();
-        paint(next);
-        if (next === 'on') toast('Notifications on 🔔');
-        else if (next === 'denied') toast('Your browser blocked notifications.');
-      } catch (e) { on.disabled = false; toastErr(e); }
+      try { paint(await turnOn()); } catch (e) { on.disabled = false; toastErr(e); }
     };
     card.append(on);
   };
@@ -477,7 +514,7 @@ function prefCard() {
   const me = currentUser() || {};
   const card = el('<div class="card row"></div>');
   const id = boxId('notify');
-  card.append(el(`<label class="plain grow" for="${id}">Tell me when someone confirms my hours, claims my offer, invites me, or people I follow RSVP or check in</label>`));
+  card.append(el(`<label class="plain grow" for="${id}">Tell me when ${TOLD_MINE}</label>`));
   const toggle = el('<label class="switch"></label>');
   const cb = el(`<input type="checkbox" id="${id}">`);
   cb.checked = me.notify_activity !== false;

@@ -196,8 +196,10 @@ CREATE TABLE IF NOT EXISTS events (
   location_id      INTEGER REFERENCES locations(id) ON DELETE SET NULL,  -- the shared place (LOCATIONS.md)
   status           TEXT NOT NULL DEFAULT 'open' CHECK (status IN ('open', 'completed')),
   checkin_code     TEXT NOT NULL UNIQUE,       -- secrets.token_urlsafe(6); regenerable
-  moved_at         TIMESTAMPTZ,                -- its time or place last changed (SOCIAL.md S20)
-  called_off_at    TIMESTAMPTZ,                -- closed before its start (SOCIAL.md S20)
+  starts_moved_at  TIMESTAMPTZ,                -- its start last changed (SOCIAL.md S20)
+  starts_was       TIMESTAMPTZ,                -- and what it was before that
+  place_moved_at   TIMESTAMPTZ,                -- its place last changed
+  called_off_at    TIMESTAMPTZ,                -- closed before its start, nobody checked in (SOCIAL.md S20)
   updated_at       TIMESTAMPTZ NOT NULL DEFAULT now(),
   created_at       TIMESTAMPTZ NOT NULL DEFAULT now()
 );

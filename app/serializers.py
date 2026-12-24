@@ -159,7 +159,9 @@ def project_state_maps(project_ids: list[int]) -> dict[int, dict]:
 # An event's planned end, and whether it is over: completed, or now() past that end. SQL
 # over the alias ``e``, every query's that asks (``{IS_OVER} AS is_over``).
 PLANNED_END = "e.starts_at + make_interval(mins => e.expected_minutes)"
-def _leads(event: str, user: str) -> str:
+
+
+def leads_sql(event: str, user: str) -> str:
     """SQL: whether this user leads this event (two column expressions): an organizer of its
     project (project_leaders) or an RSVP made its leader (rsvps.is_leader)."""
     return (
@@ -178,7 +180,7 @@ def _leads(event: str, user: str) -> str:
 # and its time (``at``), a LATERAL subquery (My service names them).
 _BACKS = (
     "a.event_id = p.event_id AND (a.subject_user_id = p.user_id OR a.scanner_user_id = p.user_id) "
-    f"AND {_leads('a.event_id', 'a.scanner_user_id')}"
+    f"AND {leads_sql('a.event_id', 'a.scanner_user_id')}"
 )
 BACKED = f"EXISTS (SELECT 1 FROM attestations a WHERE {_BACKS})"
 VERIFIER = (f"(SELECT a.scanner_user_id AS id, a.created_at AS at FROM attestations a WHERE {_BACKS} "
@@ -186,7 +188,7 @@ VERIFIER = (f"(SELECT a.scanner_user_id AS id, a.created_at AS at FROM attestati
 # A participation's person LEADS its event, so her own scan of anyone there backs it (BACKED):
 # each of my participations the app gets says it (``leads``), and the app tells a leader to
 # scan a volunteer's code for her tokens where it tells a volunteer to show hers.
-LEADS = _leads("p.event_id", "p.user_id")
+LEADS = leads_sql("p.event_id", "p.user_id")
 
 
 def backing(c, participation_id: int) -> dict:

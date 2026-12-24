@@ -1,10 +1,14 @@
-"""events.moved_at, events.called_off_at: whoever said they are coming is told (SOCIAL.md S20),
-since a student who needs the hours otherwise turns up to nobody (human, 12-24): when the time
-or place last changed, and when a close came before the start. Both NULL on every event made
-before.
+"""The news an event's own rows are to people (SOCIAL.md S20, S21).
+
+events.starts_moved_at, starts_was, place_moved_at, called_off_at: whoever said they are coming
+is told, since a student who needs the hours otherwise turns up to nobody (human, 12-24): when
+the start last changed and what it was, when the place last changed, and when a close came
+before the start. All NULL on every event made before. And whoever leads an event hears who
+said they are coming, from the rsvp's activity row.
 
 The bell's count reads rsvps, events and project_leaders from here on, so each wakes an open
-page's stream (0022's rule): an event's news, everyone who said they are coming.
+page's stream (0022's rule): an event's news, everyone who said they are coming; an activity,
+whoever leads its event too.
 
 GUARDED like 0002-0028: the columns are a no-op on a fresh create_all database, and the
 triggers are idempotent.
@@ -23,6 +27,8 @@ down_revision: Union[str, None] = "0028"
 branch_labels: Union[str, Sequence[str], None] = None
 depends_on: Union[str, Sequence[str], None] = None
 
+_COLUMNS = ("starts_moved_at", "starts_was", "place_moved_at", "called_off_at")
+
 
 def _has_column(table: str, column: str) -> bool:
     insp = sa.inspect(op.get_bind())
@@ -30,9 +36,9 @@ def _has_column(table: str, column: str) -> bool:
 
 
 def upgrade() -> None:
-    if not _has_column("events", "moved_at"):
-        op.add_column("events", sa.Column("moved_at", sa.TIMESTAMP(timezone=True)))
-        op.add_column("events", sa.Column("called_off_at", sa.TIMESTAMP(timezone=True)))
+    for column in _COLUMNS:
+        if not _has_column("events", column):
+            op.add_column("events", sa.Column(column, sa.TIMESTAMP(timezone=True)))
     op.execute(
         "CREATE OR REPLACE FUNCTION notify_bell_going() RETURNS trigger AS $$ "
         "BEGIN "
@@ -40,8 +46,24 @@ def upgrade() -> None:
         "  RETURN NULL; "
         "END $$ LANGUAGE plpgsql"
     )
+    op.execute(
+        "CREATE OR REPLACE FUNCTION notify_bell_leaders() RETURNS trigger AS $$ "
+        "BEGIN "
+        "  PERFORM pg_notify('bell', pl.user_id::text) FROM events e "
+        "    JOIN project_leaders pl ON pl.project_id = e.project_id "
+        "   WHERE e.id IN (NEW.event_id, OLD.event_id); "
+        "  PERFORM pg_notify('bell', r.user_id::text) FROM rsvps r "
+        "   WHERE r.event_id IN (NEW.event_id, OLD.event_id) AND r.is_leader; "
+        "  RETURN NULL; "
+        "END $$ LANGUAGE plpgsql"
+    )
+    op.execute("DROP TRIGGER IF EXISTS activities_notify_bell_leaders ON activities")
+    op.execute(
+        "CREATE TRIGGER activities_notify_bell_leaders AFTER INSERT OR UPDATE OR DELETE "
+        "ON activities FOR EACH ROW EXECUTE FUNCTION notify_bell_leaders()"
+    )
     for table, when, function in (
-        ("events", "UPDATE OF moved_at, called_off_at", "notify_bell_going()"),
+        ("events", "UPDATE OF starts_moved_at, place_moved_at, called_off_at", "notify_bell_going()"),
         ("rsvps", "INSERT OR UPDATE OR DELETE", "notify_bell('user_id')"),
         ("project_leaders", "INSERT OR UPDATE OR DELETE", "notify_bell('user_id')"),
     ):
@@ -55,7 +77,9 @@ def upgrade() -> None:
 def downgrade() -> None:
     for table in ("events", "rsvps", "project_leaders"):
         op.execute(f"DROP TRIGGER IF EXISTS {table}_notify_bell ON {table}")
+    op.execute("DROP TRIGGER IF EXISTS activities_notify_bell_leaders ON activities")
     op.execute("DROP FUNCTION IF EXISTS notify_bell_going()")
-    if _has_column("events", "moved_at"):
-        op.drop_column("events", "called_off_at")
-        op.drop_column("events", "moved_at")
+    op.execute("DROP FUNCTION IF EXISTS notify_bell_leaders()")
+    for column in _COLUMNS:
+        if _has_column("events", column):
+            op.drop_column("events", column)

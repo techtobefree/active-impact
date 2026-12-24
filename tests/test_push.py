@@ -158,20 +158,20 @@ def test_followers_devices_are_the_recipients(register):
     ben, ben_u, _ = register("ben")
     ben.post(f"/api/users/{ana_u['id']}/follow")
     _sub(ben, endpoint="https://fcm.googleapis.com/fcm/send/ben")
-    assert [s["endpoint"] for s in push.recipients(ana_u["id"])] == ["https://fcm.googleapis.com/fcm/send/ben"]
+    assert [s["endpoint"] for s in push.recipients(ana_u["id"], "rsvp", None)] == ["https://fcm.googleapis.com/fcm/send/ben"]
 
 
 def test_a_stranger_is_not_a_recipient(register):
     ana, ana_u, _ = register("ana")
     ben, _, _ = register("ben")
     _sub(ben, endpoint="https://fcm.googleapis.com/fcm/send/ben")     # subscribed, but follows nobody
-    assert push.recipients(ana_u["id"]) == []
+    assert push.recipients(ana_u["id"], "rsvp", None) == []
 
 
 def test_i_am_never_buzzed_by_my_own_actions(register):
     ana, ana_u, _ = register("ana")
     _sub(ana, endpoint="https://fcm.googleapis.com/fcm/send/ana")
-    assert push.recipients(ana_u["id"]) == []
+    assert push.recipients(ana_u["id"], "rsvp", None) == []
 
 
 def test_notifications_off_means_no_buzz(register):
@@ -181,7 +181,7 @@ def test_notifications_off_means_no_buzz(register):
     ben.post(f"/api/users/{ana_u['id']}/follow")
     _sub(ben, endpoint="https://fcm.googleapis.com/fcm/send/ben")
     ben.patch("/api/me", json={"notify_activity": False})
-    assert push.recipients(ana_u["id"]) == []
+    assert push.recipients(ana_u["id"], "rsvp", None) == []
 
 
 def test_a_blocked_follower_is_never_buzzed(register):
@@ -191,7 +191,7 @@ def test_a_blocked_follower_is_never_buzzed(register):
     ben.post(f"/api/users/{ana_u['id']}/follow")
     _sub(ben, endpoint="https://fcm.googleapis.com/fcm/send/ben")
     ana.post(f"/api/users/{ben_u['id']}/block")
-    assert push.recipients(ana_u["id"]) == []
+    assert push.recipients(ana_u["id"], "rsvp", None) == []
 
 
 def test_push_recipients_match_the_bell_exactly(register):
@@ -211,7 +211,7 @@ def test_push_recipients_match_the_bell_exactly(register):
     p, ev = _now_event(ana)
     check_in(ana, f"/api/events/{ev['id']}/checkin")
 
-    buzzed = {s["endpoint"].rsplit("/", 1)[-1] for s in push.recipients(ana_u["id"])}
+    buzzed = {s["endpoint"].rsplit("/", 1)[-1] for s in push.recipients(ana_u["id"], "rsvp", None)}
     belled = {name for name, c, _ in watchers
               if c.get("/api/notifications").json()["unread"] > 0}
     assert buzzed == belled == {"ben"}

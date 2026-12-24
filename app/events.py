@@ -194,6 +194,7 @@ def update_event(
     """
     ev = _require_leader(event_id, user["id"])
     data = body.model_dump(exclude_unset=True)
+    told_count = 0
     if data:
         with db.tx() as c:
             # An address is also a LOCATION (LOCATIONS.md): a changed one re-links
@@ -214,12 +215,22 @@ def update_event(
                 list(data.values()) + [event_id],
             )
             # A new time or place is news to whoever is coming, while it can still be.
-            moved = any(k in data and data[k] != ev[k] for k in ("starts_at", "location_text")) and c.execute(
-                f"UPDATE events e SET moved_at = now() WHERE e.id = %s AND NOT {serializers.IS_OVER} "
-                "RETURNING id", (event_id,)).fetchone()
+            new = [word for word, k in (("time", "starts_at"), ("place", "location_text"))
+                   if k in data and data[k] != ev[k]]
+            moved = False
+            if new:
+                marks, was = [], []
+                if "time" in new:
+                    marks.append("starts_moved_at = now(), starts_was = %s")
+                    was.append(ev["starts_at"])
+                if "place" in new:
+                    marks.append("place_moved_at = now()")
+                moved = c.execute(
+                    f"UPDATE events e SET {', '.join(marks)} WHERE e.id = %s "
+                    f"AND NOT {serializers.IS_OVER} RETURNING id", was + [event_id]).fetchone()
         if moved:
-            told.tell(event_id, "New time or place. Tap to see it.")
-    return _event_response(event_id, user["id"])
+            told_count = told.tell(event_id, f"New {' and '.join(new)}. Tap to see it.")
+    return {**_event_response(event_id, user["id"]), "told": told_count}
 
 
 # ---- RSVP / self check-in ---------------------------------------------------
@@ -350,14 +361,16 @@ def set_rsvp_leader(
 @router.post("/events/{event_id}/close")
 def close_event(event_id: int, user: dict = Depends(current_user)):
     """Leader: complete the event and check out everyone still on site (mint). Before its
-    start, that calls it off, which whoever said they are coming is told (S20)."""
+    start, with nobody checked in, that calls it off, which whoever said they are coming is
+    told (S20)."""
     ev = _require_leader(event_id, user["id"])
     if ev["status"] != "open":
         raise api_error(409, "event_not_open")
     with db.tx() as c:
         off = c.execute(
             "UPDATE events SET status = 'completed', updated_at = now(), "
-            "called_off_at = CASE WHEN now() < starts_at THEN now() END "
+            "called_off_at = CASE WHEN now() < starts_at AND NOT EXISTS "
+            "  (SELECT 1 FROM participations p WHERE p.event_id = events.id) THEN now() END "
             "WHERE id = %s RETURNING called_off_at", (event_id,),
         ).fetchone()["called_off_at"]
         # Check out everyone still on site, in the same tx (capped mint each).
@@ -370,9 +383,8 @@ def close_event(event_id: int, user: dict = Depends(current_user)):
         ).fetchall()
         for part in open_parts:
             do_checkout(c, part, actor_user_id=user["id"])
-    if off:
-        told.tell(event_id, "Called off. Don't go.")
-    return _event_response(event_id, user["id"])
+    told_count = told.tell(event_id, "Called off. Don't go.") if off else 0
+    return {**_event_response(event_id, user["id"]), "told": told_count}
 
 
 # ---- check-in code + QR -----------------------------------------------------

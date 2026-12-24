@@ -113,6 +113,21 @@ def test_each_source_of_the_bell_and_each_thing_that_hides_one_moves_the_stream(
         assert _unread(events) == 0                           # she blocked me
 
 
+def test_a_leaders_open_page_hears_who_is_coming(register, live_server):
+    """SOCIAL.md S21: the rsvp of someone they do not follow moves the organizer's bell."""
+    rosa, _r, token = register("rosa_lead_bell")
+    june, _j, _ = register("june_lead_bell")
+    eid = _event(rosa)
+    with httpx2.Client(base_url=live_server, timeout=5) as h, _open(h, token) as s:
+        events = _events(s.iter_lines())
+        assert next(events)[0] == "version"
+        assert _unread(events) == 0
+        assert june.post(f"/api/events/{eid}/rsvp").status_code == 200
+        assert _unread(events) == 1
+        assert june.delete(f"/api/events/{eid}/rsvp").status_code == 200
+        assert _unread(events) == 0
+
+
 def test_a_stream_whose_session_is_gone_ends_when_it_next_counts(register, live_server):
     ken, _k, token = register("ken_gone")
     with httpx2.Client(base_url=live_server, timeout=5) as h, _open(h, token) as s:

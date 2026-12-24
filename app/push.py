@@ -29,7 +29,7 @@ from py_vapid import Vapid01
 from pydantic import BaseModel, field_validator
 from pywebpush import WebPushException, webpush
 
-from app import db
+from app import activity, db
 from app.auth import current_user
 
 router = APIRouter()
@@ -184,22 +184,20 @@ def status(endpoint: str = Query(...), user: dict = Depends(current_user)):
 
 # ---- sending ----------------------------------------------------------------
 
-def recipients(actor_id: int) -> list[dict]:
+def recipients(actor_id: int, kind: str, event_id: int | None) -> list[dict]:
     """Every device that should buzz for something ``actor_id`` just did (P4).
 
-    The rule is the bell's rule, asked of the same tables: a follower of the
-    actor, with notify_activity on, who the actor has not blocked. The actor's
-    own devices are excluded by construction -- nobody follows themselves.
+    The rule is the bell's rule, the same SQL (activity.news_to): for whoever that
+    activity would be news to, with notify_activity on. The actor's own devices are
+    excluded by it.
     """
     return db.query(
         "SELECT ps.endpoint, ps.p256dh, ps.auth "
-        "FROM push_subscriptions ps "
+        "FROM (SELECT %(actor)s::bigint AS user_id, %(kind)s::text AS kind, %(event)s::bigint AS event_id) a "
+        f"JOIN push_subscriptions ps ON {activity.news_to('ps.user_id')} "
         "JOIN users u ON u.id = ps.user_id "
-        "JOIN user_follows f ON f.follower_id = ps.user_id AND f.followee_id = %s "
-        "WHERE u.notify_activity = true "
-        "  AND NOT EXISTS (SELECT 1 FROM blocks b "
-        "                  WHERE b.blocker_id = %s AND b.blocked_id = ps.user_id)",
-        (actor_id, actor_id),
+        "WHERE u.notify_activity = true",
+        {"actor": actor_id, "kind": kind, "event": event_id},
     )
 
 
@@ -259,7 +257,7 @@ def announce_activity(actor: dict, kind: str, event_id: int) -> None:
 
     def work() -> None:
         try:
-            subs = recipients(actor["id"])
+            subs = recipients(actor["id"], kind, event_id)
             if not subs:
                 return                      # nobody is listening; do no work at all
             row = db.query_one(

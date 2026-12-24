@@ -271,7 +271,7 @@ def notifications(
     # honest number. A page of the merge lies within each source's newest
     # offset + limit, never at each source's own offset (that skipped the rest).
     n = page.offset + page.limit
-    rows = activity.following(user["id"], n, 0, kinds=activity.NOTIFIABLE)
+    rows = activity.for_bell(user["id"], n, 0)
     items = sorted(
         activity.cards(rows, user["id"])
         + invites.for_user(user["id"], n, 0)

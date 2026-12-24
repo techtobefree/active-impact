@@ -30,6 +30,28 @@ VISIBLE_TO = (
 )
 
 
+def news_to(viewer: str) -> str:
+    """SQL over an activity's columns ``a`` (user_id, kind, event_id): whether it is news to
+    ``viewer`` (a column or parameter), in the bell and on the phone alike (P4). What somebody
+    they follow did; and, to whoever leads an event, that somebody said they are coming to it
+    (S21), unless they blocked that person. Never from someone who blocked them."""
+    return (
+        f"(EXISTS (SELECT 1 FROM user_follows f WHERE f.follower_id = {viewer} AND f.followee_id = a.user_id) "
+        f" OR (a.kind = 'rsvp' AND a.user_id <> {viewer} "
+        f"     AND {serializers.leads_sql('a.event_id', viewer)} "
+        f"     AND NOT EXISTS (SELECT 1 FROM blocks m WHERE m.blocker_id = {viewer} AND m.blocked_id = a.user_id))) "
+        f"AND {VISIBLE_TO % viewer}"
+    )
+
+
+def for_bell(viewer_id: int, limit: int, offset: int) -> list[dict]:
+    """The activity the bell lists, newest first (S7's kinds)."""
+    return db.query(
+        f"SELECT a.* FROM activities a WHERE a.kind = ANY(%(kinds)s) AND {news_to('%(viewer)s')} "
+        "ORDER BY a.created_at DESC, a.id DESC LIMIT %(limit)s OFFSET %(offset)s",
+        {"kinds": list(NOTIFIABLE), "viewer": viewer_id, "limit": limit, "offset": offset})
+
+
 def record(c, kind: str, user_id: int, *, event_id=None, project_id=None, record_id=None) -> None:
     """Append one activity row inside the caller's tx. Never updated, but re-pointed
     when a guest merges into its account (auth._merge), and deleted with its subject
@@ -75,10 +97,7 @@ def by_user(user_id: int, viewer_id: int, limit: int, offset: int) -> list[dict]
     return _rows(f"a.user_id = %s AND {VISIBLE_TO}", [user_id, viewer_id], limit, offset)
 
 
-def following(
-    viewer_id: int, limit: int, offset: int,
-    kinds: tuple[str, ...] | None = None, q: str | None = None,
-) -> list[dict]:
+def following(viewer_id: int, limit: int, offset: int, q: str | None = None) -> list[dict]:
     """Everything the people I follow have done. Never my own (S-I6).
 
     ``q`` matches the person or the project they did it at -- the home screen's
@@ -91,9 +110,6 @@ def following(
         f"AND {VISIBLE_TO}"
     )
     params = [viewer_id, viewer_id]
-    if kinds:
-        where += " AND a.kind = ANY(%s)"
-        params.append(list(kinds))
     if q:
         where += (
             " AND (EXISTS (SELECT 1 FROM users au WHERE au.id = a.user_id "
@@ -107,19 +123,15 @@ def following(
 
 
 def unread_count(viewer: dict) -> int:
-    """Notifiable activity from my followees since I last opened the bell (S6).
+    """What of it is new since I last opened the bell (S6).
 
     Derived, never stored: no fan-out table to backfill, and the badge cannot
     disagree with the list it opens.
     """
     row = db.query_one(
-        "SELECT COUNT(*) AS c FROM activities a "
-        "WHERE a.user_id IN (SELECT followee_id FROM user_follows WHERE follower_id = %s) "
-        f"AND a.kind = ANY(%s) AND {VISIBLE_TO} "
-        "AND (%s::timestamptz IS NULL OR a.created_at > %s::timestamptz)",
-        (viewer["id"], list(NOTIFIABLE), viewer["id"],
-         viewer["notifications_seen_at"], viewer["notifications_seen_at"]),
-    )
+        f"SELECT COUNT(*) AS c FROM activities a WHERE a.kind = ANY(%(kinds)s) AND {news_to('%(viewer)s')} "
+        "AND (%(seen)s::timestamptz IS NULL OR a.created_at > %(seen)s::timestamptz)",
+        {"kinds": list(NOTIFIABLE), "viewer": viewer["id"], "seen": viewer["notifications_seen_at"]})
     return int(row["c"])
 
 
