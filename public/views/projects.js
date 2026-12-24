@@ -8,7 +8,7 @@ import {
   el, esc, mount, clear, addForm, avatarEl, statusPill, emptyState, spinner,
   toast, toastErr, errMessage, fmtDate, fmtAt, fmtDateTime, fmtDuration, imagesStrip, locationControl, placeTag,
   TOKEN_RULE, showCode, fmtEarned, fmtCheckout, keptHere, printedFrom, pressed, checkinOpen, CHECKIN_CLOSED, localDT, shareButton,
-  deviceWord, cleanServerMsg, printNamed, plural,
+  deviceWord, cleanServerMsg, printNamed, plural, reportLine,
 } from '../ui.js';
 import { recordStrip, recordFeed } from './records.js';
 import { activityCard, followButton } from './social.js';
@@ -755,6 +755,7 @@ export async function detailView(id) {
   root.append(orgWrap);
 
   root.append(waiverCard(p.waiver));
+  if (!p.am_leader) root.append(reportLine('project', `/projects/${p.id}`, p.title));
 
   // Someone with no part in this project yet (a friend opening its link) gets no floating button
   // over it, which sat on the next event's RSVP on their first screen (style.css).

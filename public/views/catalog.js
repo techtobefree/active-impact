@@ -3,7 +3,7 @@ import { api, apiBlobURL, currentUser } from '../api.js';
 import {
   el, esc, mount, clear, spinner, emptyState, statusPill, fmtDate, fmtDateTime, fmtAt,
   addForm, imagesStrip, toast, toastErr, errMessage, pressed, localDT, shareButton, keptHere,
-  deviceWord,
+  deviceWord, reportLine,
 } from '../ui.js';
 import { refresh, refreshMe } from '../app.js';
 import { phoneCard } from './social.js';
@@ -349,6 +349,7 @@ export async function detailView(id) {
   } else {
     wrap.append(needTipCard(id, detail));
   }
+  wrap.append(reportLine(detail.kind, `/#/catalog/${id}`, detail.title));
   mount(wrap);
 }
 

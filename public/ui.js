@@ -216,6 +216,14 @@ window.addEventListener('afterprint', () => { document.title = SITE_TITLE; });
 // a guest's hours and tokens at check-out, and on what a guest posted, where they manage it
 // (`lead`: only this phone can edit it), a tap from the account card (on Me, right under the
 // name). Nothing for someone signed in.
+// At the foot of another's project, offer or need: anyone who finds it wrong says so by a mail to
+// hello@ (read daily), its subject naming the thing and its body where it is.
+export function reportLine(kind, path, title) {
+  const subject = encodeURIComponent(`Reported ${kind}: ${title}`);
+  const body = encodeURIComponent(`${location.origin}${path}\n\nWhat is wrong with it:\n`);
+  return el(`<p class="small center"><a class="muted" href="mailto:hello@sidekick.center?subject=${subject}&amp;body=${body}">Report this ${kind}</a></p>`);
+}
+
 export function keptHere(lead = 'Kept on this phone or browser only.') {
   const me = currentUser();
   if (!me || me.is_guest !== true) return document.createDocumentFragment();
