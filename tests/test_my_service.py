@@ -316,6 +316,9 @@ def test_a_sample_record_before_any_hours(phone):
     assert "Organized by" in newer and "Organized by" in older
     assert not any("/me/participations" in u for u in asked), asked
 
+    # Whoever must accept the hours reads it here too: the app does not check who confirms.
+    expect(phone.locator("#view")).to_contain_text("Active Impact does not check who confirms")
+
     phone.emulate_media(media="print")
     lines = [ln.strip() for ln in phone.locator("body").inner_text().splitlines() if ln.strip()]
     assert lines[0] == "A sample record", lines

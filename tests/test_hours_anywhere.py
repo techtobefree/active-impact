@@ -287,8 +287,11 @@ def test_jess_logs_pantry_hours_linda_confirms_two_of_three_and_the_paper_holds(
         return lines
 
     # Hours served elsewhere alone: nothing left blank to sign, and no page that holds none of them.
+    # The app cannot know that whoever opened the link is Linda, and says so under her.
     lines = printed()
-    assert lines[-2].startswith("✓ Confirmed by Linda Park"), lines
+    assert lines[-3].startswith("✓ Confirmed by Linda Park"), lines
+    assert lines[-2] == ("Active Impact does not check who confirms hours served elsewhere: "
+                         "their name and phone are above, to call."), lines
     assert lines[-1].startswith("Active Impact · "), lines
     assert not any("to sign" in ln or "open to anyone" in ln for ln in lines), lines
 
@@ -306,8 +309,8 @@ def test_jess_logs_pantry_hours_linda_confirms_two_of_three_and_the_paper_holds(
     tail = lines[lines.index(next(ln for ln in lines if "page, open to anyone" in ln)):]
     assert re.fullmatch(rf"Jess Ortiz's page, open to anyone, with their hours served at events and verified: "
                         rf"127\.0\.0\.1:\d+/#/u/{me['id']}", tail[0]), tail
-    assert tail[1] == ("Hours served elsewhere are on no page: whoever confirmed them is named above, "
-                       "with their phone."), tail
+    assert tail[1] == ("Hours served elsewhere are on no page. Active Impact does not check who "
+                       "confirms them: their name and phone are above, to call."), tail
 
 
 # ---- what students who must prove hours complain of (human's walk as a junior with NHS hours,

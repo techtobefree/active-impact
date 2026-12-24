@@ -597,8 +597,9 @@ confirmers come back and post). The person sends the supervisor the link herself
 text (the app mails no one), or they scan its code on her phone; the supervisor confirms once,
 with no account, and her bell and phone are told (SOCIAL.md S19). It is the person's own
 record: no tokens (a leader's scan at an event is what earns them, § Tokens need a leader's scan), on no public page
-(a user's `minutes_volunteered` counts events only), never confirmed by its own owner, and
-carried to the account when a guest merges into one.
+(a user's `minutes_volunteered` counts events only), never confirmed from its own owner's
+session (signed out they could, which the app cannot tell, so the printed record says it does not
+check who confirms), and carried to the account when a guest merges into one.
 
 ## Token accounting
 

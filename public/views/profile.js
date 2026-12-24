@@ -58,7 +58,8 @@ const logHoursLink = () => el('<a class="act ghost block screen-only" href="#/ho
 // has one for each activity; then the address of their page, open to anyone, with the hours
 // served at events to check the paper against, which says hours served elsewhere are on no page
 // (their supervisor's confirmation, on their card, already signs for them: human's walk as Jess,
-// 12-20); and where it comes from (printedFrom); nothing else (style.css, printing: what is marked
+// 12-20), and that the app does not check who confirms those: it cannot know who opened the link,
+// which the person themselves could, signed out; and where it comes from (printedFrom); nothing else (style.css, printing: what is marked
 // on-print stays). A `sample` links to no event and no page.
 const SERVICE_SHOWN = 3;
 // The total under My service, the paper's first line for whoever adds hours up for a form: time
@@ -107,15 +108,20 @@ function serviceRecord(rows, me, { sample = false, hours = [] } = {}) {
   out.push(print);
   // Their page holds the hours served at events: its link to send, as the installed app shows
   // no address bar.
-  if (events.size && !sample) out.push(shareMyPage(me));
-  if (events.size && !sample) {
-    out.push(el(`<p class="print-only on-print small">${esc(me.display_name)}'s page, open to anyone, with their
-      hours served at events and verified: ${esc(`${location.host}/#/u/${me.id}`)}</p>`));
-    if (hours.length) {
-      out.push(el(`<p class="print-only on-print small">Hours served elsewhere are on no page: whoever confirmed
-        them is named above, with their phone.</p>`));
-    }
+  const paged = events.size > 0 && !sample;
+  if (paged) {
+    out.push(shareMyPage(me), el(`<p class="print-only on-print small">${esc(me.display_name)}'s page, open to
+      anyone, with their hours served at events and verified: ${esc(`${location.host}/#/u/${me.id}`)}</p>`));
   }
+  // What the paper's reader is told of hours served elsewhere. A sample's says it on the screen
+  // too, where whoever must accept hours looks first.
+  const offPage = paged && hours.length > 0;
+  const said = offPage ? ['Hours served elsewhere are on no page.'] : [];
+  if (hours.some((h) => h.confirmed)) {
+    said.push(`Active Impact does not check who confirms ${offPage ? 'them' : 'hours served elsewhere'}: `
+      + 'their name and phone are above, to call.');
+  }
+  if (said.length) out.push(el(`<p class="${sample ? '' : 'print-only '}on-print small">${esc(said.join(' '))}</p>`));
   out.push(printedFrom());
   return out;
 }
@@ -233,7 +239,7 @@ export function sampleView() {
   const root = el('<div class="stack"></div>');
   root.append(el(`<div class="card stack on-print"><h1 style="margin:0">A sample record</h1>
     <p style="margin:0">What My service, on Me, shows and prints once you have served, here with made-up events,
-    names and hours. A leader's scan at an event verifies its hours; hours served elsewhere, their supervisor's tap.</p></div>`));
+    names and hours. A leader's scan at an event verifies its hours; a supervisor's tap confirms hours served elsewhere.</p></div>`));
   const wrap = el('<div class="stack service"></div>');
   wrap.append(...serviceRecord(rows, { id: 1, display_name: 'Sample Volunteer' }, { sample: true, hours }));
   root.append(wrap);
