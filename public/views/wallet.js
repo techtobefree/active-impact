@@ -6,6 +6,7 @@ import {
 } from '../ui.js';
 import { refresh, refreshMe } from '../app.js';
 import { nameFirst } from '../name.js';
+import { blockButton } from './social.js';
 
 // What a ledger row's kind is called on screen: what happened, in plain words.
 // ('spend' is only in rows from before T12; it reads as what it was.)
@@ -34,13 +35,14 @@ function whatFor(e) {
 }
 
 // One ledger row: direction arrow + amount, what happened and where, the time
-// served for an earning, note, time.
+// served for an earning, note, time, and under a note from someone who does not
+// follow me, the way to stop them.
 function ledgerRow(e) {
   const inbound = e.direction === 'in';
   const served = e.minutes != null ? `<div class="muted small">${esc(fmtDuration(e.minutes))} of service</div>` : '';
   const note = e.note ? `<div class="muted small">${esc(e.note)}</div>` : '';
   const amtColor = inbound ? 'var(--green)' : 'var(--red)';
-  return el(`<div class="card row" style="align-items:flex-start">
+  const row = el(`<div class="card row" style="align-items:flex-start">
     <div class="grow">
       <div class="row wrap" style="gap:.4rem">${kindChip(e.kind)}<span>${whatFor(e)}</span></div>
       ${served}
@@ -49,6 +51,12 @@ function ledgerRow(e) {
     </div>
     <div style="font-weight:700;white-space:nowrap;color:${amtColor}">${inbound ? '▲ +' : '▼ −'}${esc(e.amount)} 🪙</div>
   </div>`);
+  if (e.sender_blocked != null) {
+    const who = { ...e.counterparty, is_blocked: e.sender_blocked };
+    row.querySelector('.grow').append(blockButton(who,
+      `Block ${who.display_name}? They can no longer tip or invite you, or see what you do.`, refresh));
+  }
+  return row;
 }
 
 // Something I claimed (claimant view), or with `who` somebody's claim on one of my offers

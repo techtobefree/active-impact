@@ -194,7 +194,32 @@ export function followButton(user, { cls = 'act block', onChange = () => {} } = 
   return btn;
 }
 
-// One person: avatar, name, and (on MY followers list) the Block control — the
+// Block / Unblock a person ({id, display_name, is_blocked}), repainting in place; `ask` is the
+// question before blocking, as what a block takes from them differs, and `onChange` repaints
+// what else says it.
+export function blockButton(p, ask, onChange = () => {}) {
+  const btn = el('<button class="act"></button>');
+  const paint = () => {
+    btn.textContent = p.is_blocked ? 'Unblock' : 'Block';
+    btn.classList.toggle('del', !p.is_blocked);
+  };
+  paint();
+  btn.onclick = async () => {
+    if (!p.is_blocked && !confirm(ask)) return;
+    btn.disabled = true;
+    try {
+      const r = await api(`/users/${p.id}/block`, { method: p.is_blocked ? 'DELETE' : 'POST' });
+      p.is_blocked = r.is_blocked;
+      paint();
+      toast(p.is_blocked ? `${p.display_name} can no longer see your activity` : `${p.display_name} can see your activity again`);
+      onChange();
+    } catch (e) { toastErr(e); }
+    finally { btn.disabled = false; }
+  };
+  return btn;
+}
+
+// One person: avatar, name, and (on MY followers list) the Block control, the
 // screen the founder asked for it on. Blocking deliberately keeps the follow, so
 // the row stays exactly where it is and only the button changes.
 function personRow(p, { canBlock = false } = {}) {
@@ -203,26 +228,7 @@ function personRow(p, { canBlock = false } = {}) {
   row.append(el(
     `<a class="grow record-author" href="#/u/${esc(p.id)}">${esc(p.display_name)}</a>`,
   ));
-  if (canBlock) {
-    const btn = el('<button class="act"></button>');
-    const paint = () => {
-      btn.textContent = p.is_blocked ? 'Unblock' : 'Block';
-      btn.classList.toggle('del', !p.is_blocked);
-    };
-    paint();
-    btn.onclick = async () => {
-      if (!p.is_blocked && !confirm(`Block ${p.display_name}? They stay a follower but stop seeing what you do.`)) return;
-      btn.disabled = true;
-      try {
-        const r = await api(`/users/${p.id}/block`, { method: p.is_blocked ? 'DELETE' : 'POST' });
-        p.is_blocked = r.is_blocked;
-        paint();
-        toast(p.is_blocked ? `${p.display_name} can no longer see your activity` : `${p.display_name} can see your activity again`);
-      } catch (e) { toastErr(e); }
-      finally { btn.disabled = false; }
-    };
-    row.append(btn);
-  }
+  if (canBlock) row.append(blockButton(p, `Block ${p.display_name}? They stay a follower but stop seeing what you do.`));
   return row;
 }
 

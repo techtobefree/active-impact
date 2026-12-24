@@ -323,14 +323,24 @@ def entry_out(entry: dict, me_id: int) -> dict:
         "minutes": entry["minutes"],
         "item": ({"id": entry["catalog_item_id"], "title": entry["item_title"]}
                  if entry["item_title"] is not None else None),
+        "sender_blocked": entry["sender_blocked"] if direction == "in" else None,
     }
 
 
 def entries(where: str, params: tuple, page: Page | None = None) -> list[dict]:
-    """Ledger rows, newest first, each joined to what it was for (entry_out)."""
+    """Ledger rows, newest first, each joined to what it was for (entry_out).
+
+    ``sender_blocked`` is set on a tip whose note is from someone who does not follow
+    its receiver: whether the receiver has blocked them, the Block that Wallet puts
+    on that row (a follower is blocked from the followers list). Null on the rest."""
     limit = " LIMIT %s OFFSET %s" if page else ""
     return db.query(
-        "SELECT t.*, pa.event_id, pa.minutes, pr.title AS project_title, ci.title AS item_title "
+        "SELECT t.*, pa.event_id, pa.minutes, pr.title AS project_title, ci.title AS item_title, "
+        "       CASE WHEN t.kind = 'tip' AND btrim(t.note) <> '' AND NOT EXISTS (SELECT 1 FROM user_follows f "
+        "                 WHERE f.follower_id = t.from_user_id AND f.followee_id = t.to_user_id) "
+        "            THEN EXISTS (SELECT 1 FROM blocks b "
+        "                 WHERE b.blocker_id = t.to_user_id AND b.blocked_id = t.from_user_id) "
+        "       END AS sender_blocked "
         "FROM token_entries t "
         "LEFT JOIN participations pa ON pa.id = t.participation_id "
         "LEFT JOIN events e ON e.id = pa.event_id "

@@ -1,5 +1,5 @@
 const { test, expect } = require('@playwright/test');
-const { shot, expectNoGenericError, registerUI, uname, uemail, dtLocal } = require('../helpers');
+const { shot, expectNoGenericError, registerUI, loginUI, uname, uemail, dtLocal } = require('../helpers');
 
 // The social layer (SOCIAL.md) as a person meets it: follow someone, watch what
 // they do turn up in the Following tab and on their page, block a follower
@@ -187,6 +187,38 @@ test.describe('Following people', () => {
     await expect(ben.locator('.card.activity', { hasText: 'Blocker' }).first()).toBeVisible();
     await expectNoGenericError(ben);
     await benCtx.close();
+  });
+
+  test("a stranger's note with a tip is blocked from the note", async ({ page, browser }, testInfo) => {
+    await registerUI(page, uemail('noted'), 'password123', 'Noted');
+    const meId = await myId(page);
+
+    // A stranger, not a follower, tips me with words: seeded ana has tokens to give.
+    const anaCtx = await browser.newContext({ viewport: { width: 390, height: 844 } });
+    const ana = await anaCtx.newPage();
+    await loginUI(ana, 'ana@example.com', 'password123');
+    const send = (from, body) => from.evaluate(async (b) => (await fetch('/api/tokens/tip', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + localStorage.getItem('ai_token') },
+      body: JSON.stringify(b),
+    })).status, body);
+    const tip = (note) => send(ana, { to_user_id: meId, amount: 1, note });
+    expect(await tip('where do you live'), 'seeded ana cannot tip: reseed (scripts/seed.py)').toBe(201);
+
+    await page.goto('/#/wallet');
+    const row = page.locator('.card.row', { hasText: 'where do you live' });
+    await expect(row.getByRole('button', { name: /^block$/i })).toBeVisible();
+    await shot(page, testInfo, 'note-with-block');
+    page.once('dialog', (d) => d.accept());
+    await row.getByRole('button', { name: /^block$/i }).click();
+    await expect(row.getByRole('button', { name: /^unblock$/i })).toBeVisible();
+    expect(await tip('again')).toBe(409);
+    await row.getByRole('button', { name: /^unblock$/i }).click();
+    await expect(row.getByRole('button', { name: /^block$/i })).toBeVisible();
+    await expectNoGenericError(page);
+    // Her token goes back: the seeded wallet is small and the e2e database is kept.
+    expect(await send(page, { to_email: 'ana@example.com', amount: 1 })).toBe(201);
+    await anaCtx.close();
   });
 
   test('followers/following expand in place, switch, and collapse again', async ({ page, browser }, testInfo) => {

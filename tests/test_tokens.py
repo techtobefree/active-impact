@@ -221,6 +221,36 @@ def test_someone_i_blocked_cannot_tip_me(register):
     assert ben.post("/api/tokens/tip", json={"to_user_id": a["id"], "amount": 1}).status_code == 201
 
 
+def test_a_note_from_someone_not_following_me_can_be_blocked(register):
+    """I can block a follower from my followers list. A stranger's tip carries words I could not
+    otherwise stop: my ledger's row says whether I have blocked them, and Wallet puts Block on it."""
+    ana, a, _ta = register("noteana")
+    ben, b, _tb = register("noteben")
+    with db.tx() as c:
+        tokens.mint(c, b["id"], 5)
+
+    def give(**extra):
+        r = ben.post("/api/tokens/tip", json={"to_user_id": a["id"], "amount": 1, **extra})
+        assert r.status_code == 201, r.text
+        assert r.json()["sender_blocked"] is None   # never on the sender's own row
+
+    def newest():
+        return ana.get("/api/tokens/ledger").json()[0]["sender_blocked"]
+
+    give(note="where do you live")
+    assert newest() is False
+    ana.post(f"/api/users/{b['id']}/block")
+    assert newest() is True
+    ana.delete(f"/api/users/{b['id']}/block")
+    give()                  # no words, nothing to stop
+    assert newest() is None
+    give(note="   ")
+    assert newest() is None
+    ben.post(f"/api/users/{a['id']}/follow")   # a follower is blocked from the followers list
+    give(note="hello again")
+    assert newest() is None
+
+
 def test_ledger_lists_entries(register):
     ca, a, _ta = register("led")
     _cb, b, _tb = register("led2")
