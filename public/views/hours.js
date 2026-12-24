@@ -179,7 +179,7 @@ export async function confirmView(token) {
         { name: 'organization', label: 'Organization', required: true, value: h.organization },
         { name: 'title', label: 'Your title', required: true },
         { name: 'phone', label: 'Your phone', type: 'tel', required: true,
-          hint: 'For the school to check these hours with you. A work number is fine.' },
+          hint: 'Needed, so the school can check these hours with you. A work number is fine.' },
       ],
       onSubmit: async (body) => {
         body.minutes = Math.round(body.hours * 60);

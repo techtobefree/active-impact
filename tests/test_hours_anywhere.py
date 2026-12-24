@@ -431,7 +431,7 @@ def test_kenzie_confirmed_on_the_spot_her_bell_rings_and_her_reflection_prints(l
         dana.goto("/#" + link.split("/#", 1)[1])
         dana.get_by_label("Your title").fill("Shift lead")
         expect(dana.locator("#view")).to_contain_text(  # why a student's app asks her number
-            "For the school to check these hours with you. A work number is fine.")
+            "Needed, so the school can check these hours with you. A work number is fine.")
         dana.get_by_label("Your phone").fill("5155550177")
         dana.get_by_role("button", name="✓ Confirm these hours").click()
         expect(dana.locator("#view")).to_contain_text("You confirmed 2h. Thank you, Dana Cole.")
@@ -534,3 +534,19 @@ def test_a_weekly_shift_is_logged_again_with_only_the_date_and_hours(live_server
     expect(cards).to_have_count(2)
     phone.emulate_media(media="print")
     assert "another shift" not in phone.locator("body").inner_text()
+
+
+def test_my_own_page_says_why_hours_served_elsewhere_are_not_on_it(register, phone):
+    """MLK Day run (12-24): Amara had logged 6h elsewhere, and her own page told her she had
+    not logged anything."""
+    from playwright.sync_api import expect
+
+    client, me = _phone_guest(phone)
+    choose_name(phone, "Amara Okonkwo")
+    assert _logged(client).status_code == 201
+    phone.goto(f"/#/u/{me['id']}")
+    view = phone.locator("#view")
+    expect(view).to_contain_text(
+        "No posts, sign-ups or check-ins yet. Hours logged for service elsewhere are only on "
+        "your record, in Me.")
+    expect(view).not_to_contain_text("You haven't logged")

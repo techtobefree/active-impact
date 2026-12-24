@@ -317,7 +317,7 @@ export async function userView(id) {
   // …and then the thing their page actually IS: what they have been doing.
   root.append(el('<div class="section-label">Activity</div>'));
   root.append(activityFeed(`/users/${encodeURIComponent(user.id)}/activity`, {
-    empty: isMe ? "You haven't logged, RSVP'd or checked in yet."
+    empty: isMe ? 'No posts, sign-ups or check-ins yet. Hours logged for service elsewhere are only on your record, in Me.'
       : `Nothing from ${user.display_name} yet.`,
   }));
   mount(root);

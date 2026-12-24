@@ -130,6 +130,11 @@ def test_the_volunteer_agrees_to_no_note_meant_for_the_organizer(register, phone
     phone.goto("/#/projects/new")
     phone.reload()
     expect(phone.locator("#view")).to_contain_text("not legal advice")
+    # A parent's waiver pasted in: the organizer learns here, before posting, who taps it, and
+    # that the project shows to everyone at once (MLK Day run 12-24).
+    expect(phone.locator("#view")).to_contain_text(
+        "Each volunteer taps I agree for themselves: no parent's signature is collected.")
+    expect(phone.locator("#view")).to_contain_text("Anyone can see it as soon as you create it.")
     phone.goto(f"/#/projects/{creek['id']}")
     phone.get_by_role("button", name="Edit project", exact=True).click()
     expect(phone.locator("#view")).to_contain_text("not legal advice")

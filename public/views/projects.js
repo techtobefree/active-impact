@@ -107,7 +107,8 @@ const WAIVER_AT_CHECKIN = 'You sign the waiver when you check in at the event: s
 const GOING_WAIVER = 'You sign the waiver at check-in. Nothing to sign before.';
 
 // Said to the organizer under the Waiver box, on making a project and on editing it.
-const WAIVER_HINT = 'Our standard template is not legal advice. Edit it to fit your project and where it is, before real events.';
+const WAIVER_HINT = 'Our standard template is not legal advice. Edit it to fit your project and where it is, before real events. '
+  + "Each volunteer taps I agree for themselves: no parent's signature is collected.";
 
 // The project's waiver, folded, with how it is signed under its name, read before it is opened.
 function waiverCard(waiver) {
@@ -395,7 +396,7 @@ export async function listView() {
     : scope === 'following'
       ? (q ? `Nothing from the people you follow matches "${q}".`
            : "Nothing yet. Open somebody's profile and follow them to see what they do.")
-      : 'No projects yet. Post the first one.';
+      : q ? `No upcoming projects match "${q}".` : 'No upcoming projects yet. Post one.';
   // Home with nothing upcoming and no search is a visitor's first sight of the app, sent by a
   // note or a post: it says first what the app does for an organizer and for a volunteer.
   const firstVisit = () => el(`<div class="empty"><p>Organizers post a service project with a time
@@ -597,6 +598,7 @@ export async function newView() {
   agesHint(form);
   // Sits above the submit button, inside the form's own stack.
   form.insertBefore(locationControl((p) => { coords = p; }), form.lastElementChild.previousElementSibling);
+  form.lastElementChild.before(el('<p class="small muted">Anyone can see it as soon as you create it.</p>'));
 
   const root = el('<div class="stack"></div>');
   root.append(form);

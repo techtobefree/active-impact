@@ -67,7 +67,7 @@ def test_a_first_visit_before_any_project_says_what_the_app_does(phone):
     for says in ["Organizers post a service project with a time and place.",
                  "Volunteers RSVP, check in at the site by QR code",
                  "hours on a record they can print, with hours they serve elsewhere, confirmed by a supervisor's tap.",
-                 "No projects yet. Post the first one."]:
+                 "No upcoming projects yet. Post one."]:
         expect(empty).to_contain_text(says)
     log = empty.get_by_role("link", name="Log those hours")
     expect(empty).to_contain_text("Served somewhere already? Log those hours.")
@@ -88,7 +88,22 @@ def test_a_first_visit_before_any_project_says_what_the_app_does(phone):
     phone.go_back()
 
     phone.get_by_placeholder("Search projects").fill("zzz")   # a search that finds nothing is not a first visit
-    expect(empty).to_have_text("No projects yet. Post the first one.")
+    expect(empty).to_have_text('No upcoming projects match "zzz".')
+
+
+def test_home_says_only_that_nothing_is_upcoming_once_every_event_is_over_or_called_off(register, phone):
+    from playwright.sync_api import expect
+
+    marcus, _m, _ = register("marcus_home")
+    detail = make_project(marcus, title="MLK kit packing")
+    assert marcus.post(f"/api/events/{first_event(detail)['id']}/close").status_code == 200
+
+    phone.goto("/")
+    expect(phone.locator(".empty")).to_contain_text("No upcoming projects yet. Post one.")
+    expect(phone.locator("#view")).not_to_contain_text("No projects yet")
+    phone.get_by_role("button", name="Past", exact=True).click()
+    expect(phone.locator("#view")).to_contain_text("MLK kit packing")
+    expect(phone.locator("#view")).to_contain_text("Called off")
 
 
 # ---- found: a search's line, a shared link's card ------------------------------------------
