@@ -319,6 +319,7 @@ def test_a_parent_finds_who_runs_it_and_what_others_see_of_a_teenager(register, 
                  "nobody checks it first",
                  "does not ask anyone's age",
                  "No parent's signature is collected",
+                 "no way to sign a child up from yours",
                  "from the account's email"]:
         expect(body).to_contain_text(says)
     assert phone.evaluate("document.documentElement.scrollWidth <= window.innerWidth")

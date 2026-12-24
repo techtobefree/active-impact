@@ -7,7 +7,8 @@
   <!-- For a parent asking "is this real?" before a teenager signs up (tests/test_first_run.py).
        Each sentence is what the code does: the public page and blocking (views/profile.js,
        app/social.py), invites and tips (app/invites.py, app/tokens.py), projects, ages and the
-       waiver (app/projects.py, app/scan.py), account removal (views/profile.js). Change them
+       waiver (app/projects.py, app/scan.py), each person signing only themselves up
+       (app/events.py, app/checkin.py), account removal (views/profile.js). Change them
        together. -->
   <title>Active Impact at sidekick.center: for parents</title>
   <meta name="description" content="Who runs sidekick.center, what others can see of a teenager who joins, who posts the projects, and how to have an account removed." />
@@ -67,6 +68,8 @@
       enforce either.</p>
     <p>Before checking in, a volunteer reads the project's waiver and taps to agree. No parent's
       signature is collected.</p>
+    <p>Each volunteer RSVPs and checks in as themselves, on their own account: there is no family
+      account, and no way to sign a child up from yours.</p>
 
     <h2 style="margin-top:1.25rem">Removing an account</h2>
     <p>To have an account removed, write to

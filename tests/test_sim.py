@@ -6,9 +6,10 @@ import asyncio
 import json
 import re
 import time
-from datetime import datetime
+from datetime import date, datetime, timedelta
 from zoneinfo import ZoneInfo
 
+import httpx2
 import psycopg
 import pytest
 
@@ -128,6 +129,24 @@ def test_the_apps_now_moves_with_advance(world):
     assert abs(world.db_now() - world.clock()) < 5
     with pytest.raises(ValueError):
         world.advance(0)
+
+
+def test_hours_served_on_the_worlds_today_are_taken(world):
+    """The day served is judged by the database's clock, as every other now in the app is (the
+    MLK Day run: each January shift was refused as in the future)."""
+    world.advance(40)
+    today = date.fromtimestamp(world.clock())
+    with httpx2.Client(base_url=world.base) as c:
+        token = c.post("/api/auth/guest", json={"fresh": True}).json()["token"]
+
+        def log(day):
+            return c.post("/api/hours", headers={"Authorization": f"Bearer {token}"}, json={
+                "served_on": day.isoformat(), "minutes": 120, "organization": "Cedar Bend library",
+                "what": "shelving books", "supervisor": "Mrs. Delaney"})
+
+        assert log(today).status_code == 201, log(today).text
+        r = log(today + timedelta(days=3))
+        assert r.status_code == 422 and r.json()["detail"][0]["loc"] == ["body", "served_on"], r.text
 
 
 def test_time_moves_by_hours_too(world, monkeypatch, capsys):

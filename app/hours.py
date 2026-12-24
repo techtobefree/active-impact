@@ -18,9 +18,10 @@ from __future__ import annotations
 
 import re
 import secrets
-from datetime import date, datetime, timedelta, timezone
+from datetime import date
 
 from fastapi import APIRouter, Depends, Header, Request
+from fastapi.exceptions import RequestValidationError
 from pydantic import BaseModel, field_validator
 
 from app import db, push
@@ -61,14 +62,6 @@ class HoursIn(BaseModel):
     reflection: str | None = None
     supervisor: str
     supervisor_contact: str | None = None   # none when she stands beside them and shows the code
-
-    @field_validator("served_on")
-    @classmethod
-    def _v_day(cls, v: date) -> date:
-        # A day ahead of the server's: the person's own today, east of UTC.
-        if v > datetime.now(timezone.utc).date() + timedelta(days=1):
-            raise ValueError("the day served can't be in the future")
-        return v
 
     @field_validator("minutes")
     @classmethod
@@ -184,6 +177,12 @@ def _viewer(authorization: str | None) -> dict | None:
 @router.post("/hours", status_code=201)
 def log_hours(body: HoursIn, user: dict = Depends(current_user)):
     """Log hours served elsewhere. 429 rate_limited past the per-hour cap."""
+    # The database's now(), as every other now in the app (the sim's clock moves it). A day
+    # ahead of it is taken: the person's own today, east of UTC.
+    last = db.query_one("SELECT (now() AT TIME ZONE 'UTC')::date + 1 AS day")["day"]
+    if body.served_on > last:
+        raise RequestValidationError([{"type": "value_error", "loc": ("body", "served_on"),
+                                       "msg": "the day served can't be in the future"}])
     recent = db.query_one(
         "SELECT COUNT(*) AS c FROM logged_hours "
         "WHERE user_id = %s AND created_at > now() - interval '1 hour'", (user["id"],))["c"]
