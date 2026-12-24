@@ -218,6 +218,11 @@ late, and needs a record of his hours for his instructor; Hector puts his day-ol
 meets someone who came for it; Denise, with no tokens, signs up as needing them and comes for the
 bread.
 
+`mlk-day`: the week before and after one Martin Luther King Jr. Day. Marcus, a youth group's leader,
+posts a kit assembly with ages and a parent's waiver; Grace, a mother, signs up two children, one
+too young; Amara, 16, has her library shelving confirmed on the spot by Ruth, its librarian, checks
+in and out on the day and sends her adviser, Whitfield, her hours; he reads them with no sign-in.
+
 ## A run
 
 ```sh
