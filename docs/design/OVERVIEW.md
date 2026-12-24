@@ -128,7 +128,7 @@ re-litigate them during implementation.**
 | Display name | required at registration, 1–60 chars — the public identity | Pydantic |
 | Title fields | 1–120 chars | Pydantic |
 | Description/bio/waiver/note | ≤ 10 000 chars | Pydantic |
-| Image | ≤ 10 MB decoded; `image/jpeg`, `image/png`, `image/webp`; client resize ≤1600px | API + DB CHECK (no separate body-size knob exists — this check is the bound; request-size hardening is deferred with rate limiting) |
+| Image | ≤ 10 MB decoded; `image/jpeg`, `image/png`, `image/webp`; client resize ≤1600px | API + DB CHECK; a whole request body is bounded at the front (Caddyfile, 15 MB); rate limiting is deferred |
 | Pagination | limit default 50, max 100 | shared dependency |
 | `checkin_code` | 8 chars, `secrets.token_urlsafe(6)`, regenerable | `app/projects.py` |
 | Tip amount / price | integer ≥ 1 (price may be 0 for free offers) | Pydantic + DB CHECK |
