@@ -49,7 +49,7 @@ const routes = [
   [/^#\/catalog\/new$/, catalog.newView],
   [/^#\/catalog\/(\d+)$/, catalog.detailView],
   [/^#\/wallet$/, wallet.walletView],
-  [/^#\/hours\/new$/, hours.newView],             // log hours served where no event of ours is
+  [/^#\/hours\/new(?:\/(\d+))?$/, hours.newView],   // log hours served where no event of ours is
   [/^#\/hours\/(\d+)$/, hours.sendView],           // …and the link to send its supervisor
   [/^#\/confirm\/(.+)$/, hours.confirmView],        // the supervisor's page: one tap, no account
   [/^#\/me$/, profile.meView],

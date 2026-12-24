@@ -10,26 +10,38 @@ import { nameFirst } from '../name.js';
 // A served_on date is a plain day, said at noon so no time zone moves it to its neighbour.
 export const dayOf = (day) => fmtDate(day + 'T12:00');
 
+// The next shift at the same place, from an entry's own page and from its card on My service.
+export const againLink = (h) => `<a class="act ghost block" href="#/hours/new/${esc(h.id)}">Log another shift</a>`;
+
 // The person sends the link themselves, by their own mail or text: the app sends no mail.
 const linkFor = (h) => `${location.origin}/#/confirm/${h.confirm_token}`;
 
 // #/hours/new: the day defaults to today, as the person's own calendar has it, and may not
 // be later (the API allows one day more, for those east of UTC, and the field does not).
-export function newView() {
+// #/hours/new/:id logs another shift at entry :id's place: where, what and who come filled,
+// and the date, hours and reflection are each shift's own (human's walk, 12-24: a weekly
+// volunteer typed them all again for every date).
+export async function newView(again) {
+  let last = {};
+  if (again) {
+    mount(spinner());
+    // Not fetched, or since deleted: the blank form, which still logs the shift.
+    last = (await api('/me/hours').catch(() => [])).find((x) => String(x.id) === again) || {};
+  }
   const d = new Date();
   const today = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
   const form = addForm({
     title: 'Log your service hours',
     submit: 'Save, then show the code',
     fields: [
-      { name: 'organization', label: 'Where you served', required: true, placeholder: 'A library, a school, a shelter' },
-      { name: 'what', label: 'What you did', type: 'textarea', rows: 3, required: true },
+      { name: 'organization', label: 'Where you served', required: true, placeholder: 'A library, a school, a shelter', value: last.organization },
+      { name: 'what', label: 'What you did', type: 'textarea', rows: 3, required: true, value: last.what },
       { name: 'reflection', label: 'Reflection (optional)', type: 'textarea', rows: 4,
         hint: 'Some schools take hours only with one: what you learned, or why it mattered. It prints on your record.' },
       { name: 'served_on', label: 'Date', type: 'date', required: true, value: today, attrs: { max: today } },
       { name: 'hours', label: 'Hours', type: 'number', required: true, min: 0.25, step: 0.25, attrs: { max: 24 } },
-      { name: 'supervisor', label: 'Your supervisor there', required: true },
-      { name: 'supervisor_contact', label: 'Their email or phone (optional)',
+      { name: 'supervisor', label: 'Your supervisor there', required: true, value: last.supervisor },
+      { name: 'supervisor_contact', label: 'Their email or phone (optional)', value: last.supervisor_contact,
         hint: 'You send them a link; they confirm your hours with one tap, with no account. With them now? Leave it blank: they scan a code on your phone.' },
     ],
     onSubmit: async (body) => {
@@ -44,12 +56,16 @@ export function newView() {
   // or the link to send them (human's walk, 12-20 13:32).
   const contact = form.querySelector('[name=supervisor_contact]');
   const btn = form.querySelector('button[type=submit]');
-  contact.addEventListener('input', () => {
+  const say = () => {
     btn.textContent = contact.value.trim() ? 'Save, then send the link' : 'Save, then show the code';
-  });
+  };
+  contact.addEventListener('input', say);
+  say();
   const root = el('<div class="stack"></div>');
   root.append(el(`<div class="card stack"><p style="margin:0">Logged hours go on your record, My service, for
-    whoever must accept them, and are on no public page.</p></div>`),
+    whoever must accept them, and are on no public page.</p>
+    <p class="small muted" style="margin:0">Already signed on paper? Keep that sheet for your school. Here,
+    hours read confirmed once your supervisor taps Confirm on their phone.</p></div>`),
     form);
   mount(root);
 }
@@ -83,6 +99,7 @@ export async function sendView(id) {
     <button class="act block" data-share>Share</button>
     <input class="link" readonly aria-label="The link" value="${esc(link)}">
     <button class="act ghost block" data-copy>Copy</button>
+    ${againLink(h)}
     <a class="act ghost block" href="#/me">Done</a></div></div>`);
   // No contact given: she stands beside them, so the code comes first, open.
   if (!h.confirmed) root[contact ? 'append' : 'prepend'](codeCard(h, !contact));

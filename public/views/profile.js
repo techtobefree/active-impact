@@ -9,7 +9,7 @@ import { ensureSession, refresh, refreshMe } from '../app.js';
 import { nameFirst } from '../name.js';
 import { accountCard } from './auth.js';
 import { myRecords } from './records.js';
-import { dayOf, deleteHours } from './hours.js';
+import { againLink, dayOf, deleteHours } from './hours.js';
 import { activityFeed, upcomingSection, followTabs, followButton } from './social.js';
 import { offersSection } from './catalog.js';
 
@@ -205,11 +205,12 @@ function hoursCard(h, sample) {
     <div class="small">${esc(status)}</div></div>`);
   if (!sample) {
     const row = el('<div class="row screen-only" style="margin-top:.3rem"></div>');
-    if (!c) row.append(el(`<a class="act grow" href="#/hours/${esc(h.id)}">Send the link</a>`));
     const del = el('<button class="act del">Delete</button>');
     del.onclick = () => deleteHours(h).catch(toastErr);
-    row.append(del);
+    // Confirmed, the next shift's button stands where the link to send did; till then, under it.
+    row.append(el(c ? againLink(h) : `<a class="act grow" href="#/hours/${esc(h.id)}">Send the link</a>`), del);
     card.append(row);
+    if (!c) card.append(el(`<div class="screen-only" style="margin-top:.3rem">${againLink(h)}</div>`));
   }
   return card;
 }

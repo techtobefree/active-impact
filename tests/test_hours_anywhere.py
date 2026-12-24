@@ -459,3 +459,64 @@ def test_a_confirmed_shift_has_a_way_off_her_record_that_asks_once(live_server, 
     card.get_by_role("button", name="Delete").click()
     expect(phone.locator("#view")).to_contain_text("Your hours show here")
     assert maya.get("/api/me/hours").json() == []
+
+
+def test_a_weekly_shift_is_logged_again_with_only_the_date_and_hours(live_server, phone):
+    """Human's walk as a student with a signed paper log (12-24): every entry was typed from a
+    blank form, a weekly library volunteer retyping the library, the work and the librarian for
+    each date, and nothing said the paper signature does not carry over until the record printed
+    "Not yet confirmed"."""
+    from playwright.sync_api import expect
+
+    signed = ("Already signed on paper? Keep that sheet for your school. Here, hours read "
+              "confirmed once your supervisor taps Confirm on their phone.")
+    maya, _me = _phone_guest(phone)
+    choose_name(phone, "Maya Torres")
+    phone.goto("/community-service-hours/")
+    expect(phone.locator("body")).to_contain_text(signed)
+    phone.get_by_role("link", name="Log hours").click()
+    expect(phone.locator("#view")).to_contain_text(signed)
+
+    phone.get_by_label("Where you served").fill(LIBRARY)
+    phone.get_by_label("What you did").fill(SHELVED)
+    phone.get_by_label("Reflection").fill(REFLECTION)
+    phone.get_by_label("Date").fill((date.today() - timedelta(days=7)).isoformat())
+    phone.get_by_label("Hours").fill("3")
+    phone.get_by_label("Your supervisor there").fill("Linda Diaz")
+    phone.get_by_label("Their email or phone").fill("ldiaz@slcpl.org")
+    phone.get_by_role("button", name="Save, then send the link").click()
+    expect(phone).to_have_url(re.compile(r"#/hours/\d+$"))
+
+    def again_form():
+        """Who and where as the last one; the date today's, and the hours and reflection, each
+        shift's own, left to type."""
+        expect(phone).to_have_url(re.compile(r"#/hours/new/\d+$"))
+        for label, value in (("Where you served", LIBRARY), ("What you did", SHELVED),
+                             ("Your supervisor there", "Linda Diaz"),
+                             ("Their email or phone", "ldiaz@slcpl.org"), ("Reflection", ""),
+                             ("Hours", ""), ("Date", date.today().isoformat())):
+            expect(phone.get_by_label(label)).to_have_value(value)
+        expect(phone.get_by_role("button", name="Save, then send the link")).to_be_visible()
+
+    phone.get_by_role("link", name="Log another shift").click()
+    again_form()
+    phone.get_by_label("Hours").fill("2")
+    phone.get_by_role("button", name="Save, then send the link").click()
+    expect(phone).to_have_url(re.compile(r"#/hours/\d+$"))
+    both = maya.get("/api/me/hours").json()
+    assert [(h["minutes"], h["organization"], h["what"], h["supervisor"], h["supervisor_contact"],
+             h["reflection"]) for h in both] == [
+        (120, LIBRARY, SHELVED, "Linda Diaz", "ldiaz@slcpl.org", None),
+        (180, LIBRARY, SHELVED, "Linda Diaz", "ldiaz@slcpl.org", REFLECTION)]
+
+    # A week on, from the record: each entry offers the same, and none of it prints.
+    phone.goto("/#/me")
+    cards = phone.locator("#view .service .card")
+    expect(cards).to_have_count(2)
+    cards.nth(1).get_by_role("link", name="Log another shift").click()
+    expect(phone).to_have_url(re.compile(rf"#/hours/new/{both[1]['id']}$"))
+    again_form()
+    phone.goto("/#/me")
+    expect(cards).to_have_count(2)
+    phone.emulate_media(media="print")
+    assert "another shift" not in phone.locator("body").inner_text()
