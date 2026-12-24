@@ -178,7 +178,8 @@ export async function confirmView(token) {
 
 // Taking back an entry, from My service: confirmed or not, the link then finds nothing.
 export async function deleteHours(h) {
-  if (!window.confirm('Delete these hours? Their link stops working.')) return;
+  const lost = h.confirmed ? `${h.confirmed.name}'s confirmation goes with them.` : 'Their link stops working.';
+  if (!window.confirm(`Delete these hours? ${lost}`)) return;
   await api('/hours/' + h.id, { method: 'DELETE' });
   refresh();
 }

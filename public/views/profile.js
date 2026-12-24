@@ -188,8 +188,8 @@ function serviceCard({ event, leaders, checkIns }, myId, sample) {
 // for a school that takes hours only with one, the time, and who
 // confirmed it with their title and phone, for whoever accepts the hours to check with them,
 // and the hours as they confirmed them, beside the person's own where those differ; until then
-// whom it waits on and, on the screen alone, the ways to send them the link or take the entry
-// back. A sample's has no links to follow.
+// whom it waits on and the way to send them the link. Confirmed or not, the person can take the
+// entry back (screen alone). A sample's has no links to follow.
 function hoursCard(h, sample) {
   const c = h.confirmed;
   const status = c ? `✓ Confirmed by ${[c.name, c.title, c.organization, fmtPhone(c.phone)].join(', ')}, on ${fmtDate(c.at)}`
@@ -203,8 +203,9 @@ function hoursCard(h, sample) {
       ? `<div class="small" style="white-space:pre-wrap">Reflection: ${esc(h.reflection)}</div>` : ''}
     <div class="small"><strong>${esc(served)} of service</strong>${esc(logged)}</div>
     <div class="small">${esc(status)}</div></div>`);
-  if (!c && !sample) {
-    const row = el(`<div class="row screen-only" style="margin-top:.3rem"><a class="act grow" href="#/hours/${esc(h.id)}">Send the link</a></div>`);
+  if (!sample) {
+    const row = el('<div class="row screen-only" style="margin-top:.3rem"></div>');
+    if (!c) row.append(el(`<a class="act grow" href="#/hours/${esc(h.id)}">Send the link</a>`));
     const del = el('<button class="act del">Delete</button>');
     del.onclick = () => deleteHours(h).catch(toastErr);
     row.append(del);
@@ -472,7 +473,8 @@ function realMe(me) {
     await refreshMe();
     location.hash = '#/login';
   };
-  actions.append(out);
+  actions.append(out, el('<p class="small muted center">To have your account removed, write to '
+    + '<a href="mailto:hello@sidekick.center">hello@sidekick.center</a> from your account’s email.</p>'));
 
   const root = el('<div class="stack"></div>');
   root.append(summary, myServiceSection(me), followTabs(me), editCard, actions, myLogSection(), aboutLine());

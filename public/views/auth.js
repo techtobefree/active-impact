@@ -27,7 +27,8 @@ const displayField = () => {
   const me = currentUser();
   return {
     name: 'display_name', label: 'Your name (optional)', placeholder: 'The name people know you by',
-    hint: me && me.display_name ? `Leave it blank to keep ${me.display_name}.` : 'Leave it blank to keep the name you have.',
+    hint: 'Your name is on your public page, which anyone can open. '
+      + (me && me.display_name ? `Leave it blank to keep ${me.display_name}.` : 'Leave it blank to keep the name you have.'),
     validate: nameProblem,
   };
 };

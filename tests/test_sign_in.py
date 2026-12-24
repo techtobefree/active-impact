@@ -96,6 +96,21 @@ def test_me_has_a_sign_in_that_reads_as_signing_in(register, phone):
     expect(phone.get_by_text("ken_me@test.local")).to_be_visible()
 
 
+def test_sign_up_says_the_name_is_public_and_an_account_how_to_be_removed(phone):
+    """Human's walk as Priya, a student who wants out (12-24): sign-up never said the page her
+    name heads is one anyone can open, and nothing said how to have an account removed."""
+    from playwright.sync_api import expect
+
+    _open_me(phone)
+    form = phone.locator("form", has=phone.locator("[name=password]"))
+    expect(form).to_contain_text("Your name is on your public page, which anyone can open.")
+    form.locator("[name=email]").fill("priya@test.local")
+    form.locator("[name=password]").fill("right-pass")
+    form.get_by_role("button", name="Create account").click()
+    expect(phone.locator("#view")).to_contain_text(
+        "To have your account removed, write to hello@sidekick.center from your account’s email.")
+
+
 def test_create_account_with_an_email_that_has_one_says_to_sign_in(register, phone):
     from playwright.sync_api import expect
 

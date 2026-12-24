@@ -435,3 +435,27 @@ def test_kenzie_confirmed_on_the_spot_her_bell_rings_and_her_reflection_prints(l
     lines = [ln.strip() for ln in phone.locator("body").inner_text().splitlines() if ln.strip()]
     at = lines.index("Sorted cans and stocked shelves")
     assert lines[at + 1] == "Reflection: " + REFLECTION, lines
+
+
+def test_a_confirmed_shift_has_a_way_off_her_record_that_asks_once(live_server, phone):
+    """Human's walk as Priya, a student who wants out (12-24): a confirmed library shift had no
+    button at all, so a wrong or unwanted one printed for good."""
+    from playwright.sync_api import expect
+
+    maya, _me = _phone_guest(phone)
+    entry = _logged(maya).json()
+    assert TestClient(app).post(f"/api/hours/confirm/{entry['confirm_token']}", json=LINDA).status_code == 200
+    phone.goto("/#/me")
+    card = _service_card(phone)
+    expect(card).to_contain_text("✓ Confirmed by Linda Diaz")
+
+    asked = []
+    phone.once("dialog", lambda d: (asked.append(d.message), d.dismiss()))
+    card.get_by_role("button", name="Delete").click()
+    assert asked == ["Delete these hours? Linda Diaz's confirmation goes with them."]
+    assert len(maya.get("/api/me/hours").json()) == 1
+
+    phone.once("dialog", lambda d: d.accept())
+    card.get_by_role("button", name="Delete").click()
+    expect(phone.locator("#view")).to_contain_text("Your hours show here")
+    assert maya.get("/api/me/hours").json() == []
