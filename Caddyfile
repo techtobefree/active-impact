@@ -6,6 +6,12 @@
 	# so a search engine holds one home page and a sign-in belongs to one origin.
 	@www header_regexp www Host ^www\.(.+)$
 	redir @www https://{re.www.1}{uri} 308
+	# The most a request's body may be: a photo at the app's 10 MB cap (app/images.py) is 14 MB
+	# as base64 in its JSON. The app reads a body whole before it checks anyone, so without this one
+	# request could fill the box's memory, every site on it with it.
+	request_body {
+		max_size 15MB
+	}
 	encode zstd gzip
 	reverse_proxy active-impact-app:8000
 }
