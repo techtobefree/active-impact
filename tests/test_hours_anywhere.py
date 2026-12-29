@@ -208,12 +208,17 @@ def test_maya_logs_on_my_service_sends_the_link_and_linda_confirms_on_her_phone(
         expect(view).to_contain_text(SHELVED)
         expect(linda.get_by_label("Your name")).to_have_value("Linda Diaz")
         expect(linda.get_by_label("Organization")).to_have_value(LIBRARY)
+        # They did not choose us: what to do if it is wrong, and who is asking, at the foot.
+        foot = linda.locator("#view > .stack > :last-child")
+        expect(foot).to_contain_text("Not right? Tell Maya Torres.")
+        expect(foot.get_by_role("link", name="hello@sidekick.center")).to_be_visible()
         linda.get_by_label("Your title").fill("Youth Services Librarian")
         linda.get_by_label("Your phone").fill("801-555-0134")
         linda.get_by_role("button", name="✓ Confirm these hours").click()
         expect(view).to_contain_text("You confirmed 3h 30m. Thank you, Linda Diaz.")
         # Met the app: a way to post the library's own next project.
         expect(linda.get_by_role("link", name="Post a project")).to_have_attribute("href", "#/projects/new")
+        expect(foot).to_contain_text("Not right? Tell Maya Torres.")  # still under it
 
     phone.goto("/#/")
     phone.goto("/#/me")

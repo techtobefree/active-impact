@@ -3,7 +3,7 @@
 // to show them, and #/confirm/:token is the page that supervisor opens, on their phone, with no
 // account.
 import { api, apiBlobURL } from '../api.js';
-import { el, esc, mount, addForm, spinner, fmtDate, fmtDuration, fmtPhone, emptyState, errMessage } from '../ui.js';
+import { aboutLine, el, esc, mount, addForm, spinner, fmtDate, fmtDuration, fmtPhone, emptyState, errMessage } from '../ui.js';
 import { refresh } from '../app.js';
 import { nameFirst } from '../name.js';
 
@@ -152,12 +152,16 @@ export async function confirmView(token) {
   const card = el(`<div class="card stack"><h2 style="margin:0">Confirm service hours</h2>
     <p style="margin:0">${esc(what)}</p><p class="muted" style="margin:0;white-space:pre-wrap">${esc(h.what)}</p></div>`);
   root.append(card);
+  // Whoever opens it did not choose us: what to do if it is wrong, and who is asking.
+  const foot = el('<div></div>');
+  if (!h.mine) foot.append(el(`<p class="small muted center">Not right? Tell ${esc(h.person.display_name)}.</p>`));
+  foot.append(aboutLine());
   const post = () => el(`<div class="card stack"><p style="margin:0">Active Impact is where a service project is posted
     and its hours are kept.</p><a class="act block" href="#/projects/new">Post a project</a></div>`);
   // The hours she confirmed, which may not be those logged above them.
   const done = (c) => {
     card.append(el(`<p style="margin:0"><strong>You confirmed ${esc(fmtDuration(c.minutes))}. Thank you, ${esc(c.name)}.</strong></p>`));
-    root.append(post());
+    foot.before(post());
   };
   if (h.confirmed) {
     const c = h.confirmed;
@@ -190,6 +194,7 @@ export async function confirmView(token) {
       },
     }), card.nextSibling);
   }
+  root.append(foot);
   mount(root);
 }
 
