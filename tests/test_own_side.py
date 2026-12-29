@@ -363,6 +363,18 @@ def test_the_post_form_says_who_sees_a_need_the_pickup_day_and_what_quantity_cou
     placeholder = phone.get_by_label("Description").get_attribute("placeholder")
     assert "contact" not in placeholder.lower() and placeholder, placeholder
     expect(phone.get_by_label("Quantity (optional)")).to_have_count(0)
+    # Tokens cannot shovel a walk: the example asks for what they can get, and someone who
+    # needs hands is sent to a service project, whose form says who sees where it is.
+    expect(phone.get_by_label("Title")).to_have_attribute("placeholder", "Need groceries this week")
+    hands = ("Need people to come and help (snow, a move)? Post a service project with a day and "
+             "place, so they can say they're coming.")
+    expect(phone.locator("#view")).to_contain_text(hands)
+    phone.get_by_role("button", name="🎁 Offer").click()
+    expect(phone.get_by_role("link", name="Post a service project")).to_have_count(0)
+    phone.get_by_role("button", name="🙏 Need").click()
+    phone.get_by_role("link", name="Post a service project").click()
+    expect(phone).to_have_url(re.compile(r"#/projects/new$"))
+    expect(phone.locator("#view")).to_contain_text("Anyone can see this, even a home address.")
 
 
 def test_the_edit_form_says_what_quantity_counts_too(register, phone):

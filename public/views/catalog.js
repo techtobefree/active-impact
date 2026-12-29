@@ -198,11 +198,15 @@ export async function newView() {
   toggle.append(offerBtn, needBtn);
 
   const helper = el('<p class="muted small"></p>');
+  // Tokens cannot shovel a walk: what needs hands is a service project (D8).
+  const hands = el('<p class="small">Need people to come and help (snow, a move)? '
+    + '<a href="#/projects/new">Post a service project</a> with a day and place, so they can say they\'re coming.</p>');
   const formBox = el('<div></div>');
 
   function buildForm() {
     pressed(offerBtn, kind === 'offer');
     pressed(needBtn, kind === 'need');
+    hands.classList.toggle('hidden', kind !== 'need');
     // A need, before it is posted: who sees it and under what name (the one the app shows
     // now; a guest not yet asked is asked at Post, nameFirst), and how people give to it.
     const me = currentUser();
@@ -219,7 +223,7 @@ export async function newView() {
     const fields = [
       {
         name: 'title', label: 'Title', required: true, value: keep('title'),
-        placeholder: kind === 'offer' ? 'Homemade sourdough loaf' : 'Need a ride to the food bank',
+        placeholder: kind === 'offer' ? 'Homemade sourdough loaf' : 'Need groceries this week',
       },
       {
         name: 'description', label: 'Description', type: 'textarea', rows: 5, value: keep('description'),
@@ -256,7 +260,7 @@ export async function newView() {
   buildForm();
 
   const wrap = el('<div class="stack"></div>');
-  wrap.append(intro, toggle, helper, formBox);
+  wrap.append(intro, toggle, helper, hands, formBox);
   mount(wrap);
 }
 

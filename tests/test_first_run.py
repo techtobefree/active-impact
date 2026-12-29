@@ -68,6 +68,12 @@ def test_a_first_visit_before_any_project_says_what_the_app_does(phone):
                  "hours on a record they can print, with hours they serve elsewhere, confirmed by a supervisor's tap.",
                  "No upcoming projects yet. Post one."]:
         expect(empty).to_contain_text(says)
+    # Someone with snow to clear does not call herself an organizer.
+    expect(empty).to_contain_text("Need people to come and help you (snow, a move)? Post a service project.")
+    empty.get_by_role("link", name="Post a service project").click()
+    expect(phone).to_have_url(re.compile(r"#/projects/new$"))
+    phone.go_back()
+
     log = empty.get_by_role("link", name="Log those hours")
     expect(empty).to_contain_text("Served somewhere already? Log those hours.")
     log.click()

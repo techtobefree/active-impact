@@ -403,6 +403,7 @@ export async function listView() {
     and place. Volunteers RSVP, check in at the site by QR code, and get their hours on a record
     they can print, with hours they serve elsewhere, confirmed by a supervisor's tap.
     <a href="#/me/sample">See a sample record</a></p><p>${esc(emptyMsg())}</p>
+    <p>Need people to come and help you (snow, a move)? <a href="#/projects/new">Post a service project</a>.</p>
     <p>Served somewhere already? <a href="#/hours/new">Log those hours</a>.</p>
     <p class="small"><a href="/community-service-hours/">Community service hours log</a></p>
     <p class="small"><a href="/volunteer-sign-in-sheet/">Volunteer sign-in sheet</a></p></div>`);
@@ -579,7 +580,7 @@ export async function newView() {
       { name: 'title', label: 'Title', required: true },
       { name: 'description', label: 'Description', type: 'textarea', placeholder: 'What are you doing, and what should volunteers bring?' },
       ...agesFields(),
-      { name: 'location_text', label: 'Location', required: true, placeholder: 'Where to meet', suggest: suggestLocations, hint: 'The first event is created here. You can add more events later.' },
+      { name: 'location_text', label: 'Location', required: true, placeholder: 'Where to meet', suggest: suggestLocations, hint: 'Anyone can see this, even a home address. The first event is created here. You can add more events later.' },
       { name: 'starts_at', label: 'Starts at', type: 'datetime-local', required: true, hint: 'When the first event begins.',
         validate: pastStart },
       hoursField(120),
