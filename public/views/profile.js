@@ -320,6 +320,8 @@ export async function userView(id) {
     empty: isMe ? 'No posts, sign-ups or check-ins yet. Hours logged for service elsewhere are only on your record, in Me.'
       : `Nothing from ${user.display_name} yet.`,
   }));
+  // A printed record sends an adviser here to check it: who is asking, and whom to write to.
+  root.append(aboutLine());
   mount(root);
 }
 

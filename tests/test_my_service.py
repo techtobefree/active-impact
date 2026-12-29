@@ -394,6 +394,8 @@ def test_a_stranger_reads_her_hours_and_projects_on_her_page_and_no_tokens(regis
         expect(view).not_to_contain_text("🪙")
         expect(view).not_to_contain_text("earn")
         expect(page.get_by_role("button", name="Tip tokens")).to_be_visible()
+        # The adviser did not choose us: who is asking, and whom to write to, at the foot.
+        expect(view.get_by_role("link", name="hello@sidekick.center")).to_be_visible()
         adviser.close()
 
 
