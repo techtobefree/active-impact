@@ -1,5 +1,8 @@
 # Active Impact
 
+Live at **https://sidekick.center**, free. An organizer posts a project and sees who can come; a
+volunteer checks in by QR and keeps a record of verified hours to print.
+
 A service-project non-profit platform. Local **impact projects** meet volunteers;
 a QR check-in signs the project's waiver and records time; volunteers earn
 **impact tokens** (1 per hour) tracked in a Postgres ledger; a **catalog** matches
