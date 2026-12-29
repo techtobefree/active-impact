@@ -1,5 +1,5 @@
 """logged_hours.confirmed_minutes: the hours the supervisor confirmed, which may be fewer or more
-than the person logged (human's walk as Linda, 12-20: confirm or silence were her only answers)
+than the person logged: with only confirm or silence, a supervisor who saw fewer had no answer.
 
 The person's own number stays in minutes, as they typed it; NULL until confirmed. A row
 confirmed before this is backfilled with its logged minutes, the only number it was confirmed as.

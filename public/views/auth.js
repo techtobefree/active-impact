@@ -108,7 +108,7 @@ export function accountCard({ start = 'create', onSuccess } = {}) {
       el(`<p class="muted" style="margin:0">${esc(line)}</p>`),
       swap,
       convertForm({ mode, onSuccess }),
-      // A parent beside a teenager about to sign up (human, 12-24).
+      // A parent beside a teenager about to sign up.
       mode === 'create' ? el('<p class="small center"><a href="/for-parents/">What parents should know</a></p>') : '',
     );
   };

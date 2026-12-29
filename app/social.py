@@ -2,8 +2,8 @@
 
 Person -> person. Following decides whose activity reaches my feed and my
 notifications and nothing else; blocking is a one-way visibility mute that
-deliberately LEAVES the follow in place (S4), because the founder asked for a
-blocked person to stay a follower and be unblockable.
+deliberately LEAVES the follow in place (S4): a blocked person stays a follower
+and can be unblocked.
 
 Every activity read here goes through ``app/activity.py``, which owns the single
 visibility rule. Notifications are derived from a watermark, so there is no
@@ -159,7 +159,7 @@ def following(
 @router.post("/users/{user_id}/block")
 def block(user_id: int, user: dict = Depends(current_user)):
     """Stop this person seeing what I do. Their follow is deliberately untouched
-    (S4/S-I3): the founder's ask was that they remain a follower."""
+    (S4/S-I3): they remain a follower."""
     _require_user(user_id)
     if user_id == user["id"]:
         raise api_error(409, "cannot_block_self")
@@ -202,8 +202,7 @@ def user_activity(
 def user_upcoming(user_id: int, user: dict = Depends(current_user)):
     """What this person is doing now and next — their CURRENT status.
 
-    Sits above their history on their page (the founder: "that\'s the current
-    information, so that should be the next thing that I see"). An event they are
+    Sits above their history on their page: it is current, so it is read first. An event they are
     checked into right now comes with ``is_here_now``; the rest are what they have
     said they are going to, soonest first. Over events drop off by themselves.
 

@@ -272,9 +272,9 @@ def test_my_service_prints_as_the_record_the_name_and_every_event_and_nothing_el
 
     # As it prints, on a letter page's printable area: his name, My service, each of the four
     # events with its date and place, in and out, hours (no tokens: the reader does not know the
-    # coin, human 12-20), the leader whose scan verified them and when, and who organized it;
+    # coin), the leader whose scan verified them and when, and who organized it;
     # then lines for a leader to sign, as a court's or a school's form asks, his page's address,
-    # open to anyone, to check the paper against (human's student walk 12-19), and where it comes
+    # open to anyone, to check the paper against, and where it comes
     # from (tests/test_event_side.py); nothing else of the app.
     phone.set_viewport_size({"width": round(7.3 * INCH), "height": round(9.8 * INCH)})
     phone.emulate_media(media="print")

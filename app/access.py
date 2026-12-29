@@ -7,7 +7,7 @@ deploy), turns over at midnight UTC and keeps DAYS_KEPT days; unset (dev, tests)
 Left out: the container's health check, every 30 s. A path's secret, a supervisor's confirm link, a
 person's or an event's check-in code, is logged as its route names it (/api/hours/confirm/{token}).
 The size is '-': a line is written as its answer starts, a page's stream's answer never ending.
-A crash is a 500 line with its traceback under it (owners/impact's daily CHECK reads for it)."""
+A crash is a 500 line with its traceback under it (a daily check reads for it)."""
 from __future__ import annotations
 
 import logging

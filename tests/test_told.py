@@ -1,6 +1,6 @@
 """Whoever said they are coming is told when the event moves or is called off (S20).
 
-Without it a student who needs the hours turns up to nobody (human, 12-24). The news is
+Without it a student who needs the hours turns up to nobody. The news is
 in the bell and on the phone: a changed time or place as "moved", a close before the
 start as "called off", which the event then says of itself. Only what happened after
 their RSVP is news to them, and the project's organizers, who make the change, are told

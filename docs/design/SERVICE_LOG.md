@@ -6,9 +6,9 @@
 > account later — with all your history intact. Everything already built (projects,
 > events, check-in, tokens, catalog, wallet) stays exactly as-is, one layer down.
 >
-> This doc is decision-complete and written to hand off to an implementing agent.
+> This doc is decision-complete and written to hand off to whoever builds it.
 > Read alongside DOMAIN.md, API.md, FRONTEND.md, and `app/auth.py` / `app/images.py`
-> (the integration points). Follow docs/framework/MIN.md: docs → TDD → verify → lean.
+> (the integration points).
 
 > **STATUS — the BACKEND is IMPLEMENTED (2026-07).** §4 identity, §5 domain model,
 > §6 API, §8 photos, and §9 moderation are shipped and green:
@@ -23,8 +23,8 @@
 >   records + validation + rate-limit, feed scope/hidden, cheer toggle, report
 >   auto-hide, author-only delete).
 >
-> ⚠ **SUPERSEDED IN PART (2026-08) — see [FEED.md](./FEED.md).** The founder
-> reversed §3's first non-goal: a service record now **belongs to an event**
+> ⚠ **SUPERSEDED IN PART (2026-08) — see [FEED.md](./FEED.md).** §3's first
+> non-goal is reversed: a service record now **belongs to an event**
 > (`service_records.event_id`, auto-matched by check-in / RSVP / GPS+time), the
 > standalone record feed is **gone** as a screen, and home is the projects feed
 > with each event's latest photos on the project card. Everything else in this
@@ -62,7 +62,7 @@ ledger — it is a **separate log** (see Non-goals).
 
 ---
 
-## 2. Decisions (locked with the founder) + rationale
+## 2. Decisions (locked) + rationale
 
 | # | Decision | Rationale |
 |---|---|---|
@@ -71,7 +71,7 @@ ledger — it is a **separate log** (see Non-goals).
 | D3 | **Auto handle + avatar, zero input.** A guest is instantly given a friendly `display_name` (e.g. "Kind Otter") + the existing deterministic-color avatar. Renameable anytime. Carries over on conversion. | Maximum friction reduction — "go straight to logging." |
 | D4 | **Capture = photo + caption.** Date auto-set. Photo is the star of the card; caption is the "what did you do?". No hours/location/category for MVP. | "Take a picture right there"; post in seconds. |
 | D5 | **Feed = browse + one "cheer" reaction.** A single 🙌 per person per record, with a count. **No comments** (yet). | Social warmth with near-zero moderation/scope cost. |
-| D6 | **Feed is HOME + always-present "Log" button.** The service feed is the landing screen; Projects / Catalog / Wallet demote to secondary nav. One cohesive app. ~~New users are dropped straight into the Log screen on first run.~~ **Stale (2026-12-08, F6):** the founder's "One feed" (intent.md, 2026-08-01) folded this feed into the projects feed, so a first visit to the bare address opens **Home**, that one feed, like any other visit; the ＋ Log button is there for whoever wants it. Sent to Log, all five newcomers of the simulation's run 1 hunted for Home, and its photo target asked for their location the moment it opened. A link still opens what it names. | This layer is the primary UI for everyone. |
+| D6 | **Feed is HOME + always-present "Log" button.** The service feed is the landing screen; Projects / Catalog / Wallet demote to secondary nav. One cohesive app. ~~New users are dropped straight into the Log screen on first run.~~ **Stale (2026-12-08, F6):** "One feed" (FEED.md, 2026-08-01) folded this feed into the projects feed, so a first visit to the bare address opens **Home**, that one feed, like any other visit; the ＋ Log button is there for whoever wants it. Sent to Log, all five newcomers of the simulation's run 1 hunted for Home, and its photo target asked for their location the moment it opened. A link still opens what it names. | This layer is the primary UI for everyone. |
 | D7 | **Convert = attach-or-merge.** New email → attach email+password to the guest (becomes real). Email already exists → **merge**: verify the existing account's password, re-point the guest's records to it, retire the guest. | "All that data gets associated with their email"; never lose logs; secure (proves ownership). |
 
 ### Smaller calls (flagged; adjustable — see §11)
@@ -303,9 +303,9 @@ Public UGC from anonymous accounts needs a floor of safety:
 
 ---
 
-## 11. Detail decisions — CONFIRMED (founder accepted the defaults)
+## 11. Detail decisions — CONFIRMED (the defaults accepted)
 
-The founder reviewed and accepted the proposed defaults as-written; these are now
+The proposed defaults were accepted as written; these are now
 locked, not open. Recorded here so the implementing pass treats them as decisions:
 1. **Photo required** on every record (C2). No text-only logs in MVP.
 2. **All records public** (C1). No per-record private toggle in MVP (future).

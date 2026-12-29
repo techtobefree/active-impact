@@ -26,7 +26,7 @@ function priceEl(item) {
   return el('<span class="pill amber">need</span>');
 }
 
-// How many are left to claim, as a neighbor reads it (human's walk as Rosa, 12-20: "×6" said nothing).
+// How many are left to claim, as a neighbor reads it ("×6" said nothing).
 function quantityTag(item) {
   return item.quantity != null ? el(`<span class="tag">${esc(`${item.quantity} left`)}</span>`) : null;
 }
@@ -299,7 +299,7 @@ export async function detailView(id) {
   // Her first claimers are her own people: the shop's page, her church group, the neighbors.
   if (detail.status === 'active') head.append(shareButton(detail.title, location.origin + '/#/catalog/' + id, 'act block'));
   // A guest who posted it, told as it posts that only this phone can edit or close it (Rosa's
-  // shop's tablet, then her phone at home: human's walk, 12-20).
+  // shop's tablet, then her phone at home).
   if (isPoster) head.append(keptHere('Only this phone or browser can edit or close this listing.'));
   wrap.append(head);
 
@@ -463,7 +463,7 @@ function offerViewerCard(id, detail) {
   const price = free ? '' : ` for ${detail.price_tokens} 🪙`;
   const label = again ? `Claim another${price}` : `Claim${free ? ' (free)' : price}`;
   // Claimed already, a second is not what the screen asks of her next: one loaf of six, for six
-  // families (human's walk, 12-20). Claim another stays, as plain as Share.
+  // families. Claim another stays, as plain as Share.
   const claim = el(`<button class="act${again ? '' : ' primary'} block">${esc(label)}</button>`);
   claim.onclick = async () => {
     if (!(await nameFirst())) return;

@@ -72,7 +72,7 @@ def test_maya_logs_hours_and_her_supervisor_confirms_them_with_a_tap_and_no_acco
 
 
 def test_linda_confirms_the_hours_she_saw_when_maya_logged_more(register):
-    """Human's walk as Linda (12-20): Maya wrote 3h for 2h, and Linda's only answers were
+    """Maya wrote 3h for 2h, and Linda's only answers were
     confirm or silence. She confirms the hours she saw; Maya's own number is kept beside it."""
     maya, _me, _ = register("maya", display_name="Maya Torres")
     entry = _logged(maya).json()
@@ -239,8 +239,8 @@ PANTRY = "Westside Food Pantry"
 
 
 def test_jess_logs_pantry_hours_linda_confirms_two_of_three_and_the_paper_holds(register, live_server, phone):
-    """Human's walk as Jess, a student whose adviser counts hours, and Linda, the pantry's
-    coordinator (12-20). Me says before any entry that hours served elsewhere go there too; a
+    """Jess, a student whose adviser counts hours, and Linda, the pantry's
+    coordinator. Me says before any entry that hours served elsewhere go there too; a
     phone typed as bare digits reads as a phone; Linda confirms the hours she saw, two of the
     three Jess wrote; and the paper asks no signature under Linda's confirmation and points to
     no page for hours that are on none, until an event's hours are on it too."""
@@ -269,7 +269,7 @@ def test_jess_logs_pantry_hours_linda_confirms_two_of_three_and_the_paper_holds(
         phone.emulate_media(media="screen")
         return lines
 
-    # A school that wants a signature has where to get one, before any tap too (human, 12-24).
+    # A school that wants a signature has where to get one, before any tap too.
     sign = f"For Linda Park at {PANTRY} to sign:"
     phone.goto("/#/me")
     expect(phone.locator("#view .service .card")).to_have_count(1)
@@ -316,7 +316,7 @@ def test_jess_logs_pantry_hours_linda_confirms_two_of_three_and_the_paper_holds(
     expect(phone.locator("#view .service .card")).to_have_count(2)
     lines = printed()
     assert [ln for ln in lines if "to sign" in ln] == [sign], lines   # Rosa's event is verified
-    # Served both ways, the one total first: the number a school's form counts (human, 12-24).
+    # Served both ways, the one total first: the number a school's form counts.
     assert lines[2] == "⏱ 5h 2m served in all", lines
     assert lines[3].startswith("⏱ 3h 2m served at events, 3h 2m of it verified by a leader's scan"), lines
     assert lines[4].startswith("⏱ 2h served elsewhere, 2h of it confirmed by a supervisor"), lines
@@ -327,8 +327,8 @@ def test_jess_logs_pantry_hours_linda_confirms_two_of_three_and_the_paper_holds(
                        "confirms them: their name and phone are above, to call."), tail
 
 
-# ---- what students who must prove hours complain of (human's walk as a junior with NHS hours,
-# ---- 12-20 12:30): confirmed on the spot, room for a reflection, and told when it is confirmed
+# ---- what students who must prove hours complain of (a junior with NHS hours):
+# ---- confirmed on the spot, room for a reflection, and told when it is confirmed
 
 REFLECTION = "I learned how much a pantry runs on people who show up every week."
 
@@ -408,7 +408,7 @@ def test_kenzie_confirmed_on_the_spot_her_bell_rings_and_her_reflection_prints(l
     phone.get_by_label("Reflection").fill(REFLECTION)
     phone.get_by_label("Hours").fill("2")
     phone.get_by_label("Your supervisor there").fill("Dana Cole")
-    # Her contact blank, as Dana is beside her: the button says the code (human's walk, 12-20 13:32).
+    # Her contact blank, as Dana is beside her: the button says the code.
     contact = phone.get_by_label("Their email or phone")
     contact.fill("dana@")
     expect(phone.get_by_role("button", name="Save, then send the link")).to_be_visible()
@@ -452,7 +452,7 @@ def test_kenzie_confirmed_on_the_spot_her_bell_rings_and_her_reflection_prints(l
 
 
 def test_a_confirmed_shift_has_a_way_off_her_record_that_asks_once(live_server, phone):
-    """Human's walk as Priya, a student who wants out (12-24): a confirmed library shift had no
+    """Priya, a student who wants out: a confirmed library shift had no
     button at all, so a wrong or unwanted one printed for good."""
     from playwright.sync_api import expect
 
@@ -476,7 +476,7 @@ def test_a_confirmed_shift_has_a_way_off_her_record_that_asks_once(live_server, 
 
 
 def test_a_weekly_shift_is_logged_again_with_only_the_date_and_hours(live_server, phone):
-    """Human's walk as a student with a signed paper log (12-24): every entry was typed from a
+    """A student with a signed paper log: every entry was typed from a
     blank form, a weekly library volunteer retyping the library, the work and the librarian for
     each date, and nothing said the paper signature does not carry over until the record printed
     "Not yet confirmed"."""

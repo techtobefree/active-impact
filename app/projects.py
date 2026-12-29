@@ -226,8 +226,8 @@ class Agreement(BaseModel):
 def agreed_waiver_id(event: dict, agreement: Agreement | None) -> int:
     """The gate of every check-in: the event's button, its code, a person's code.
 
-    A check-in is the person's own signature, made at the event (docs/intent.md:
-    "scan the QR code hit I agree ... that'll be your signature"). So it is refused
+    A check-in is the person's own signature, made at the event:
+    scanning the code and tapping I agree signs the waiver. So it is refused
     once the event is over, before check-in opens (serializers.checkin_opens_at),
     without the waiver they agreed to, and when that waiver is no longer the
     project's. Returns its id, which the participation pins (I6). ``event`` is an

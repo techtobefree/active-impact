@@ -1,4 +1,4 @@
-"""A guest merges into the account it turns out to be (intent.md, One feed;
+"""A guest merges into the account it turns out to be (FEED.md;
 docs/issues/GUEST_MERGE_FK.md).
 
 Built from the schema, not from a list: every column whose foreign key points at

@@ -11,7 +11,6 @@
 > so an event created at a known address can match photos by distance from the
 > moment it is created.
 >
-> Source of intent: `../intent.md` § "Scan button and locations".
 
 ---
 
@@ -19,7 +18,7 @@
 
 | # | Decision | Rationale |
 |---|---|---|
-| **L1** | **Every address typed on an event upserts a `locations` row**, matched on a normalized form. No separate "create a location" flow exists. | The founder's ask, and the only version anyone will actually use: the address book fills itself as a side effect of scheduling events. |
+| **L1** | **Every address typed on an event upserts a `locations` row**, matched on a normalized form. No separate "create a location" flow exists. | The only version anyone will actually use: the address book fills itself as a side effect of scheduling events. |
 | **L2** | **The event keeps `location_text`** and *also* gains `location_id`. The text is the display snapshot; the link is the shared identity. | Renaming a location must never silently rewrite the wording of a past event's page. Cheap, and it keeps every existing read path working. |
 | **L3** | **Matching is by a normalized key**, not fuzzy search: lowercased, whitespace collapsed, surrounding punctuation stripped. "Riverside Park, Boathouse " and "riverside park, boathouse" are one location; "Riverside Park north gate" is a different one. | Fuzzy *merging* would silently fuse two real places. Fuzzy *suggesting* (§3) is safe because a human confirms it. |
 | **L4** | **Coordinates flow both ways.** A location adopts an event's coordinates when it has none; an event adopts its location's coordinates when it has none. FEED.md's record→event bootstrap writes through to the location too. | This is the point. Geo knowledge accumulates in the place that is reused, so the *second* event at a venue matches photos by distance without anyone touching a map. |

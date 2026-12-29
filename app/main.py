@@ -195,7 +195,7 @@ app.include_router(api)
 def project_card(project_id: int):
     """A project's shared link: the app's page, its card (og: lines) the project's name, and its
     next event's place (its latest's, all over) and who can come before its description, so a text
-    or a post shows what, where and for whom (human's student walk, and their MLK Day walk, 12-20). The page opens the app at the project (its
+    or a post shows what, where and for whom. The page opens the app at the project (its
     script); the card's day is in the sender's words, by Share, as only their phone knows their
     time zone. No such project: the app at that route, which says so."""
     p = db.query_one(

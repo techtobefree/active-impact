@@ -97,7 +97,7 @@ def test_me_has_a_sign_in_that_reads_as_signing_in(register, phone):
 
 
 def test_sign_up_says_the_name_is_public_and_an_account_how_to_be_removed(phone):
-    """Human's walk as Priya, a student who wants out (12-24): sign-up never said the page her
+    """Priya, a student who wants out: sign-up never said the page her
     name heads is one anyone can open, and nothing said how to have an account removed."""
     from playwright.sync_api import expect
 

@@ -102,9 +102,8 @@ event's project (resolved event → project_id).
 The QR encodes a URL, so the volunteer's **native camera** opens the PWA at
 `#/c/{code}`; a check-in code belongs to an **event**. The frontend then drives:
 
-**The gate.** A check-in is the person's own signature, made at the event (the founder:
-*"when a user is at that project ... scan the QR code hit I agree ... that'll be your
-signature"*). All three check-ins (the event's button, the event's code, a person's
+**The gate.** A check-in is the person's own signature, made at the event: tapping I agree
+there signs the waiver. All three check-ins (the event's button, the event's code, a person's
 code) POST `{waiver_id}`: the id of the waiver their landing screen showed them and
 they tapped I agree to. The participation records it (I6). One gate,
 `projects.agreed_waiver_id`, refuses the check-in, in this order:
@@ -185,7 +184,7 @@ Coupons need no special mechanics: an offer titled "50% off X" priced at N token
 — the redeemed-claim screen is the proof the claimant shows the business
 (description carries redemption terms). Fulfillment is off-platform trust (D8/D9b).
 
-Service offers (the intent's dentist example) are **not** an earning route: the
+Service offers (a dentist's hours, in interpreted-mvp.md) are **not** an earning route: the
 claimant's tokens are destroyed, not paid over, so posting an offer converts
 tokens into evidence of generosity rather than income (T4/T5). Minting is
 exclusive to project service (D7): at checkout, or at a leader's scan that releases held tokens; a business that wants tokens for itself earns

@@ -1,5 +1,5 @@
-"""What a giver with a day's surplus needs (human's walk as Rosa, a bakery at closing with
-six bags of day-old bread, 12-19).
+"""What a giver with a day's surplus needs (Rosa, a bakery at closing with
+six bags of day-old bread).
 
 1. An offer open until a time she picks: after it nobody can claim it, as when she closes
    it, so nobody is told "It's yours to collect" for bread gone at 7 (T6: her control is

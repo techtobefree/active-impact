@@ -523,7 +523,7 @@ function inviteRow(scope, id, person) {
 
 // ---- create -----------------------------------------------------------------
 
-// How long an event is planned for, in hours as people plan (human's walkthrough 12-19); the
+// How long an event is planned for, in hours as people plan; the
 // API keeps minutes (expected_minutes), so minutesFrom turns the field back before it is sent.
 const hoursField = (minutes) => ({ name: 'hours', label: 'How long (hours)', type: 'number', required: true,
   min: 0.25, step: 'any', value: Math.round(minutes / 60 * 100) / 100, attrs: { max: 12 } });
@@ -532,7 +532,7 @@ const minutesFrom = (body) => {
   delete body.hours;
 };
 
-// Who can come (human's MLK Day walk, 12-20): every listing a parent or teen meets leads with
+// Who can come: every listing a parent or teen meets leads with
 // ages. Two numbers say each one they met; the server phrases them (serializers.who_can_come).
 const AGES_HINT = "Parents and teens look for this first: it shows under your project's name.";
 const agesFields = (p = {}) => [
@@ -544,7 +544,7 @@ const agesFields = (p = {}) => [
     hint: AGES_HINT },
 ];
 // Under the ages as they are typed, her own line as parents will read it, or why it would be
-// refused (GET /projects/who-can-come; human's walk, 12-20 11:21: a fixed example misled). The
+// refused (GET /projects/who-can-come: a fixed example misled). The
 // newest answer wins.
 function agesHint(form) {
   const [low, adult] = ['min_age', 'adult_under'].map((n) => form.querySelector(`[name=${n}]`));

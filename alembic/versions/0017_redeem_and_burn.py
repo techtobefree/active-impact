@@ -1,6 +1,6 @@
 """claiming settles on the spot, and the price BURNS (T11, T12)
 
-Two founder decisions land together because they rewrite the same rows.
+Two decisions land together because they rewrite the same rows.
 
 T11 — a claim has no pending phase, so nothing accepts, declines or cancels it.
 T12 — redemption destroys the tokens instead of paying the poster.

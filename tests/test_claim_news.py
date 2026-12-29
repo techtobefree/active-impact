@@ -1,7 +1,7 @@
 """A claim reaches both people (F7, SOCIAL.md S18).
 
-The catalog is where "a business has extra food ... and you can spend your tokens
-to get the food" (intent.md). A claim is the redemption (T11) and stays exactly
+The catalog is where a business with extra food offers it, and tokens get it.
+A claim is the redemption (T11) and stays exactly
 that; what these add is the news of it: the giver hears who claimed what, in the
 bell and on the phone, so they know to set it aside, and the claimer's screen
 says what happens next in plain words.
@@ -405,7 +405,7 @@ def test_a_phone_that_cannot_buzz_is_offered_nothing(phone):
 
 def test_claim_another_is_a_plain_button_as_share_is(register, phone):
     """Rosa M. took one loaf of six, for six families: what the screen asks of her next is not
-    a second loaf (human's walk, 12-20). Claim another stays, as plain as Share."""
+    a second loaf. Claim another stays, as plain as Share."""
     from playwright.sync_api import expect
 
     hector, _h, _ = register("hector", display_name="Hector")
@@ -422,7 +422,7 @@ def test_claim_another_is_a_plain_button_as_share_is(register, phone):
     ("Desktop Chrome", "computer"), ("iPad Pro 11", "tablet"), ("Pixel 7", "phone")])
 def test_the_offer_names_the_device_she_is_on(live_server, device, word):
     """The baker posts at her shop's computer: the card that offers to notify her names the
-    computer, not a phone (human's walk, 12-20); a tablet is a tablet. By its pointer: a fine
+    computer, not a phone; a tablet is a tablet. By its pointer: a fine
     one is a computer, a touch screen a tablet from 600 wide on its short side, else a phone."""
     from playwright.sync_api import expect
     from tests.conftest import _chrome_page

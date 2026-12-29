@@ -164,7 +164,7 @@ test.describe('Following people', () => {
     await expect(row).toBeVisible();
     page.once('dialog', (d) => d.accept());
     await row.getByRole('button', { name: /^block$/i }).click();
-    // He is STILL a follower — the founder's exact ask — just blocked.
+    // He is STILL a follower, just blocked.
     await expect(row.getByRole('button', { name: /^unblock$/i })).toBeVisible();
     await expect(page.locator('.card.row', { hasText: 'Ben Oduya' })).toHaveCount(1);
     await shot(page, testInfo, 'blocked-but-still-a-follower');
@@ -317,7 +317,7 @@ test.describe('Following people', () => {
     await page.goto(`/#/u/${anaId}`);
     await page.getByRole('button', { name: /^follow$/i }).click();
 
-    // She RSVPs — that is exactly what the founder wanted to be told about.
+    // She RSVPs, which is what a follower asks to be told about.
     await ana.goto(`/#/events/${eventId}`);
     await ana.getByRole('button', { name: /^rsvp$/i }).click();
     // Wait for it to LAND (the action becomes Check in) — clicking only dispatches

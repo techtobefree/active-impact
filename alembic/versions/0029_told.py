@@ -1,7 +1,7 @@
 """The news an event's own rows are to people (SOCIAL.md S20, S21).
 
 events.starts_moved_at, starts_was, place_moved_at, called_off_at: whoever said they are coming
-is told, since a student who needs the hours otherwise turns up to nobody (human, 12-24): when
+is told, since a student who needs the hours otherwise turns up to nobody: when
 the start last changed and what it was, when the place last changed, and when a close came
 before the start. All NULL on every event made before. And whoever leads an event hears who
 said they are coming, from the rsvp's activity row.

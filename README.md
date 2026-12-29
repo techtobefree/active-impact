@@ -79,7 +79,6 @@ docs/       intent + the design tree (start at docs/design/OVERVIEW.md)
 
 | Doc | What it is |
 |-----|------------|
-| [`docs/intent.md`](docs/intent.md) | The founder's verbatim intent |
 | [`docs/design/OVERVIEW.md`](docs/design/OVERVIEW.md) | Architecture, binding decisions, constants — **the entry point** |
 | [`docs/design/DOMAIN.md`](docs/design/DOMAIN.md) | Schema, token accounting, invariants |
 | [`docs/design/API.md`](docs/design/API.md) | The HTTP contract |

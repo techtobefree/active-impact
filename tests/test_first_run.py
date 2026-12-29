@@ -1,7 +1,6 @@
 """Opening the app lands on Home (F6).
 
-A first visit to the bare address opens Home, the one feed (intent.md, "One
-feed"), and Home asks for nobody's location as it opens: only something the
+A first visit to the bare address opens Home, the one feed (FEED.md), and Home asks for nobody's location as it opens: only something the
 person does that needs it asks (logging a service, pinning an event). A link to
 a project, an event or a check-in still opens what it names. Before any project is
 posted, Home says what the app does, for an organizer and for a volunteer: a note
@@ -9,7 +8,7 @@ or a post sends a visitor there first. A volunteer is pointed to what she can do
 log hours served elsewhere.
 
 Most first visits start before the app opens: a search's line, or the card a shared link
-shows in a text (human's student walk, 12-20). The home's head says what the app is in a
+shows in a text. The home's head says what the app is in a
 volunteer's words, with a picture, and a project's shared link carries its own name and place.
 """
 from __future__ import annotations
@@ -280,7 +279,7 @@ def test_a_search_for_a_sign_in_sheet_lands_on_one_that_prints_and_can_skip_the_
 
 
 def test_a_parent_finds_who_runs_it_and_what_others_see_of_a_teenager(register, api, phone):
-    """A parent gets their child's link and asks "is this real?" (human, 12-24): the foot of
+    """A parent gets their child's link and asks "is this real?": the foot of
     Home, of a project and of Me says who runs sidekick.center and how to write, and leads to one
     page saying what others see of a teenager, which a search and Create account lead to too."""
     from playwright.sync_api import expect

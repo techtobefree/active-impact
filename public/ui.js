@@ -87,8 +87,7 @@ function mapsURL(address) {
 // The device this app runs on, in the word its user has for it, where a line names it ("Notify me
 // on this computer"): by its main pointer, as CSS's media queries tell it, a fine one (a mouse,
 // a trackpad) a computer, a touch screen a tablet from 600 wide on its short side (Android's
-// tablet line), else a phone. The baker at her shop's computer is not told "this phone" (human's
-// walk, 12-20).
+// tablet line), else a phone. The baker at her shop's computer is not told "this phone".
 export function deviceWord() {
   if (!matchMedia('(pointer: coarse)').matches) return 'computer';
   return Math.min(screen.width, screen.height) >= 600 ? 'tablet' : 'phone';
@@ -221,8 +220,7 @@ window.addEventListener('afterprint', () => { document.title = SITE_TITLE; });
 // (`lead`: only this phone can edit it), a tap from the account card (on Me, right under the
 // name). Nothing for someone signed in.
 // Who runs the app, how to reach them, and what a parent should know, at the foot of Home, of a
-// project and of Me (human's walks: 12-19 no page said who ran it, 12-24 a parent asking "is this
-// real?" lands on a child's link). The address is the app's own mailbox.
+// project and of Me: a parent asking "is this real?" lands on a child's link. The address is the app's own mailbox.
 export const aboutLine = () => el('<p class="small muted center about-line">Active Impact is a non-profit for local service projects, '
   + 'and sidekick.center is Active Impact\'s site. Write to us at '
   + '<a href="mailto:hello@sidekick.center">hello@sidekick.center</a>. <a href="/for-parents/">For parents</a></p>');

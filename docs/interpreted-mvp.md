@@ -1,9 +1,7 @@
-# Active Impact — Interpreted MVP
+# Active Impact: the MVP
 
-> **Claude's interpretation** of the user's intent — for discussion and subject to
-> correction. The authoritative, word-for-word source is
-> [`intent.md`](./intent.md). Domain terms defined here are the language we build
-> in; the UI can relabel anything later.
+> What it is and why. Domain terms defined here are the language we build in; the UI can
+> relabel anything later.
 >
 > **Status:** the open questions at the bottom are now **resolved** — see the
 > binding-decisions table in [`design/OVERVIEW.md`](./design/OVERVIEW.md) (D4–D10).
@@ -32,8 +30,7 @@ project can simply mean having a need.* So at its core the platform matches
   right now.
 - **Continually reduce complexity** as we go.
 - MVP should **look good, feel inviting, and be slick** — but **not
-  over-engineered**. Branding, animations, and polish come **later** ("skin it
-  nicely later"). Right now we want the basic structure with all basic needs met
+  over-engineered**. Branding, animations, and polish come **later**. Right now we want the basic structure with all basic needs met
   efficiently and effectively.
 
 ---

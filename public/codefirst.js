@@ -1,5 +1,4 @@
-// A student leaves an event with her code in a leader's hands, not after (the walk as Maya,
-// 12-20: Check out let her go before anyone had scanned her, and her hours were left unverified
+// A student leaves an event with her code in a leader's hands, not after (Check out let her go before anyone had scanned her, and her hours were left unverified
 // with nobody around to verify them).
 //
 // Check out asks codeFirst(eventId) before it checks anyone out. If no leader's scan backs her

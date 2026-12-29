@@ -1,7 +1,7 @@
 # One Feed — service logged *on events* (design)
 
 > **Supersedes SERVICE_LOG.md §3's first non-goal** ("never link a record to a
-> project/event"). The founder reversed that call: the standalone service-log feed
+> project/event"). That call is reversed: the standalone service-log feed
 > and the projects feed **collapse into one feed**. A logged service now belongs to
 > an **event**, and an event's photos surface on the **project card** that already
 > scrolls past on the home screen.
@@ -11,11 +11,10 @@
 > [SERVICE_LOG.md](./SERVICE_LOG.md) (the anonymous-first identity layer this
 > builds on — guests, cheers, reports and moderation are unchanged).
 >
-> Source of intent: `../intent.md` § "One feed".
 
 ---
 
-## 1. The intent, in one paragraph
+## 1. The aim, in one paragraph
 
 Anyone can use the app as a guest — no sign-up — and that guest can log an act of
 service. Today those logs live in their own feed, parallel to the projects feed.
@@ -31,13 +30,13 @@ people log service the cards change — the feed is alive.
 |---|---|---|
 | **F1** | **A service record belongs to an event** — `service_records.event_id`, **nullable**. | The merge, in one column. Nullable because a photo must never be *rejected* for being unmatchable (§5). |
 | **F2** | **Home (`#/`) is the projects feed.** The standalone record feed view is deleted; `GET /projects` (scopes `upcoming`/`past`/`mine`, unchanged) is *the* feed. | "Collapse it down into one." One endpoint, one ordering, one mental model — and no new feed machinery to maintain. |
-| **F3** | **One card, not two.** A project card renders the project *and* up to **2** most recent records for its embedded event, inline — same card, no nested card chrome. | The founder's "I don't want a double card." |
+| **F3** | **One card, not two.** A project card renders the project *and* up to **2** most recent records for its embedded event, inline — same card, no nested card chrome. | A double card reads as two things. |
 | **F4** | **The server guesses the event** at log time — check-in, then RSVP, then GPS + time (§4). The client may also state it outright (logging from an event page). | "We may not always know which event… hopefully we can look at their GPS and the time of day." |
 | **F5** | **Events carry optional coordinates** (`events.lat/lon`), set by a leader ("use my location") **or bootstrapped**: when a record's author leads the project and is checked in at its event, and the record carries GPS, an event with no coordinates adopts them. Nobody else's photo: an event's coordinates are on its page for anyone (F6), and a volunteer, still checked in, may post from home. | Leaders will not reliably fill in a map field. A checked-in leader's photo geolocates the event for everyone after, for free. |
 | **F6** | **Coordinates are matching inputs, never published.** A record's `lat/lon` appear in **no** read shape. An event's appear only in `event_detail` (so its leader can see/edit them). | A photo caption is public; a person's coordinates are not. Deliberate asymmetry. |
 | **F7** | **An unmatched record is still saved** — `event_id NULL`. It appears on its author's own log (Me / their profile) and on its own detail page, where the author can **attach** it to an event later. It does **not** appear in the global feed. | Never lose someone's photo; never invent an association we do not believe. The global feed is the projects feed (F2) — a record with no project has no place in it. |
 | **F8** | **The log screen shows where the post is going, before posting** — "Posting to *Riverside Cleanup*" with a **change** link, or a picker when nothing matched. | Turns F4's guess into something the person can correct in one tap, and turns F7's fallback from a dead end into a choice. |
-| **F9** | **The event page is the record's home.** `#/events/{id}` shows the event's details (and the leader's QR) with the **full feed of what people logged there** underneath. After posting, the author lands there — their photo at the top. | The founder: "if you click on the event… we can put the feed of everything people have posted about that event underneath that data." |
+| **F9** | **The event page is the record's home.** `#/events/{id}` shows the event's details (and the leader's QR) with the **full feed of what people logged there** underneath. After posting, the author lands there — their photo at the top. | Tapping an event shows everything people posted about it, under its details. |
 | **F10** | **Comments stay out of scope**, as does per-record privacy, multi-photo, and geo-fenced browsing. Cheers/reports/moderation are unchanged from SERVICE_LOG.md §9. | "Maybe some comments — probably we don't worry about comments right now." |
 
 ## 3. Schema delta

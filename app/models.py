@@ -139,8 +139,7 @@ class Project(Base):
     owner_id: Mapped[int] = mapped_column(ForeignKey("users.id"), nullable=False)
     title: Mapped[str] = mapped_column(Text, nullable=False)
     description: Mapped[str] = mapped_column(Text, nullable=False, server_default="")
-    # Who can come, as every listing a parent or teen meets says it (human's MLK Day walk,
-    # 12-20): the youngest age, and the age under which a volunteer comes with an adult.
+    # Who can come, as every listing a parent or teen meets says it: the youngest age, and the age under which a volunteer comes with an adult.
     # NULL: the organizer has not said (min_age) or no one needs an adult (adult_under).
     min_age: Mapped[int | None] = mapped_column(SmallInteger)
     adult_under: Mapped[int | None] = mapped_column(SmallInteger)
@@ -263,8 +262,8 @@ class UserFollow(Base):
 class Block(Base):
     """"This person may not see my activity" (SOCIAL.md S4).
 
-    A one-way visibility mute that deliberately LEAVES the follow in place: the
-    founder's ask was that a blocked person stays a follower and can be unblocked.
+    A one-way visibility mute that deliberately LEAVES the follow in place: a blocked
+    person stays a follower and can be unblocked.
     Nothing here ever writes user_follows.
     """
     __tablename__ = "blocks"

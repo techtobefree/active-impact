@@ -1,7 +1,6 @@
 """SOCIAL.md §5b — inviting people from your follow graph to a project.
 
-The founder's ask: the Invite button offers "other people we follow, or people
-that follow us". These cover that both directions count, that the server enforces
+The Invite button offers the people we follow and the people who follow us. These cover that both directions count, that the server enforces
 it rather than trusting the picker, and that an invite lands where it should —
 the invitee's notifications — and nowhere else. S-I11…S-I13.
 """
@@ -31,7 +30,7 @@ def test_people_i_follow_are_invitable(register):
 
 
 def test_people_who_follow_me_are_invitable_too(register):
-    """Both directions count — the founder said "we follow, or follow us"."""
+    """Both directions count: those we follow, and those who follow us."""
     ana, ana_u, _ = register("ana")
     ben, ben_u, _ = register("ben")
     ben.post(f"/api/users/{ana_u['id']}/follow")

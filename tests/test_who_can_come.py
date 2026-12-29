@@ -1,4 +1,4 @@
-"""Who can come, on a project (human's MLK Day walk as a student and a youth group's leader, 12-20).
+"""Who can come, on a project (as a student and a youth group's leader look for it).
 
 Every listing a parent or a teen meets leads with ages: "ages 12 and up, under 16 with an adult",
 "16 and up", "13 to 15 with a guardian". Two numbers say each: the youngest who can come
@@ -57,7 +57,7 @@ def test_ages_that_say_nothing_are_refused(register):
 
 
 def test_the_line_as_it_will_read_from_the_numbers_typed_so_far(api):
-    """Human's walk as a youth leader (12-20 11:21): the hint under the ages was a fixed example,
+    """A youth leader typing the ages: the hint under the ages was a fixed example,
     "12 and 16", still there when she typed 12 and 18. The server says her own line from what she
     has typed, refusing what a create refuses, so the form shows what parents will read."""
     def line(**ages):

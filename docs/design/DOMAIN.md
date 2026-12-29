@@ -662,7 +662,7 @@ checkout(participation, at=now):              # runs inside one tx, self/leader/
 
 ### Tokens need a leader's scan
 
-The founder (2026-12-14, [intent.md](../intent.md)): "Yes, require a leader's scan for tokens." A
+Tokens take a leader's scan. A
 self check-in (the button, the event's code) is attendance, and its hours are worked out as
 above, but its tokens wait for a leader's scan.
 

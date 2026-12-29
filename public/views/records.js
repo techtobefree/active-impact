@@ -438,8 +438,8 @@ export async function logView(eventId) {
       } catch { /* the route still carries the event id — only the label is lost */ }
     } else {
       // Asked first without a location: with no event in its window anywhere there is none to
-      // find, so the screen says so at once and asks nobody where they are (human's
-      // walkthrough 12-19 waited on "Finding your event…" for the location's timeout).
+      // find, so the screen says so at once and asks nobody where they are, nor waits
+      // on "Finding your event…" for the location's timeout.
       const find = async (q = '') => {
         const data = await api('/events/candidates' + q);
         candidates = data.candidates || [];

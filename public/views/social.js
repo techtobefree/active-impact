@@ -219,8 +219,8 @@ export function blockButton(p, ask, onChange = () => {}) {
   return btn;
 }
 
-// One person: avatar, name, and (on MY followers list) the Block control, the
-// screen the founder asked for it on. Blocking deliberately keeps the follow, so
+// One person: avatar, name, and (on MY followers list) the Block control.
+// Blocking deliberately keeps the follow, so
 // the row stays exactly where it is and only the button changes.
 function personRow(p, { canBlock = false } = {}) {
   const row = el('<div class="card row"></div>');
@@ -514,7 +514,7 @@ export function phoneCard({ askOnly = false, offText } = {}) {
   return card;
 }
 
-// The founder's "you can ask to be notified": one switch, and opening this
+// You can ask to be notified: one switch, and opening this
 // screen is what marks everything read.
 function prefCard() {
   const me = currentUser() || {};

@@ -1,6 +1,6 @@
 """The access log: who came, from where, on what, a line a request in the Combined Log Format
-(app/access.py), so a week of visitors can be read back (owners/impact, human's comes-and-leaves,
-12-20). The container's health check is no visitor; a path's secret is logged as its route names it."""
+(app/access.py), so a week of visitors can be read back: who comes and
+where they leave. The container's health check is no visitor; a path's secret is logged as its route names it."""
 import logging
 import re
 

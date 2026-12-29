@@ -1,5 +1,5 @@
 """projects.min_age, projects.adult_under: who can come, as every listing a parent or teen meets
-leads with it (human's MLK Day walk, 12-20): the youngest age, and the age under which a
+leads with it: the youngest age, and the age under which a
 volunteer comes with an adult. Both NULL on every project made before: its organizer never said.
 
 GUARDED like 0002-0026: a no-op on a fresh create_all database.

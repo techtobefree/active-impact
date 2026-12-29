@@ -5,14 +5,12 @@
 > source of truth about what we are *building*, and we are still deciding what
 > this should be.
 >
-> **But the decisions in §1 ARE decisions.** Every one was made explicitly by the
-> founder, is dated, and carries the reasoning that produced it. When this moves
-> into `docs/design/`, §1 moves with it unchanged. Nothing in a conversation
-> about the domain should have to be asked twice.
+> **But the decisions in §1 ARE decisions.** Each is dated and carries
+> the reasoning that produced it. When this moves into `docs/design/`, §1 moves with it
+> unchanged.
 >
-> **How this document is built:** one question at a time, at the broadest level
-> still unresolved. Detail questions are not asked until the fork above them is
-> settled — most of them turn out not to exist.
+> **Order:** the broadest fork still open first. Detail below an unsettled fork waits,
+> since most of it turns out not to exist.
 >
 > Started 2026-08-03.
 
@@ -25,21 +23,21 @@ decisions, so they can be cited from code and from other docs.
 
 | # | Decision | Date | Why |
 |---|---|---|---|
-| **T1** | **The token comes into existence through service and goes out of existence through purchase.** Minted as a reward for service; burned when redeemed for goods. Nothing else creates or destroys it. | 2026-08-03 | The founder's whole model in one line. It makes outstanding supply mean something exact: *service done, not yet honoured.* No reserve to manage, no treasury to defend. |
-| **T2** | **The only door in is service — the token cannot be bought.** | 2026-08-03 | *"It's charity that nobody earns the token."* This is what makes the thing legible as charity rather than as currency. Most other questions here are really "what are we willing to spend to keep T2 true?" |
+| **T1** | **The token comes into existence through service and goes out of existence through purchase.** Minted as a reward for service; burned when redeemed for goods. Nothing else creates or destroys it. | 2026-08-03 | The whole model in one line. It makes outstanding supply mean something exact: *service done, not yet honoured.* No reserve to manage, no treasury to defend. |
+| **T2** | **The only door in is service — the token cannot be bought.** | 2026-08-03 | Charity is how a token is earned. This is what makes the thing legible as charity rather than as currency. Most other questions here are really "what are we willing to spend to keep T2 true?" |
 | **T3** | **No dollar peg. Not a stablecoin.** The contract records amounts only; it never declares a rate. | 2026-08-03 | A contract that declares a dollar value has written a liability. Any dollar equivalence is a reporting convention outside the chain, and the retail value of goods given is the business's own statement. |
-| **T4** | **The business never takes possession of tokens.** Redemption burns from the holder and credits a counter against the business in the same transaction. | 2026-08-03 | *"As automated as possible so nobody gets to make any decisions that might be negative."* Achieved by removing the step rather than policing it: there is no moment where a business holds a token and could do something else with it. |
+| **T4** | **The business never takes possession of tokens.** Redemption burns from the holder and credits a counter against the business in the same transaction. | 2026-08-03 | As automated as possible, so nobody is left a decision that could go against a holder. Achieved by removing the step rather than policing it: there is no moment where a business holds a token and could do something else with it. |
 | **T5** | **Businesses are paid in social gravity, not money.** The public, comparable, tamper-evident burn total is the entire return. | 2026-08-03 | They get no revenue from honouring tokens. What they get is proof — of a kind that is identical across businesses and impossible to inflate — plus the footfall of people coming in to redeem. |
 | **T6** | **A listing is BINDING until withdrawn.** A business cannot decline an individual token holder. Their control is the listing: withdraw it, or bound it with a quantity. | 2026-08-03 | The stated goal is to *reliably* reward service. A token is worth something only if what it buys cannot evaporate at the counter, and one refusal in front of a friend does more damage than ten smooth redemptions repair. |
 | **T7** | **The token burns at CLAIM, not at handover.** | 2026-08-03 | Binding is only as real as this moment. Burning at claim means the holder walks in with a receipt for something already paid for, and a business that wants out cannot simply be slow. The cost is no-shows — accepted in T8. |
 | **T9** | **The chain is for the BUSINESS, not the volunteer.** The burn record goes on-chain; volunteer balances stay in Postgres. No volunteer wallets, no keys for guests, no change to onboarding. | 2026-08-03 | The burn total is what a business is actually paid in (T5), and it is the only part that needs to be permanent and publicly checkable. Businesses can manage a wallet; a guest who has not even given us an email cannot, and guest-first onboarding is the best thing about the app. |
 | **T10** | **A real ERC-20, not just a burn log.** The token exists on-chain from day one, held custodially in one treasury address while T9 holds; mint on service, burn on redemption. | 2026-08-03 | *Optionality.* If we ever decide to mint directly to volunteers, it becomes a change of custody rather than a migration — the same contract, the same balances, the same burn totals, nothing ported. Starting with a burn log and upgrading later would mean carrying historical totals into a new contract, which forfeits the permanence that was the whole reason to be on a chain. It also makes T1 publicly legible: **total supply IS service done and not yet honoured**, readable by anyone without us reporting it. |
 | **T11** ✅ | **Claiming an offer settles immediately — accept/decline is removed.** The claimant claims, the price is taken, the quantity decrements, done. The poster's only control is withdrawing or bounding the listing. | 2026-08-03 | The shipped catalog (`OVERVIEW.md` **D9**) let a poster accept or decline each claim, which is the exact opposite of T6. This supersedes D9 for offers. **Note:** every offer in this app is already priced (0 = free), and needs are never claimable — so "token-priced offers" is all offers, and there is no subset to carve out. **Built 2026-08-04** — D9 struck, replaced by D9b; migration 0017. |
-| **T12** ✅ | **Redemption BURNS the price. It does not pay the business.** This is how tokens leave existence (T1) and it supersedes the shipped `transfer(claimant → poster)`. **How the burn is attributed ON-CHAIN is still open — see Q2c.** | 2026-08-03 | *"It is a burn, we've decided that, this is how the tokens leave existence."* Paying the business would give them a balance to spend or tip onward, which contradicts T4, and would leave no burn total to publish — the number the whole model exists to produce. **Built 2026-08-04** — `tokens.burn()`, nullable `to_user_id`, invariant I1b. In Postgres the attribution is a join to the item's poster; the on-chain shape stays open. |
-| **T13** | **There is no "business" account type. You burn FOR AN ADDRESS.** Anyone may receive burn credit; a business is just an address that happens to belong to a business. Names are claimed socially — the business tells people, publishes it, and we can show it — not granted by us. If there is no address, the tokens burn to nothing. | 2026-08-03 | *"I'm trying to remove all the barriers… you don't need to go get a business account and ask us pretty please."* Consistent with everything else here: guest-first, no email required, anyone can post a project. A gated business account would be the first place in the app where somebody has to ask permission. Address-as-identity is also the chain's own primitive, so no parallel id registry has to be kept in sync — and the record stops being captive to this platform, because another app burning to the same address adds to the same total. |
+| **T12** ✅ | **Redemption BURNS the price. It does not pay the business.** This is how tokens leave existence (T1) and it supersedes the shipped `transfer(claimant → poster)`. **How the burn is attributed ON-CHAIN is still open — see Q2c.** | 2026-08-03 | A burn is how tokens leave existence. Paying the business would give them a balance to spend or tip onward, which contradicts T4, and would leave no burn total to publish — the number the whole model exists to produce. **Built 2026-08-04** — `tokens.burn()`, nullable `to_user_id`, invariant I1b. In Postgres the attribution is a join to the item's poster; the on-chain shape stays open. |
+| **T13** | **There is no "business" account type. You burn FOR AN ADDRESS.** Anyone may receive burn credit; a business is just an address that happens to belong to a business. Names are claimed socially — the business tells people, publishes it, and we can show it — not granted by us. If there is no address, the tokens burn to nothing. | 2026-08-03 | No barriers: nobody has to ask for a business account. Consistent with everything else here: guest-first, no email required, anyone can post a project. A gated business account would be the first place in the app where somebody has to ask permission. Address-as-identity is also the chain's own primitive, so no parallel id registry has to be kept in sync — and the record stops being captive to this platform, because another app burning to the same address adds to the same total. |
 | **T14** | **Every user gets an address.** Not just businesses — every account has one, from the start. | 2026-08-04 | Keeps T13 whole: attribution always has a target, so no burn is ever orphaned and the leaderboard has no holes. It also means "business" never has to become a thing, since the only thing that distinguishes one is what its address has burned. |
 | **T15** | **Users hold their own keys, in their own wallet.** Non-custodial. | 2026-08-04 | The address is genuinely theirs and outlives this platform, which is what makes T13's portability real rather than a slogan. Keeps T10's option open: minting straight to volunteers is reachable without us ever having been a custodian. |
-| **T8** | **An uncollected claim stays burned.** No expiry, no refund, no pickup confirmation. The business keeps the credit even if the goods never left the shelf. | 2026-08-03 | *"We're essentialists here — we're doing the simplest solution and we can evolve into stuff like that later."* Every alternative buys accuracy with a mechanism: expiry means re-minting and a counter that can go **down**, so "burned" would stop being final; confirmation adds a step to every redemption to fix a case that may be rare. Ship the simple thing, watch the drift, and only pay for accuracy if it turns out to matter. |
+| **T8** | **An uncollected claim stays burned.** No expiry, no refund, no pickup confirmation. The business keeps the credit even if the goods never left the shelf. | 2026-08-03 | The simplest solution now, evolved later if need be. Every alternative buys accuracy with a mechanism: expiry means re-minting and a counter that can go **down**, so "burned" would stop being final; confirmation adds a step to every redemption to fix a case that may be rare. Ship the simple thing, watch the drift, and only pay for accuracy if it turns out to matter. |
 
 ### Leaning, but NOT decided
 
@@ -47,8 +45,8 @@ Recorded separately so nobody mistakes a preference for a decision.
 
 | | Where it stands |
 |---|---|
-| **Closed-loop transfers (no exchanges)** | The founder likes it — *"that's kind of cool… maybe that's not a good idea, I don't know."* It follows naturally from T2, since an exchange is a second door in. Not decided. |
-| **Base as the chain** | *"probably Base."* Nothing depends on it yet. |
+| **Closed-loop transfers (no exchanges)** | Attractive, and possibly a mistake. It follows naturally from T2, since an exchange is a second door in. Not decided. |
+| **Base as the chain** | Probably. Nothing depends on it yet. |
 
 ---
 
@@ -73,9 +71,8 @@ closer to work than to volunteering. Both paths end in a burn.
 
 ## 3. Open questions
 
-**Parked, not forgotten.** The broad strokes are settled as far as the founder
-wants to take them for now (2026-08-04). What is below is recorded so it is here
-when it is wanted, and is not to be raised unprompted.
+**Parked, not forgotten.** The broad strokes are settled for now (2026-08-04). What
+is below is recorded so it is here when it is wanted.
 
 Each carries what the fork *costs*, so it can be answered once and promoted to §1.
 
@@ -129,7 +126,7 @@ circulating supply = Σ `earn` − Σ `burn`.
 
 ### Q2c. How is a burn attributed to a particular business? — OPEN
 
-The founder's three options, recorded with what each costs:
+Three options, recorded with what each costs:
 
 | | How | Cost |
 |---|---|---|
@@ -155,7 +152,7 @@ The founder's three options, recorded with what each costs:
   is the one thing you cannot build from the chain alone.
 
 Gas, so it is not a mystery: on Base a new counter slot is ~20k gas and an update
-~2.9k, which at typical Base prices is a fraction of a US cent. The founder's
+~2.9k, which at typical Base prices is a fraction of a US cent. The
 instinct that this is affordable is right by about three orders of magnitude.
 
 **Still undecided.** Nothing here is chosen; the burn itself (T12) is.

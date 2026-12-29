@@ -153,7 +153,7 @@ def test_deleting_a_record_removes_its_activity(register):
 
 
 def test_checkout_is_not_activity(register):
-    """Only the three actions the founder named are public."""
+    """Checking out is not activity."""
     ana, ana_u, _ = register("ana")
     p, ev = _now_event(ana)
     r = check_in(ana, f"/api/events/{ev['id']}/checkin")
@@ -199,7 +199,7 @@ def test_the_following_feed_is_newest_first(register):
 # ---- blocking (S-I3, S-I4, S-I7) --------------------------------------------
 
 def test_blocking_keeps_the_follower(register):
-    """S-I3, the founder's exact ask: they remain our followers."""
+    """S-I3: they remain our followers."""
     ana, ana_u, _ = register("ana")
     ben, ben_u, _ = register("ben")
     ben.post(f"/api/users/{ana_u['id']}/follow")

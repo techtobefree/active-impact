@@ -318,7 +318,7 @@ def test_an_event_tomorrow_is_live_a_day_later(tmp_path):
         act(w, "rosa", "type", "Location", "Govalle Park")
         act(w, "rosa", "type", "Starts at", "2026-12-09 09:00")
         assert act(w, "rosa", "click", "Create project") == "now at /#/projects/1"
-        # With no event on anywhere the log screen asks nobody where they are (human's walk 12-19).
+        # With no event on anywhere the log screen asks nobody where they are.
         assert "wants to know your location" not in act(w, "rosa", "click", "Log a service")
         act(w, "rosa", "click", "Choose")
         assert "Nothing is happening near you right now." in act(w, "rosa", "look")

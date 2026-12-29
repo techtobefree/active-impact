@@ -1,5 +1,4 @@
-"""What human, the owner that uses our products as a person would, met walking the app on
-2026-12-19 (owners/human), each where it is.
+"""What a walk through the app as a new person met, each where it is.
 
 An organizer's first sight of New service project is its form, and the waiver's template
 note sits by the Waiver field, not above the Title. An event's length is planned in hours,

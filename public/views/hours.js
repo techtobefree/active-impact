@@ -19,8 +19,8 @@ const linkFor = (h) => `${location.origin}/#/confirm/${h.confirm_token}`;
 // #/hours/new: the day defaults to today, as the person's own calendar has it, and may not
 // be later (the API allows one day more, for those east of UTC, and the field does not).
 // #/hours/new/:id logs another shift at entry :id's place: where, what and who come filled,
-// and the date, hours and reflection are each shift's own (human's walk, 12-24: a weekly
-// volunteer typed them all again for every date).
+// and the date, hours and reflection are each shift's own: a weekly
+// volunteer does not type the rest again for every date.
 export async function newView(again) {
   let last = {};
   if (again) {
@@ -53,7 +53,7 @@ export async function newView(again) {
     },
   });
   // The button says what Save leads to: the code, her contact left blank as they are beside her,
-  // or the link to send them (human's walk, 12-20 13:32).
+  // or the link to send them.
   const contact = form.querySelector('[name=supervisor_contact]');
   const btn = form.querySelector('button[type=submit]');
   const say = () => {
@@ -137,7 +137,7 @@ function codeCard(h, open) {
 // #/confirm/:token: whose hours, then one form. Who they are on this phone may be known to
 // the app (a guest), but is not asked: the hours, the name and the organization come prefilled
 // from what the person typed, and one tap confirms; hours they saw were fewer or more, they
-// change them first (human's walk as Linda, 12-20), and the person's record shows theirs.
+// change them first, and the person's record shows theirs.
 export async function confirmView(token) {
   mount(spinner());
   let h;
@@ -154,7 +154,7 @@ export async function confirmView(token) {
   root.append(card);
   const post = () => el(`<div class="card stack"><p style="margin:0">Active Impact is where a service project is posted
     and its hours are kept.</p><a class="act block" href="#/projects/new">Post a project</a></div>`);
-  // The hours she confirmed, which may not be those logged above them (human's walk, 12-20 04:48).
+  // The hours she confirmed, which may not be those logged above them.
   const done = (c) => {
     card.append(el(`<p style="margin:0"><strong>You confirmed ${esc(fmtDuration(c.minutes))}. Thank you, ${esc(c.name)}.</strong></p>`));
     root.append(post());

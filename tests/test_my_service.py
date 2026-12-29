@@ -141,7 +141,7 @@ def test_kens_me_has_his_name_and_under_it_each_event_he_served_at(register, pho
 
 
 def test_each_event_on_the_record_says_where_it_was_and_who_verified_its_hours(register, phone):
-    """What makes the record worth more than a paper log (human's idea 12-19): whoever reads
+    """What makes the record worth more than a paper log: whoever reads
     Ken's printout sees where each event was and which leader's scan verified his hours there,
     or that none has yet. A leader's own hours are verified by her scans of the people there
     (serializers.BACKED), and her record says so."""
@@ -256,7 +256,7 @@ def test_two_hundred_check_ins(register, phone, monkeypatch):
     expect(more).to_have_count(0)
 
 
-# ---- what an adviser or a court clerk checks (human's student walk, 12-19) ------------
+# ---- what an adviser or a court clerk checks ------------
 
 def test_each_verified_line_says_when_the_scan_was_and_who_organized_it(register, phone):
     """Who confirmed the hours, how, and when: the leader's scan and its time, beside the
@@ -333,7 +333,7 @@ def test_a_sample_record_before_any_hours(phone):
     expect(phone.locator("#view")).not_to_contain_text("My service")
 
 
-# ---- what Maya and her adviser still met (human's walk of the copy, 12-19) ---------------
+# ---- what Maya and her adviser still met ---------------
 
 def _unverified(leader, person, minutes, title="Shoal Creek planting", days_ago=0):
     """The leader's event, the person checked in there by its code ``minutes`` before its
@@ -372,7 +372,7 @@ def test_her_page_says_how_much_of_her_time_a_leaders_scan_verified(register, ph
 
 
 def test_a_stranger_reads_her_hours_and_projects_on_her_page_and_no_tokens(register, phone, live_server):
-    """Her honor society's adviser opens her link signed out (human's walk 12-20): a chapter
+    """Her honor society's adviser opens her link signed out: a chapter
     counts no service paid for in money or goods, so another person's view of her page says
     her hours and projects, not the tokens she earned nor how they are earned. Her own keeps both."""
     from playwright.sync_api import expect
@@ -482,7 +482,7 @@ def test_the_paper_totals_the_hours_and_has_a_line_to_sign_under_each_unverified
     assert signs == ["For a leader of Food drive sorting (June Whitaker) to sign:",
                      "For a leader of Tool library shift (Rosa Delgado) to sign:"], signs
     assert not any("🪙 wait" in ln or "wait for a leader" in ln for ln in lines), lines
-    # The verified event's hours alone: the adviser does not know the coin (human, 12-20 04:48).
+    # The verified event's hours alone: the adviser does not know the coin.
     assert "1h of service" in lines and not any("🪙" in ln for ln in lines), lines
     for title in ("Food drive sorting", "Tool library shift"):          # the block is inside its card
         card = phone.locator("#view .service .card", has_text=title)

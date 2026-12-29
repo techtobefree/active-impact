@@ -1,7 +1,6 @@
 """A check-in is the person's own signature, made at the event.
 
-The founder (intent.md): "when a user is at that project they can check in ... scan the QR code hit
-I agree ... that'll be your signature that you are agreeing to the waiver". So
+Scanning the code and tapping I agree is the volunteer's signature of the project's waiver. So
 every path that checks someone in passes one gate (projects.agreed_waiver_id):
 
 - the event's Check in button   POST /events/{id}/checkin

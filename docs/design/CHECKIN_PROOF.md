@@ -49,7 +49,7 @@ and that is exactly what gets stored.
 
 ---
 
-## 2. Decisions (locked with the founder) + rationale
+## 2. Decisions (locked) + rationale
 
 | # | Decision | Rationale |
 |---|---|---|
@@ -57,11 +57,11 @@ and that is exactly what gets stored.
 | P2 | **The QR identifies a person + an event**, not a project. `#/s/{qr_token}/{event_id}` | The project is derivable from the event — storing it twice would be a second source of truth. |
 | P3 | **The QR is a URL**, like the existing event QR (D5). | It works with the in-app scanner *and* with any phone's native camera, with zero extra code. A payload-only JSON blob would work with neither. |
 | P4 | **Identity in the QR is an opaque per-user token** (`users.qr_token`), never the raw user id. | A raw id is guessable: anyone could claim any user was anywhere. A token means you must have actually seen the code. One column, generated once — no added moving parts. |
-| P5 | **The QR is static and printable.** No nonce, no rotation, no expiry, no signature. | The founder's use case is explicit: print it and pin it to the wall. Any freshness scheme breaks that, and breaks it *silently*, at an event, with no way to recover. |
-| P6 | **Both parties are recorded, attributed to the scanner.** `attestations(event_id, scanner_user_id, subject_user_id)` | This is the founder's definition of a check-in. Keeping the direction (who reported whom) costs one column and preserves who-said-what for any later dispute or reputation work. |
+| P5 | **The QR is static and printable.** No nonce, no rotation, no expiry, no signature. | The use case is explicit: print it and pin it to the wall. Any freshness scheme breaks that, and breaks it *silently*, at an event, with no way to recover. |
+| P6 | **Both parties are recorded, attributed to the scanner.** `attestations(event_id, scanner_user_id, subject_user_id)` | This is what a check-in means here. Keeping the direction (who reported whom) costs one column and preserves who-said-what for any later dispute or reputation work. |
 | P7 | **A scan never forges a waiver signature.** The scanner signs, on their own device, as part of confirming. The subject's participation is only *upgraded* if it already exists. | `participations.waiver_id` **is** the signature (I6). Creating one for someone who never tapped agree would fabricate a legal record. See §5.3. |
 | P8 | **A sighting for someone not yet checked in is still stored**, and upgrades their participation when they do check in. | The evidence is real the moment it happens; it should not be thrown away because of ordering. |
-| P9 | **`attested` changes no token math.** Hours are untouched, and the flag decides nothing about minting. What does is a *leader's* sighting (BACKED, DOMAIN.md § Tokens need a leader's scan): any sighting at the event by a leader of it, of the person or by the person. | The flag says a peer saw you, which anyone can arrange. The founder (2026-12-14, intent.md): "Yes, require a leader's scan for tokens." |
+| P9 | **`attested` changes no token math.** Hours are untouched, and the flag decides nothing about minting. What does is a *leader's* sighting (BACKED, DOMAIN.md § Tokens need a leader's scan): any sighting at the event by a leader of it, of the person or by the person. | The flag says a peer saw you, which anyone can arrange, so tokens take a leader's scan. |
 | P10 | **Self-scanning is rejected** (409 `self_scan`). | A sighting of yourself is not evidence. |
 
 ---
@@ -114,7 +114,7 @@ identity is shown only to someone already signed in.
 
 The residual attack is **relay**: the code is static, so anyone who has ever seen
 it can present it again — a photo of it, forwarded to a friend across town. This
-is an accepted, deliberate trade (P5): the founder's requirement to print and pin
+is an accepted, deliberate trade (P5): the requirement to print and pin
 a code *is* the requirement that it be replayable. The defence is social, not
 cryptographic — the sighting names its reporter, so a pattern of false reports is
 attributable to an account. Anything stronger (rotating codes, signed nonces,
@@ -167,9 +167,8 @@ participation the same person closed last week at the same event.
 ### 5.2 Who may display a QR for an event
 
 Anyone with an `rsvps` row or a `participations` row for that event. Checking in
-creates an RSVP, so this is "RSVP'd or checked in" — exactly the founder's rule:
-*"anybody can say I am already checked into this event, or if they're even just
-RSVP'd."* Everyone else gets 403 `not_attending`.
+creates an RSVP, so this is "RSVP'd or checked in": anyone going to the
+event, there or not yet. Everyone else gets 403 `not_attending`.
 And a code resolves only for someone going to its event: the token is the person's for
 every event, so with another event's id typed in it is no code (404 `invalid_qr`), and a code
 seen at one event records nobody at another.
@@ -279,10 +278,9 @@ tap "Check in"
 Cancel is deliberately *not* the same as unavailable: backing out of the scanner
 is a decision, and silently checking someone in after they cancelled would be a
 surprise. Unavailable falls through to the event's own check-in screen, because
-that is the founder's stated requirement, *"if that doesn't work then it will say I
-can't do that and then it will just check them in"*, and checking in is still the
-person's own signature: they read the waiver and tap I agree (*"scan the QR code hit
-I agree ... that'll be your signature"*).
+that is the requirement (a scanner that cannot work says so and the person is
+checked in), and checking in is still the person's own signature: they read the waiver
+and tap I agree.
 
 `BarcodeDetector` is Chromium-only today. On Safari/Firefox the fallback fires,
 **and** the native camera still works on the printed code because the QR is a URL
@@ -291,10 +289,9 @@ lands on `#/s/…` in the PWA. No library, no build step, no new dependency (D4)
 
 ### 7.1b Scan from the app bar — check in without finding the event first
 
-**(2026-08, founder addition.)** A code already carries its event: a personal QR is
+**(Added 2026-08.)** A code already carries its event: a personal QR is
 `#/s/{qr_token}/{event_id}`, an event's is `#/c/{code}`. So a scanner never needs
-to navigate to the right project first — *"you can just click check in at the top
-of the app, because the code you scan has the information on it."*
+to navigate to the right project first: check in is at the top of the app.
 
 A **scan button lives in the app bar**, on every screen, and is in practice how
 people will check in. It opens the same `scanQR()` overlay as §7.1 and routes to

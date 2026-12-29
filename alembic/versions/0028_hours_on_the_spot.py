@@ -1,7 +1,7 @@
 """logged_hours: a reflection, a contact she may not have, and the bell told when it is confirmed
 
-What students who must prove service hours complain of in what their schools use (human's walk
-as a junior with NHS hours, 12-20): some schools take hours only with a reflection
+What students who must prove service hours complain of in what their schools use: some schools
+take hours only with a reflection
 (logged_hours.reflection, hers, NULL when none); beside a supervisor on shift whose number she
 does not have, she shows them the link's code, so supervisor_contact may be NULL; and her bell
 counts her hours confirmed, so the bell's trigger (0022's notify_bell) wakes on logged_hours.
