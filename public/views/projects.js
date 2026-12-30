@@ -103,6 +103,9 @@ function eventPill(ev) {
 
 // How the waiver is signed, said where it is shown and to someone going: at check-in, by
 // scanning and I agree (DOMAIN.md, participations.checked_in_at), never ahead of the day.
+// Read as this module loads, before the app draws over index.html: what the app is, said once.
+const WHAT = document.getElementById('what')?.textContent.replace(/\s+/g, ' ') ?? '';
+const PAGES = document.getElementById('pages')?.innerHTML ?? '';
 const WAIVER_AT_CHECKIN = 'You sign the waiver when you check in at the event: scanning its code and tapping I agree is your signature. Nothing to sign before.';
 const GOING_WAIVER = 'You sign the waiver at check-in. Nothing to sign before.';
 
@@ -399,15 +402,11 @@ export async function listView() {
       : q ? `No upcoming projects match "${q}".` : 'No upcoming projects yet. Post one.';
   // Home with nothing upcoming and no search is a visitor's first sight of the app, sent by a
   // note or a post: it says first what the app does for an organizer and for a volunteer.
-  const firstVisit = () => el(`<div class="empty"><p>A free app for service projects. Organizers
-    post one with a time and place; volunteers sign up, check in at the site by QR code, agree to
-    its waiver, and get their hours on a record they can print, with hours they serve elsewhere,
-    confirmed by a supervisor's tap.
+  const firstVisit = () => el(`<div class="empty"><p>${esc(WHAT)}
     <a href="#/me/sample">See a sample record</a></p><p>${esc(emptyMsg())}</p>
     <p>Need people to come and help you (snow, a move)? <a href="#/projects/new">Post a service project</a>.</p>
     <p>Served somewhere already? <a href="#/hours/new">Log those hours</a>.</p>
-    <p class="small"><a href="/community-service-hours/">Community service hours log</a></p>
-    <p class="small"><a href="/volunteer-sign-in-sheet/">Volunteer sign-in sheet</a></p></div>`);
+    ${PAGES}</div>`);
 
   // Tab taps and keystrokes both call load(), so two can be in flight at once —
   // and the slower one used to win the paint, putting project cards under the

@@ -55,6 +55,15 @@ def test_a_first_visit_to_a_link_opens_what_it_names(register, phone):
         assert phone.evaluate("location.hash") == link[1:]
 
 
+def test_the_home_says_what_the_app_is_to_a_reader_that_runs_no_script(api):
+    """An assistant's fetch or a crawler reads the served page, not the app drawn over it."""
+    main = api.get("/").text.split('<main id="view">')[1].split("</main>")[0]
+    words = " ".join(re.sub(r"<!--.*?-->|<[^>]+>", " ", main, flags=re.S).split())
+    assert words.startswith("A free app for service projects. Organizers post one with a time and place; "
+                            "volunteers sign up, check in at the site by QR code, agree to its waiver")
+    assert 'href="/community-service-hours/"' in main and 'href="/volunteer-sign-in-sheet/"' in main
+
+
 SITE_PAGE = re.compile(r"/community-service-hours/$")
 
 

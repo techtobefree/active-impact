@@ -49,7 +49,18 @@
     <a href="#/wallet" id="balance" class="balance">🪙 0</a>
   </header>
 
-  <main id="view"><div class="spinner">Loading…</div></main>
+  <!-- What the app is, for a reader that runs no script (an assistant's fetch, a crawler), shown
+       while it loads; Home's first visit takes these words and links from here (views/projects.js). -->
+  <main id="view"><div class="spinner">
+    <p id="what">A free app for service projects. Organizers post one with a time and place; volunteers
+      sign up, check in at the site by QR code, agree to its waiver, and get their hours on a record
+      they can print, with hours they serve elsewhere, confirmed by a supervisor's tap.</p>
+    <div id="pages">
+      <p class="small"><a href="/community-service-hours/">Community service hours log</a></p>
+      <p class="small"><a href="/volunteer-sign-in-sheet/">Volunteer sign-in sheet</a></p>
+    </div>
+    Loading…
+  </div></main>
 
   <a id="fab-log" class="fab hidden" href="#/log" aria-label="Log a service: a photo and a few words" title="Log a service: a photo and a few words">＋📷</a>
 
