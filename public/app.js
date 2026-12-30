@@ -47,6 +47,7 @@ const routes = [
   [/^#\/catalog$/, catalog.listView],
   [/^#\/catalog\/(needs)$/, catalog.listView],          // …opened on Needs (the wallet's way to give)
   [/^#\/catalog\/new$/, catalog.newView],
+  [/^#\/catalog\/new\/(need)$/, catalog.newView],     // …opened on Need (from the Needs tab)
   [/^#\/catalog\/(\d+)$/, catalog.detailView],
   [/^#\/wallet$/, wallet.walletView],
   [/^#\/hours\/new(?:\/(\d+))?$/, hours.newView],   // log hours served where no event of ours is

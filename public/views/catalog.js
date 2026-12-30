@@ -88,7 +88,7 @@ export async function listView(tab) {
 
   const search = el('<input class="grow" type="search" placeholder="Search…" aria-label="Search catalog" />');
   const post = el('<button class="act primary">＋ Post</button>');
-  post.onclick = () => { location.hash = '#/catalog/new'; };
+  post.onclick = () => { location.hash = newHash(kind); };
   const controls = el('<div class="row"></div>');
   controls.append(search, post);
 
@@ -190,8 +190,11 @@ function openUntilBody(body) {
   if ('open_until' in body) body.open_until = body.open_until ? new Date(body.open_until).toISOString() : null;
 }
 
-export async function newView() {
-  let kind = 'offer';
+// The form's address says which kind it is opened on, as the list's says its tab.
+const newHash = (kind) => (kind === 'need' ? '#/catalog/new/need' : '#/catalog/new');
+
+export async function newView(asked) {
+  let kind = asked === 'need' ? 'need' : 'offer';
 
   const intro = el(`<div class="card stack">
     <h1>Post to the catalog</h1>
@@ -241,6 +244,7 @@ export async function newView() {
     const form = addForm({
       fields,
       submit: 'Post',
+      keep: 'catalog-post',   // one post being written, whichever address opened the form
       onSubmit: async (body) => {
         body.kind = kind;
         // Offers must carry price_tokens (0 allowed); needs must omit it.
@@ -255,8 +259,14 @@ export async function newView() {
     formBox.append(form);
   }
 
-  offerBtn.onclick = () => { if (kind !== 'offer') { kind = 'offer'; buildForm(); } };
-  needBtn.onclick = () => { if (kind !== 'need') { kind = 'need'; buildForm(); } };
+  const choose = (k) => {
+    if (kind === k) return;
+    kind = k;
+    history.replaceState(history.state, '', newHash(k));
+    buildForm();
+  };
+  offerBtn.onclick = () => choose('offer');
+  needBtn.onclick = () => choose('need');
   buildForm();
 
   const wrap = el('<div class="stack"></div>');

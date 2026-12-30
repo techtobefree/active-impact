@@ -380,6 +380,33 @@ def test_the_post_form_says_who_sees_a_need_the_pickup_day_and_what_quantity_cou
     expect(phone.locator("#view")).to_contain_text("Anyone can see this, even a home address.")
 
 
+def test_post_from_the_needs_tab_opens_on_need(phone):
+    # Someone posting a need from Needs had to notice Offer was chosen (human's walk, 12-30).
+    from playwright.sync_api import expect
+
+    _phone_guest(phone)
+    need = phone.get_by_role("button", name="🙏 Need")
+    offer = phone.get_by_role("button", name="🎁 Offer")
+    post = phone.get_by_role("button", name="＋ Post")
+    phone.goto("/#/catalog")
+    post.click()
+    expect(offer).to_have_attribute("aria-pressed", "true")
+    phone.go_back()
+    phone.get_by_role("button", name="Needs").click()
+    post.click()
+    expect(need).to_have_attribute("aria-pressed", "true")
+    expect(phone.get_by_label("Price")).to_have_count(0)
+    phone.get_by_label("Title").fill("Groceries this week")
+    # The choice is in the address, as the list's tabs are: a reload keeps it, with what is typed.
+    offer.click()
+    phone.reload()
+    expect(offer).to_have_attribute("aria-pressed", "true")
+    need.click()
+    phone.reload()
+    expect(need).to_have_attribute("aria-pressed", "true")
+    expect(phone.get_by_label("Title")).to_have_value("Groceries this week")
+
+
 def test_the_edit_form_says_what_quantity_counts_too(register, phone):
     from playwright.sync_api import expect
 
