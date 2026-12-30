@@ -114,6 +114,21 @@ def test_a_guest_going_to_several_is_told_once_a_screen_under_the_first(register
         expect(_kept(going.first)).to_be_visible()
 
 
+def test_a_guests_logged_hours_say_so_on_the_page_save_leads_to(phone):
+    from playwright.sync_api import expect
+
+    client, _me = _phone_guest(phone)
+    choose_name(phone, "June Whitaker")
+    r = client.post("/api/hours", json={"organization": "Orem Library", "what": "Shelving",
+                                        "served_on": datetime.now(timezone.utc).date().isoformat(),
+                                        "minutes": 120, "supervisor": "Linda Ortiz"})
+    assert r.status_code == 201, r.text
+
+    phone.goto(f"/#/hours/{r.json()['id']}")
+    expect(_kept(phone.locator("#view"))).to_have_text(re.compile(
+        r"^Kept on this phone or browser only\. Create an account to have it on your other phones and computers\.$"))
+
+
 def test_an_account_holders_going_says_nothing_of_it(register, phone):
     from playwright.sync_api import expect
 

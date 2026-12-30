@@ -3,7 +3,8 @@
 // to show them, and #/confirm/:token is the page that supervisor opens, on their phone, with no
 // account.
 import { api, apiBlobURL } from '../api.js';
-import { aboutLine, el, esc, mount, addForm, spinner, fmtDate, fmtDuration, fmtPhone, emptyState, errMessage } from '../ui.js';
+import { aboutLine, el, esc, mount, addForm, spinner, fmtDate, fmtDuration, fmtPhone, emptyState, errMessage,
+  keptHere } from '../ui.js';
 import { refresh } from '../app.js';
 import { nameFirst } from '../name.js';
 
@@ -101,6 +102,7 @@ export async function sendView(id) {
     <button class="act ghost block" data-copy>Copy</button>
     ${againLink(h)}
     <a class="act ghost block" href="#/me">Done</a></div></div>`);
+  root.querySelector('p').after(keptHere());   // a guest's entry is this browser's alone
   // No contact given: she stands beside them, so the code comes first, open.
   if (!h.confirmed) root[contact ? 'append' : 'prepend'](codeCard(h, !contact));
   root.querySelector('[data-share]').onclick = async () => {
