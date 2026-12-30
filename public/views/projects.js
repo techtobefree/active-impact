@@ -399,9 +399,10 @@ export async function listView() {
       : q ? `No upcoming projects match "${q}".` : 'No upcoming projects yet. Post one.';
   // Home with nothing upcoming and no search is a visitor's first sight of the app, sent by a
   // note or a post: it says first what the app does for an organizer and for a volunteer.
-  const firstVisit = () => el(`<div class="empty"><p>Organizers post a service project with a time
-    and place. Volunteers RSVP, check in at the site by QR code, and get their hours on a record
-    they can print, with hours they serve elsewhere, confirmed by a supervisor's tap.
+  const firstVisit = () => el(`<div class="empty"><p>A free app for service projects. Organizers
+    post one with a time and place; volunteers sign up, check in at the site by QR code, agree to
+    its waiver, and get their hours on a record they can print, with hours they serve elsewhere,
+    confirmed by a supervisor's tap.
     <a href="#/me/sample">See a sample record</a></p><p>${esc(emptyMsg())}</p>
     <p>Need people to come and help you (snow, a move)? <a href="#/projects/new">Post a service project</a>.</p>
     <p>Served somewhere already? <a href="#/hours/new">Log those hours</a>.</p>

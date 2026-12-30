@@ -63,8 +63,9 @@ def test_a_first_visit_before_any_project_says_what_the_app_does(phone):
 
     phone.goto("/")
     empty = phone.locator(".empty")
-    for says in ["Organizers post a service project with a time and place.",
-                 "Volunteers RSVP, check in at the site by QR code",
+    for says in ["A free app for service projects.",
+                 "Organizers post one with a time and place;",
+                 "volunteers sign up, check in at the site by QR code, agree to its waiver",
                  "hours on a record they can print, with hours they serve elsewhere, confirmed by a supervisor's tap.",
                  "No upcoming projects yet. Post one."]:
         expect(empty).to_contain_text(says)
@@ -114,8 +115,9 @@ def test_home_says_only_that_nothing_is_upcoming_once_every_event_is_over_or_cal
 # ---- found: a search's line, a shared link's card ------------------------------------------
 
 SITE = "https://sidekick.center/"
-LINE = ("Your volunteer hours on a record you can print, confirmed by a leader's scan or a "
-        "supervisor's tap. Organizers post local service projects; volunteers RSVP and check in.")
+TITLE = "Active Impact: free volunteer sign-up, QR check-in, waivers and hours"
+LINE = ("A free app for service projects. Volunteers sign up, check in by QR code, agree to your "
+        "waiver, and their hours go on a record they can print.")
 
 
 class _Head(HTMLParser):
@@ -144,7 +146,7 @@ class _Head(HTMLParser):
 
 def test_a_search_and_a_shared_link_say_what_the_app_is_in_a_volunteers_words(api):
     head = _Head(api.get("/").text)
-    assert head.title == "Active Impact: volunteer hours on a record you can print"
+    assert head.title == TITLE
     assert head.meta["description"] == LINE
     assert head.link["canonical"] == SITE
     assert (head.meta["og:title"], head.meta["og:description"], head.meta["og:url"]) == (
@@ -178,7 +180,7 @@ def test_a_projects_shared_link_carries_its_name_and_place_and_opens_it(register
     assert head.meta["og:description"] == "Jordan River Parkway & 1700 S. Bring gloves. We meet at the north lot."
     assert head.meta["og:url"] == f"{SITE}projects/{pid}"
     assert head.meta["og:image"] == SITE + "og.png"
-    assert head.title == "Active Impact: volunteer hours on a record you can print"   # the tab's, as everywhere
+    assert head.title == TITLE   # the tab's, as everywhere
 
     # One with no such project is the app's, at that route, as before: it says it is not there.
     gone = api.get("/projects/999999", follow_redirects=False)
