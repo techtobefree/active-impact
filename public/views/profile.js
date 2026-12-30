@@ -3,7 +3,7 @@ import { api, currentUser, getToken, setSession, clearSession, markSignedOut, cl
 import {
   aboutLine, el, esc, mount, addForm, avatarEl, spinner, toast, toastErr,
   fmtDate, fmtAt, fmtDuration, fmtPhone, heldFor, servedLines, nameProblem, emptyState, errMessage, isStandalone, doInstall, TOKEN_RULE, boxId,
-  printedFrom, keptThere, printNamed, plural, shareButton,
+  printedFrom, keptThere, printNamed, plural, shareButton, forgetAllTyped,
 } from '../ui.js';
 import { ensureSession, refresh, refreshMe } from '../app.js';
 import { nameFirst } from '../name.js';
@@ -338,7 +338,7 @@ function tipSection(user) {
       ],
       submit: 'Tip 🪙',
       onSubmit: async (body) => {
-        if (!(await nameFirst())) return;   // their wallet says who tipped
+        if (!(await nameFirst())) return false;   // their wallet says who tipped
         await api('/tokens/tip', {
           body: { to_user_id: user.id, amount: body.amount, note: body.note },
         });
@@ -469,6 +469,7 @@ function realMe(me) {
     clearSession();
     markSignedOut(); // offline, the logout above ended nothing: ask for a fresh guest
     clearReturn();   // a deliberate sign-out ends wherever we were headed
+    forgetAllTyped();   // what was typed here is not the next person's to read
     // Stay "always signed in": drop back to a fresh guest, then to the convert
     // screen so the just-signed-out user can sign back in (SERVICE_LOG.md §4/C5).
     await ensureSession();

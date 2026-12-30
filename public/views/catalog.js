@@ -219,17 +219,14 @@ export async function newView() {
         + 'Claiming is instant, and the tokens are used up, not paid to you.'
       : 'People give to it by tipping tokens on it, which come to you.');
 
-    // Toggling offer/need rebuilds the form — carry the user's text across.
-    const prev = formBox.querySelector('form');
-    const keep = (n) => (prev && prev.elements[n] ? prev.elements[n].value : '');
-
+    // Toggling offer/need rebuilds the form: what is typed is kept across it, as across screens.
     const fields = [
       {
-        name: 'title', label: 'Title', required: true, value: keep('title'),
+        name: 'title', label: 'Title', required: true,
         placeholder: kind === 'offer' ? 'Homemade sourdough loaf' : 'Need groceries this week',
       },
       {
-        name: 'description', label: 'Description', type: 'textarea', rows: 5, value: keep('description'),
+        name: 'description', label: 'Description', type: 'textarea', rows: 5,
         placeholder: kind === 'offer'
           ? 'When and where to pick it up, the day too: "back door, weekdays 6:30 to 7 pm". Any terms.'
           : 'What you need it for: "lunches for the kids until payday".',
@@ -249,7 +246,7 @@ export async function newView() {
         // Offers must carry price_tokens (0 allowed); needs must omit it.
         if (kind === 'need') delete body.price_tokens;
         openUntilBody(body);
-        if (!(await nameFirst())) return;
+        if (!(await nameFirst())) return false;
         const item = await api('/catalog', { body });
         location.hash = `#/catalog/${item.id}`;
       },
@@ -366,9 +363,10 @@ function editListing(id, detail) {
   const wrap = el('<div></div>');
   const open = el('<button class="act ghost block">Edit listing</button>');
   open.onclick = () => {
+    const form = buildEditForm(id, detail);
     const cancel = el('<button class="act ghost block">Cancel</button>');
-    cancel.onclick = () => refresh();
-    wrap.replaceChildren(buildEditForm(id, detail), cancel);
+    cancel.onclick = () => { form.forget(); refresh(); };
+    wrap.replaceChildren(form, cancel);
   };
   wrap.append(open);
   return wrap;
@@ -509,7 +507,7 @@ function needTipCard(id, detail) {
     onSubmit: async (body) => {
       body.to_user_id = detail.poster.id;
       body.catalog_item_id = Number(id);
-      if (!(await nameFirst())) return;   // their wallet says who tipped
+      if (!(await nameFirst())) return false;   // their wallet says who tipped
       await api('/tokens/tip', { body });
       toast('Tokens tipped!');
       form.reset();

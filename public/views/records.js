@@ -8,6 +8,7 @@ import { api, apiBlobURL, currentUser } from '../api.js';
 import {
   el, esc, mount, clear, spinner, emptyState, avatarEl,
   toast, toastErr, errMessage, fmtDate, fmtDateTime, resizeImage, getPosition, boxId, pressed, seenBy,
+  keepTyped, forgetTyped,
 } from '../ui.js';
 import { nameFirst } from '../name.js';
 
@@ -333,7 +334,15 @@ export async function logView(eventId) {
     needs.classList.toggle('hidden', !need);
     post.disabled = !!need;
   };
-  refreshPost();
+  // The caption is kept as a form's boxes are (keepTyped), till posted or cancelled.
+  const kept = `${location.hash}|caption`;
+  keepTyped(kept, 'caption', cap);
+  cancel.onclick = () => forgetTyped(kept);
+  const count = () => {
+    counter.textContent = `${280 - cap.value.length} left`;
+    refreshPost();
+  };
+  count();
 
   function paintTarget(state) {
     clear(targetCard);
@@ -365,10 +374,7 @@ export async function logView(eventId) {
     targetCard.append(row);
   }
 
-  cap.addEventListener('input', () => {
-    counter.textContent = `${280 - cap.value.length} left`;
-    refreshPost();
-  });
+  cap.addEventListener('input', count);
 
   fileInput.onchange = async (e) => {
     const file = e.target.files[0];
@@ -403,6 +409,7 @@ export async function logView(eventId) {
       else if (target) body.event_id = target.event_id;
       if (pos) { body.lat = pos.lat; body.lon = pos.lon; }
       const rec = await api('/service_records', { body });
+      forgetTyped(kept);
       if (rec.event) {
         toast(`Logged to ${rec.event.project_title} 🌱`);
         location.hash = `#/events/${rec.event.id}`;   // their photo, top of that feed

@@ -366,11 +366,44 @@ export function shareButton(title, url, cls = 'act grow', text = '') {
   return btn;
 }
 
+// ---- what is typed, kept ----
+// What she typed in a box stays on this phone until its form is sent or cancelled: a tap on
+// another screen (the coin, to read what a token is), Back, a reload or a dropped tab loses none
+// of it. Kept by form, never a password, and only where it differs from how the box came, so a
+// default (today's date) stays the day's own. Signing out forgets it all.
+const TYPED = 'ai_typed';
+function typed() {
+  try { return JSON.parse(localStorage.getItem(TYPED)) || {}; } catch { return {}; }
+}
+// Puts back into `input` what was typed there and not sent, and keeps what is typed from now on.
+// True when it put something back.
+export function keepTyped(form, name, input) {
+  const came = input.value;
+  const was = (typed()[form] || {})[name];
+  if (was != null) input.value = was;
+  input.addEventListener('input', () => {
+    const all = typed();
+    const boxes = all[form] || {};
+    if (input.value === came) delete boxes[name]; else boxes[name] = input.value;
+    if (Object.keys(boxes).length) all[form] = boxes; else delete all[form];
+    localStorage.setItem(TYPED, JSON.stringify(all));
+  });
+  return input.value !== came;
+}
+export function forgetTyped(form) {
+  const all = typed();
+  delete all[form];
+  localStorage.setItem(TYPED, JSON.stringify(all));
+}
+export const forgetAllTyped = () => localStorage.removeItem(TYPED);
+
 // ---- generic add/edit form ----
 // fields: [{name,label,type,required,value,options,placeholder,rows,hint,
 //           validate: v => errorString|null   (client-side, runs on blur + submit),
 //           transform: v => v                 (live input normalization),
 //           allowClear, attrs: {k: v}}]
+// What is typed is kept (keepTyped) under `keep`, this screen's form of this title, until it is
+// sent or form.forget() (a Cancel button's). onSubmit returns false when it sent nothing.
 // A box that came filled is required unless allowClear says it may be emptied: an empty one is not
 // sent, so the save would say done over the old words.
 // Errors are FIELD-ATTRIBUTED: shown under the exact field, red border, focused.
@@ -425,9 +458,10 @@ export function cleanServerMsg(msg) {
 let boxSeq = 0;
 export const boxId = (name) => `box-${++boxSeq}-${name}`;
 
-export function addForm({ title, fields, submit = 'Save', onSubmit }) {
+export function addForm({ title, fields, submit = 'Save', onSubmit, keep = `${location.hash}|${title || submit}` }) {
   const form = el(`<form class="add stack">${title ? `<h2>${esc(title)}</h2>` : ''}</form>`);
   const reg = {}; // name -> {input, msg, f}
+  let restored = false;
 
   for (const f of fields) {
     const wrap = el('<div></div>');
@@ -481,7 +515,23 @@ export function addForm({ title, fields, submit = 'Save', onSubmit }) {
         if (input.value !== '') checkField(f.name); // live feedback once they leave the field
       });
     }
+    // After the transform's listener, so what is kept is what the box shows.
+    if (f.type !== 'password' && keepTyped(keep, f.name, input)) restored = true;
   }
+
+  // Boxes that come back filled say why, and how to have them empty again.
+  const note = restored ? el('<div class="row kept-typed"><span class="small muted grow">What you typed before is still here.</span>'
+    + '<button type="button" class="act ghost">Start over</button></div>') : null;
+  if (note) {
+    note.querySelector('button').onclick = () => {
+      form.forget();
+      form.reset();
+      // What hangs on a box (a hint, the button's words) follows it.
+      for (const { input } of Object.values(reg)) input.dispatchEvent(new Event('input'));
+    };
+    if (title) form.querySelector('h2').after(note); else form.prepend(note);
+  }
+  form.forget = () => { forgetTyped(keep); note?.remove(); };
 
   function showFieldError(name, text) {
     const r = reg[name];
@@ -550,7 +600,7 @@ export function addForm({ title, fields, submit = 'Save', onSubmit }) {
     const label = btn.textContent;
     btn.textContent = '…';         // visible progress on slow connections
     try {
-      await onSubmit(body);
+      if ((await onSubmit(body)) !== false) form.forget();
     } catch (ex) {
       if (!applyServerError(ex)) {
         err.textContent = errMessage(ex);

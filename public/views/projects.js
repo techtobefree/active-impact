@@ -596,7 +596,7 @@ export async function newView() {
       minutesFrom(body);
       if (body.starts_at) body.starts_at = new Date(body.starts_at).toISOString();
       if (coords) { body.lat = coords.lat; body.lon = coords.lon; }
-      if (!(await nameFirst())) return;
+      if (!(await nameFirst())) return false;
       const proj = await api('/projects', { body });
       location.hash = '#/projects/' + proj.id;
     },
@@ -825,7 +825,7 @@ function addEventControl(id) {
     });
     form.insertBefore(locationControl((p) => { coords = p; }), form.lastElementChild.previousElementSibling);
     const cancel = el('<button class="act ghost block">Cancel</button>');
-    cancel.onclick = () => refresh();
+    cancel.onclick = () => { form.forget(); refresh(); };
     wrap.append(form, cancel);
   };
   wrap.append(openBtn);
@@ -870,7 +870,7 @@ function editEventControl(ev) {
       form.lastElementChild.previousElementSibling,
     );
     const cancel = el('<button class="act ghost block">Cancel</button>');
-    cancel.onclick = () => refresh();
+    cancel.onclick = () => { form.forget(); refresh(); };
     wrap.append(form, cancel);
   };
   wrap.append(openBtn);
@@ -898,7 +898,7 @@ function openEdit(id, p) {
   });
   agesHint(form);
   const cancel = el('<button class="act ghost block">Cancel</button>');
-  cancel.onclick = () => refresh();
+  cancel.onclick = () => { form.forget(); refresh(); };
   const root = el('<div class="stack"></div>');
   root.append(form, cancel);
   mount(root);

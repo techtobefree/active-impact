@@ -58,6 +58,7 @@ function convertForm({ mode, onSuccess }) {
       ? [emailField, passwordField('current-password')]
       : [emailField, displayField(), passwordField('new-password')],
     submit: signIn ? 'Sign in' : 'Create account',
+    keep: 'account',   // one email and name, typed on Me or on the sign-in screen, in either form
     onSubmit: async (body) => {
       if (signIn) body.sign_in = true;
       try {

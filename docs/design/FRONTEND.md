@@ -184,6 +184,11 @@ execute. Add one regression test-page check to manual verification: register as
 - **Every box has its label**: `addForm` ties each label to its box (`<label for>`,
   `boxId` in ui.js), so the label is the box's name and tapping the words puts the
   cursor in it; a switch's words are its label too (`label.plain`).
+- **What is typed is kept** (`keepTyped`, ui.js) on the phone until its form is sent or
+  cancelled, so a tap away, Back, a reload or a dropped tab loses nothing; never a password,
+  and signing out forgets it. Every `addForm` does it, keyed by screen and title (`keep`
+  overrides: the account forms share one); a box outside one asks for it (the log caption).
+  `onSubmit` returns `false` when it sent nothing, and a Cancel button calls `form.forget()`.
 - Class vocabulary: `.card .row .grow .muted .pill .tag .act .primary .ghost .del`.
   Status pills: open=green, completed=muted, pending=amber, declined/closed=red.
 - **Vertical rhythm**: a view that mounts several siblings wraps them in a single

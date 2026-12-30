@@ -47,7 +47,7 @@ export async function newView(again) {
     onSubmit: async (body) => {
       body.minutes = Math.round(body.hours * 60);
       delete body.hours;
-      if (!(await nameFirst())) return;   // their supervisor reads it, and it heads the record
+      if (!(await nameFirst())) return false;   // their supervisor reads it, and it heads the record
       const h = await api('/hours', { body });
       location.hash = '#/hours/' + h.id;
     },

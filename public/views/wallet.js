@@ -135,7 +135,7 @@ export async function walletView() {
     onSubmit: async (body) => {
       // Errors propagate to addForm, which attributes them to the exact field
       // (unknown user -> To, insufficient balance -> Amount).
-      if (!(await nameFirst())) return;   // their wallet says who tipped
+      if (!(await nameFirst())) return false;   // their wallet says who tipped
       await api('/tokens/tip', { body });
       toast(`Tipped ${body.amount} 🪙`);
       await refreshMe();
