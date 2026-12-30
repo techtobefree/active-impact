@@ -98,6 +98,7 @@ _TABLES = [
 @pytest.fixture(autouse=True)
 def _clean():
     _db.query("TRUNCATE " + ", ".join(_TABLES) + " RESTART IDENTITY CASCADE")
+    auth._wrong.clear()  # wrong passwords tried, kept by the process (app/auth.py)
     yield
 
 

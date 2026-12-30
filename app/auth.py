@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import re
 import secrets
+import time
 
 import bcrypt
 import psycopg
@@ -29,6 +30,9 @@ SESSION_TTL = f"{SESSION_DAYS} days"
 COOKIE = "ai_session"
 COOKIE_PATH = "/api/auth"  # sent to /auth alone, so no other route can be moved by another site
 BCRYPT_ROUNDS = 12  # bcrypt's own default; the tests lower it to its least (tests/conftest.py)
+WRONG_MAX, WRONG_SECONDS = 10, 15 * 60  # wrong passwords one address may try for one email
+# (address, email) -> how many, since when. The process's own, as it is the only one; a ship clears it.
+_wrong: dict[tuple[str, str], tuple[int, float]] = {}
 
 
 def normalize_email(v: str) -> str:
@@ -48,6 +52,25 @@ def _hash_password(password: str) -> str:
 
 def _check_password(password: str, hashed: str) -> bool:
     return bcrypt.checkpw(password.encode("utf-8")[:72], hashed.encode())
+
+
+def _sign_in_check(request: Request, email: str, password: str, user: dict | None) -> None:
+    """401 unless ``password`` opens ``user``, the account under ``email`` (none: None). Past
+    WRONG_MAX wrong ones from one address, 429 for WRONG_SECONDS from the first, the password
+    unread: nobody guesses one by trying many. Per address, so a stranger's guesses lock out nobody."""
+    key = (request.client.host if request.client else "-", email[:EMAIL_MAX])  # login takes any length
+    now = time.monotonic()
+    n, since = _wrong.get(key, (0, now))
+    if now - since >= WRONG_SECONDS:
+        n, since = 0, now
+    if n >= WRONG_MAX:
+        raise api_error(429, "too_many_tries")
+    if len(_wrong) > 10_000:  # a flood of made-up emails holds no more memory than this
+        _wrong.clear()
+    _wrong[key] = (n + 1, since)  # counted before the check, so guesses sent at once count too
+    if not user or not _check_password(password, user["password_hash"]):
+        raise api_error(401, "invalid_credentials")
+    _wrong.pop(key, None)
 
 
 def _new_session(c, user_id: int) -> str:
@@ -214,8 +237,7 @@ def register(body: RegisterIn, request: Request, response: Response):
 def login(body: LoginIn, request: Request, response: Response):
     email = body.email.strip().lower()
     user = db.query_one("SELECT * FROM users WHERE lower(email) = %s", (email,))
-    if not user or not _check_password(body.password, user["password_hash"]):
-        raise api_error(401, "invalid_credentials")
+    _sign_in_check(request, email, body.password, user)
     with db.tx() as c:
         # Opportunistic cleanup of this user's expired sessions (D19).
         c.execute(
@@ -274,9 +296,7 @@ def convert(body: ConvertIn, request: Request, response: Response,
         "SELECT * FROM users WHERE lower(email) = %s", (body.email,)
     )
 
-    if existing is None and body.sign_in:
-        raise api_error(401, "invalid_credentials")
-    if existing is None:
+    if existing is None and not body.sign_in:
         # ATTACH: this guest row gains credentials and becomes real (same id). Its sessions
         # proved only the guest, so they go, as in the merge; the device gets a new one.
         try:
@@ -303,8 +323,7 @@ def convert(body: ConvertIn, request: Request, response: Response,
         return {"token": token, "user": me_shape(row)}
 
     # MERGE: prove ownership of the existing account, then hand it everything.
-    if not _check_password(body.password, existing["password_hash"]):
-        raise api_error(401, "invalid_credentials")
+    _sign_in_check(request, body.email, body.password, existing)
     with db.tx() as c:
         _merge(c, guest_id, existing["id"])
         token = _new_session(c, existing["id"])

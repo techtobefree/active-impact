@@ -280,6 +280,7 @@ const ERRORS = {
   unauthorized: 'Your session expired. Sign in again.',
   email_taken: 'That email already has an account. Sign in instead.',
   invalid_credentials: 'Wrong email or password.',
+  too_many_tries: 'Too many wrong tries. Wait 15 minutes, or write to hello@sidekick.center from your account’s email.',
   auth_required: 'Please sign in.',
   invalid_token: 'Your session expired. Sign in again.',
   insufficient_balance: 'Not enough tokens.',

@@ -11,7 +11,7 @@ from pathlib import Path
 
 from fastapi.testclient import TestClient
 
-from app import db
+from app import auth, db
 from app.main import app
 
 
@@ -226,3 +226,32 @@ def test_signing_out_ends_the_cookies_session_too(api):
     token = api.post("/api/auth/login", json=body).json()["token"]
     assert api.post("/api/auth/logout").status_code == 204          # the page's storage already gone
     assert not _alive(token)
+
+
+def test_guessing_a_password_stops_after_ten(api, register, monkeypatch):
+    """Ten wrong passwords from one address for one email, then that pair is refused unread for
+    15 minutes, at sign-in and at the guest's merge alike; another email is not held back."""
+    now = [1000.0]
+    monkeypatch.setattr(auth.time, "monotonic", lambda: now[0])
+    register("alice")
+    register("bob")
+    wrong = {"email": "alice@test.local", "password": "nope"}
+    right = {"email": "alice@test.local", "password": "password123"}
+    for _ in range(9):
+        assert api.post("/api/auth/login", json=wrong).status_code == 401
+    assert api.post("/api/auth/login", json=right).status_code == 200  # a success starts over
+    api.cookies.clear()
+    for _ in range(10):
+        assert api.post("/api/auth/login", json=wrong).status_code == 401
+
+    r = api.post("/api/auth/login", json=right)
+    assert r.status_code == 429 and r.json()["detail"] == "too_many_tries"
+    token = api.post("/api/auth/guest").json()["token"]
+    r = api.post("/api/auth/convert", json={**right, "sign_in": True},
+                 headers={"Authorization": "Bearer " + token})
+    assert r.status_code == 429 and r.json()["detail"] == "too_many_tries"
+    r = api.post("/api/auth/login", json={"email": "bob@test.local", "password": "password123"})
+    assert r.status_code == 200
+
+    now[0] += 15 * 60
+    assert api.post("/api/auth/login", json=right).status_code == 200
