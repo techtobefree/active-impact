@@ -45,10 +45,16 @@ def news_to(viewer: str) -> str:
 
 
 def for_bell(viewer_id: int, limit: int, offset: int) -> list[dict]:
-    """The activity the bell lists, newest first (S7's kinds)."""
+    """The activity the bell lists (S7's kinds), newest first, one line an event and kind (S23):
+    its latest, with ``others`` how many other people's news it stands for."""
     return db.query(
-        f"SELECT a.* FROM activities a WHERE a.kind = ANY(%(kinds)s) AND {news_to('%(viewer)s')} "
-        "ORDER BY a.created_at DESC, a.id DESC LIMIT %(limit)s OFFSET %(offset)s",
+        "SELECT * FROM (SELECT p.*, COUNT(*) OVER w - 1 AS others, "
+        "    ROW_NUMBER() OVER (w ORDER BY p.created_at DESC, p.id DESC) AS nth "
+        "  FROM (SELECT DISTINCT ON (a.kind, a.event_id, a.user_id) a.* FROM activities a "   # a person once
+        f"       WHERE a.kind = ANY(%(kinds)s) AND {news_to('%(viewer)s')} "
+        "        ORDER BY a.kind, a.event_id, a.user_id, a.created_at DESC, a.id DESC) p "
+        "  WINDOW w AS (PARTITION BY p.kind, p.event_id)) g "
+        "WHERE nth = 1 ORDER BY created_at DESC, id DESC LIMIT %(limit)s OFFSET %(offset)s",
         {"kinds": list(NOTIFIABLE), "viewer": viewer_id, "limit": limit, "offset": offset})
 
 
@@ -123,13 +129,14 @@ def following(viewer_id: int, limit: int, offset: int, q: str | None = None) -> 
 
 
 def unread_count(viewer: dict) -> int:
-    """What of it is new since I last opened the bell (S6).
+    """The bell's lines with something new since I last opened it (S6, S23).
 
     Derived, never stored: no fan-out table to backfill, and the badge cannot
     disagree with the list it opens.
     """
     row = db.query_one(
-        f"SELECT COUNT(*) AS c FROM activities a WHERE a.kind = ANY(%(kinds)s) AND {news_to('%(viewer)s')} "
+        "SELECT COUNT(DISTINCT (a.kind, a.event_id)) AS c FROM activities a "
+        f"WHERE a.kind = ANY(%(kinds)s) AND {news_to('%(viewer)s')} "
         "AND (%(seen)s::timestamptz IS NULL OR a.created_at > %(seen)s::timestamptz)",
         {"kinds": list(NOTIFIABLE), "viewer": viewer["id"], "seen": viewer["notifications_seen_at"]})
     return int(row["c"])
@@ -171,6 +178,7 @@ def cards(rows: list[dict], viewer_id: int) -> list[dict]:
             "created_at": r["created_at"],
             "event": events.get(r["event_id"]),
             "record": records.get(r["record_id"]),
+            "others": r.get("others", 0),
         }
         for r in rows
     ]

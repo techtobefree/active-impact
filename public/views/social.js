@@ -7,7 +7,7 @@ import { api, currentUser } from '../api.js';
 import {
   el, esc, mount, clear, spinner, emptyState, avatarEl,
   toast, toastErr, errMessage, fmtDateTime, fmtAt, fmtDuration, boxId, HOME_SCREEN_SIGNED_OUT, pressed, deviceWord,
-  calendarLink,
+  calendarLink, sinceJuly,
 } from '../ui.js';
 import { recordCard, timeAgo } from './records.js';
 import { pushState, enablePush, disablePush } from '../push.js';
@@ -58,13 +58,16 @@ export function activityCard(a) {
       ? `<a href="#/events/${esc(ev.id)}">${esc(ev.project_title)}</a>`
       : 'a service project';
   // When they did it, and when its event is, that time alone when the first said its day.
-  // Who confirmed my hours is the name they gave, no one's page here.
+  // Who confirmed my hours is the name they gave, no one's page here. The bell's line for an
+  // event names the latest, and how many others it stands for.
   const when = timeAgo(a.created_at);
-  const who = a.actor.id == null ? `<strong>${esc(a.actor.display_name)}</strong>`
-    : `<a class="record-author" href="#/u/${esc(a.actor.id)}">${esc(a.actor.display_name)}</a>`;
+  const who = (a.actor.id == null ? `<strong>${esc(a.actor.display_name)}</strong>`
+    : `<a class="record-author" href="#/u/${esc(a.actor.id)}">${esc(a.actor.display_name)}</a>`)
+    + (a.others ? ` and ${a.others === 1 ? '1 other' : `${esc(a.others)} others`}` : '');
+  const verb = a.others && a.kind === 'rsvp' ? 'are going to' : VERB[a.kind] || 'did something at';
   const body = el(
     `<div class="grow"><div>${who} ` +
-    `<span class="muted">${esc(VERB[a.kind] || 'did something at')}</span> ${what}</div>` +
+    `<span class="muted">${esc(verb)}</span> ${what}</div>` +
     `<div class="small muted">${esc(when)}${ev ? ` · ${esc(fmtAt(ev.starts_at, when))}` : ''}</div></div>`,
   );
   row.append(body);
@@ -219,8 +222,12 @@ export function blockButton(p, ask, onChange = () => {}) {
   return btn;
 }
 
-// One person: avatar, name, and (on MY followers list) the Block control.
-// Blocking deliberately keeps the follow, so
+// My own Following says each one's hours (GET …/following?since): what a leader of a group
+// adds up, said once over the list what they are.
+const hoursHead = () => el('<p class="small muted" style="margin:0">Hours at events since July</p>');
+
+// One person: avatar, name, their hours where the list gives them, and (on MY followers list)
+// the Block control. Blocking deliberately keeps the follow, so
 // the row stays exactly where it is and only the button changes.
 function personRow(p, { canBlock = false } = {}) {
   const row = el('<div class="card row"></div>');
@@ -228,6 +235,7 @@ function personRow(p, { canBlock = false } = {}) {
   row.append(el(
     `<a class="grow record-author" href="#/u/${esc(p.id)}">${esc(p.display_name)}</a>`,
   ));
+  if (p.minutes_since != null) row.append(el(`<strong>${esc(fmtDuration(p.minutes_since))}</strong>`));
   if (canBlock) row.append(blockButton(p, `Block ${p.display_name}? They stay a follower but stop seeing what you do.`));
   return row;
 }
@@ -269,7 +277,8 @@ export function followTabs(me) {
     if (cache[key]) { render(key); return; }
     clear(panel).append(spinner());
     try {
-      cache[key] = await api(`/users/${me.id}/${key}?limit=${LIMIT}`);
+      const since = key === 'following' ? `&since=${sinceJuly()}` : '';
+      cache[key] = await api(`/users/${me.id}/${key}?limit=${LIMIT}${since}`);
     } catch (e) {
       clear(panel).append(emptyState(errMessage(e)));
       return;
@@ -285,7 +294,8 @@ export function followTabs(me) {
         ? 'Nobody follows you yet.' : "You aren't following anyone yet."));
       return;
     }
-    // Block belongs on my FOLLOWERS — it is about who sees me.
+    // Block belongs on my FOLLOWERS: it is about who sees me.
+    if (key === 'following') panel.append(hoursHead());
     for (const p of rows) panel.append(personRow(p, { canBlock: key === 'followers' }));
     if (counts[key] > rows.length) {
       panel.append(el(
@@ -339,6 +349,8 @@ async function peopleView(userId, which) {
   const moreBtn = el('<button class="act">Load more</button>');
   moreWrap.append(moreBtn);
 
+  const withHours = mine && which === 'following';
+  const since = withHours ? `&since=${sinceJuly()}` : '';
   let seq = 0;
   let offset = 0;
   async function load(reset) {
@@ -348,7 +360,7 @@ async function peopleView(userId, which) {
     let people;
     try {
       people = await api(
-        `/users/${encodeURIComponent(userId)}/${which}?limit=${PER}&offset=${offset}&sort=${sort}`);
+        `/users/${encodeURIComponent(userId)}/${which}?limit=${PER}&offset=${offset}&sort=${sort}${since}`);
     } catch (e) {
       if (token === seq && reset) clear(list).append(emptyState(errMessage(e)));
       else if (token === seq) toastErr(e);
@@ -364,6 +376,7 @@ async function peopleView(userId, which) {
       return;
     }
     // Block only makes sense on MY OWN followers: it is about who sees me.
+    if (reset && withHours) list.append(hoursHead());
     for (const p of people) list.append(personRow(p, { canBlock: mine && which === 'followers' }));
     offset += people.length;
     moreBtn.disabled = false;

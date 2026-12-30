@@ -65,6 +65,16 @@ export function fmtPhone(v) {
   const m = US_PHONE.exec(String(v).trim());
   return m ? `${m[1]}-${m[2]}-${m[3]}` : v;
 }
+// A school year as schools count it, July to June, by the reader's own clock: the calendar year
+// its July is in, its name ("2025-26"), and this one's first moment, for what the server counts
+// "since July".
+const schoolStart = (d) => d.getFullYear() - (d.getMonth() < 6 ? 1 : 0);
+export function schoolYear(iso) {
+  const y = schoolStart(new Date(iso));
+  return `${y}-${String((y + 1) % 100).padStart(2, '0')}`;
+}
+export const sinceJuly = () => new Date(schoolStart(new Date()), 6, 1).toISOString();
+
 export function fmtDuration(mins) {
   if (mins == null) return '';
   const h = Math.floor(mins / 60), m = mins % 60;

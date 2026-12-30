@@ -8,6 +8,8 @@ See API.md § Users.
 """
 from __future__ import annotations
 
+from datetime import datetime
+
 from fastapi import APIRouter, Depends, Header, Request, Response
 from pydantic import BaseModel, field_validator
 
@@ -74,6 +76,18 @@ def update_me(body: MeUpdate, user: dict = Depends(current_user)):
             params,
         ).fetchone()
     return me_shape(row)
+
+
+@router.get("/me/organized")
+def my_organized(since: datetime, user: dict = Depends(current_user)):
+    """What was served at the events of the projects I organize that started at ``since`` or
+    later: how many people, me apart, and their minutes."""
+    return db.query_one(
+        "SELECT COUNT(DISTINCT p.user_id) AS people, COALESCE(SUM(p.minutes), 0) AS minutes "
+        "FROM project_leaders pl JOIN events e ON e.project_id = pl.project_id "
+        "JOIN participations p ON p.event_id = e.id "
+        "WHERE pl.user_id = %s AND p.user_id <> pl.user_id AND p.checked_out_at IS NOT NULL "
+        "AND e.starts_at >= %s", (user["id"], since))
 
 
 @router.get("/me/participations")

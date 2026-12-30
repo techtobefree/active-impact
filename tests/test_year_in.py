@@ -8,6 +8,12 @@ And a student with a year on her record:
 
 3. The paper asks each who can sign once, the hours listed over the lines.
 4. One school year, July to June, can be shown and printed alone.
+
+And totals and a bell that a year does not bury:
+
+6. An organizer's Me says the people and hours at their events since July, and Following
+   the hours beside each name.
+7. The bell has one line an event's sign-ups, and counts lines.
 """
 from __future__ import annotations
 
@@ -177,3 +183,74 @@ def test_the_paper_asks_each_signer_once_and_prints_one_school_year(register, ph
 
     pick.select_option("")
     expect(phone.locator("#view .service .card")).to_have_count(7)
+
+
+def test_me_says_the_years_people_and_hours_and_following_each_ones(register, phone):
+    from playwright.sync_api import expect
+
+    june, _j, _ = register("june", display_name="June Whitaker")
+    ana, ana_me, _ = register("ana", display_name="Ana Ruiz")
+    old, old_me, _ = register("old", display_name="Olu Adeyemi")
+    rosa, rosa_me = _phone_guest(phone)
+    choose_name(phone, "Rosa Delgado")
+    _served(rosa, june, minutes=60, title="Garden day")
+    _served(rosa, ana, minutes=90, title="Food drive")
+    _served(rosa, ana, minutes=30, title="Creek day")
+    ended = _served(rosa, old, minutes=45, title="Old bake sale")     # before this school year
+    db.query("UPDATE events SET starts_at = starts_at - interval '400 days' WHERE id = %s", (ended["id"],))
+    for who in (june, ana, old):
+        assert rosa.post(f"/api/users/{who.get('/api/me').json()['id']}/follow").status_code == 200
+
+    phone.goto("/#/")
+    phone.goto("/#/me")
+    expect(phone.locator(".organized")).to_have_text("At your events since July: 2 people, 3h served")
+    phone.get_by_role("button", name="Following").click()
+    panel = phone.locator(".follow-panel")
+    expect(panel).to_contain_text("Hours at events since July")
+    for name, hours in (("June Whitaker", "1h"), ("Ana Ruiz", "2h"), ("Olu Adeyemi", "0m")):
+        expect(panel.locator(".card", has_text=name)).to_contain_text(hours)
+    # The whole list's page says them too.
+    phone.goto(f"/#/u/{rosa_me['id']}/following")
+    expect(phone.locator("#view .card", has_text="Ana Ruiz")).to_contain_text("2h")
+    expect(phone.locator("#view")).to_contain_text("Hours at events since July")
+
+    # Someone else's list, and a person who blocked me, give none.
+    since = (datetime.now(timezone.utc) - timedelta(days=200)).isoformat()
+    cards = june.get(f"/api/users/{rosa_me['id']}/following", params={"since": since}).json()
+    assert cards and not any("minutes_since" in c for c in cards), cards
+    assert ana.post(f"/api/users/{rosa_me['id']}/block").status_code == 200
+    mine = {c["display_name"]: c.get("minutes_since")
+            for c in rosa.get(f"/api/users/{rosa_me['id']}/following", params={"since": since}).json()}
+    assert mine == {"June Whitaker": 60, "Ana Ruiz": None, "Olu Adeyemi": 0}, mine
+
+
+def test_the_bell_has_one_line_an_events_sign_ups_and_counts_lines(register, phone):
+    from playwright.sync_api import expect
+
+    rosa, _me = _phone_guest(phone)
+    choose_name(phone, "Rosa Delgado")
+    drive = first_event(make_project(rosa, title="Coat drive", location_text=PAVILION))
+    creek = first_event(make_project(rosa, title=CLEANUP, location_text=PAVILION))
+    for name in ("ana Ruiz", "June Whitaker", "Ken Okafor"):
+        who, _u, _ = register(name.split()[0].lower(), display_name=name)
+        assert who.post(f"/api/events/{drive['id']}/rsvp").status_code in (200, 201)
+    assert who.post(f"/api/events/{creek['id']}/rsvp").status_code in (200, 201)
+
+    got = rosa.get("/api/notifications").json()
+    assert got["unread"] == 2, got
+    assert [(i["event"]["project_title"], i["actor"]["display_name"], i["others"]) for i in got["items"]] == [
+        (CLEANUP, "Ken Okafor", 0), ("Coat drive", "Ken Okafor", 2)], got
+
+    phone.goto("/#/notifications")
+    lines = phone.locator("#view .activity")
+    expect(lines).to_have_count(2)
+    expect(lines.nth(1)).to_contain_text("Ken Okafor and 2 others are going to Coat drive")
+    expect(lines.nth(0)).to_contain_text(f"Ken Okafor is going to {CLEANUP}")
+
+    # Seen; one more sign-up makes its event's line new again, still one line.
+    expect(phone.locator("#bell")).not_to_have_class(re.compile("has-unread"))
+    maya, _u, _ = register("maya", display_name="Maya Chen")
+    assert maya.post(f"/api/events/{drive['id']}/rsvp").status_code in (200, 201)
+    got = rosa.get("/api/notifications").json()
+    assert got["unread"] == 1 and len(got["items"]) == 2, got
+    assert (got["items"][0]["actor"]["display_name"], got["items"][0]["others"]) == ("Maya Chen", 3), got

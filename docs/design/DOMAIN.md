@@ -797,9 +797,9 @@ volunteers (flat rate is intent).
   like `event_card`.
 - **activity_card** (SOCIAL.md): `id, kind` (`logged|rsvp|checked_in|created_project|scheduled_event`)`, actor
   {id, display_name, is_guest}, created_at, event | null, record: record_card |
-  null` — the `event` shape is the one record_card already carries.
+  null, others` (the bell's line for an event: how many other people it stands for, else 0) — the `event` shape is the one record_card already carries.
 - **person_card** (SOCIAL.md): `id, display_name, is_guest, is_following,
-  is_blocked` — my relationship to them. Never an email.
+  is_blocked` (and `minutes_since` on my own following list, API.md) — my relationship to them. Never an email.
 - **me** (`GET /api/me`, the private self view): `id, email, display_name, bio,
   balance, created_at, is_guest, name_chosen, notify_activity, follower_count,
   following_count, qr_token` (my personal QR handle, private)

@@ -11,6 +11,8 @@ fan-out table and the badge cannot disagree with the list it opens.
 """
 from __future__ import annotations
 
+from datetime import datetime
+
 from fastapi import APIRouter, Depends, Query
 
 from app import activity, auth, catalog, db, hours, invites, serializers, told
@@ -141,9 +143,12 @@ def followers(
 def following(
     user_id: int,
     sort: str = Query("recent"),
+    since: datetime | None = Query(default=None),
     page: Page = Depends(pagination),
     user: dict = Depends(current_user),
 ):
+    """Whom this person follows. On my own list, with ``since``, each card also says
+    ``minutes_since``: what they served at events that started then or later."""
     _require_user(user_id)
     rows = db.query(
         "SELECT u.id, u.display_name, u.email FROM user_follows f "
@@ -151,7 +156,24 @@ def following(
         f"ORDER BY {_ORDER.get(sort, _ORDER['recent'])} LIMIT %s OFFSET %s",
         (user_id, page.limit, page.offset),
     )
-    return person_cards(rows, user["id"])
+    cards = person_cards(rows, user["id"])
+    if since and user_id == user["id"]:
+        _add_minutes(cards, user["id"], since)
+    return cards
+
+
+def _add_minutes(cards: list[dict], viewer_id: int, since: datetime) -> None:
+    """``minutes_since`` on each card, but of nobody who has blocked the viewer."""
+    ids = [c["id"] for c in cards]
+    served = {r["user_id"]: r["m"] for r in db.query(
+        "SELECT p.user_id, SUM(p.minutes) AS m FROM participations p JOIN events e ON e.id = p.event_id "
+        "WHERE p.user_id = ANY(%s) AND p.checked_out_at IS NOT NULL AND e.starts_at >= %s "
+        "GROUP BY p.user_id", (ids, since))}
+    blocked_by = {r["blocker_id"] for r in db.query(
+        "SELECT blocker_id FROM blocks WHERE blocked_id = %s AND blocker_id = ANY(%s)", (viewer_id, ids))}
+    for c in cards:
+        if c["id"] not in blocked_by:
+            c["minutes_since"] = served.get(c["id"], 0)
 
 
 # ---- block ------------------------------------------------------------------

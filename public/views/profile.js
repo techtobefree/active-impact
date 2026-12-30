@@ -3,7 +3,7 @@ import { api, currentUser, getToken, setSession, clearSession, markSignedOut, cl
 import {
   aboutLine, el, esc, mount, addForm, avatarEl, spinner, toast, toastErr,
   fmtDate, fmtAt, fmtDuration, fmtPhone, heldFor, servedLines, nameProblem, emptyState, errMessage, isStandalone, doInstall, TOKEN_RULE, boxId,
-  printedFrom, keptThere, printNamed, plural, shareButton, forgetAllTyped,
+  printedFrom, keptThere, printNamed, plural, shareButton, forgetAllTyped, schoolYear, sinceJuly,
 } from '../ui.js';
 import { ensureSession, refresh, refreshMe } from '../app.js';
 import { nameFirst } from '../name.js';
@@ -82,12 +82,6 @@ function serviceTotal(rows, hours, year) {
   return el(`<div class="small service-total on-print">${of}${lines.map((l) => `<div>${esc(l)}</div>`).join('')}</div>`);
 }
 const label = () => el('<div class="section-label on-print">My service</div>');
-// A school year as schools count it, July to June: "2025-26".
-function schoolYear(iso) {
-  const d = new Date(iso);
-  const y = d.getFullYear() - (d.getMonth() < 6 ? 1 : 0);
-  return `${y}-${String((y + 1) % 100).padStart(2, '0')}`;
-}
 // Entries in two school years or more: which one to show and print, or all of them.
 function yearPick(years, year, pick) {
   const id = boxId('year');
@@ -408,6 +402,19 @@ function tipSection(user) {
   return wrap;
 }
 
+// What the school year's events I organize came to, for whoever is asked for a total: nothing
+// said where nobody served at them.
+function organizedLine() {
+  const line = el('<div class="organized hidden"></div>');
+  api(`/me/organized?since=${sinceJuly()}`).then(({ people, minutes }) => {
+    if (!people) return;
+    line.textContent = `At your events since July: ${people === 1 ? '1 person' : `${people} people`}, `
+      + `${fmtDuration(minutes)} served`;
+    line.classList.remove('hidden');
+  }).catch(() => {});
+  return line;
+}
+
 // ---- my profile: #/me ----
 export async function meView() {
   let me = currentUser();
@@ -450,7 +457,7 @@ function guestMe(me) {
     `<div class="grow"><h1 style="margin:0">${esc(me.display_name)}</h1>` +
     '<p class="muted" style="margin:.2rem 0 0">You’re browsing as a guest</p></div>',
   ));
-  summary.append(head);
+  summary.append(head, organizedLine());
   summary.append(el('<a class="act ghost block" href="#/u/' + esc(me.id) + '">View public profile</a>'));
 
   // Rename the auto handle (PATCH /me) — guests and real users alike may rename.
@@ -496,7 +503,7 @@ function realMe(me) {
   summary.append(head);
   summary.append(el(
     `<div class="row"><span class="grow">Balance</span><strong>🪙 ${esc(me.balance)}</strong></div>`,
-  ));
+  ), organizedLine());
   summary.append(el(`<a class="act ghost block" href="#/u/${esc(me.id)}">View public profile</a>`));
 
   const editCard = el('<div class="card"></div>');
