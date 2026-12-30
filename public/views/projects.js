@@ -107,7 +107,7 @@ function eventPill(ev) {
 // How the waiver is signed, said where it is shown and to someone going: at check-in, by
 // scanning and I agree (DOMAIN.md, participations.checked_in_at), never ahead of the day.
 // Read as this module loads, before the app draws over index.html: what the app is, said once.
-const WHAT = document.getElementById('what')?.textContent.replace(/\s+/g, ' ') ?? '';
+const WHAT = document.getElementById('what')?.outerHTML ?? '';
 const PAGES = document.getElementById('pages')?.innerHTML ?? '';
 const WAIVER_AT_CHECKIN = 'You sign the waiver when you check in at the event: scanning its code and tapping I agree is your signature. Nothing to sign before.';
 const GOING_WAIVER = 'You sign the waiver at check-in. Nothing to sign before.';
@@ -408,13 +408,11 @@ export async function listView() {
       ? (bare ? "Nothing yet. Open somebody's profile and follow them to see what they do."
               : `Nothing from the people you follow matches "${q}".`)
       : bare ? 'No upcoming projects yet. Post one.' : `No upcoming projects match "${q}".`;
-  // Home with nothing upcoming is a visitor's first sight of the app, sent by a
-  // note or a post: it says first what the app does for an organizer and for a volunteer.
-  const firstVisit = () => el(`<div class="empty"><p>${esc(WHAT)}
-    <a href="#/me/sample">See a sample record</a></p><p>${esc(emptyMsg(true))}</p>
-    <p>Need people to come and help you (snow, a move)? <a href="#/projects/new">Post a service project</a>.</p>
-    <p>Served somewhere already? <a href="#/hours/new">Log those hours</a>.</p>
-    ${PAGES}</div>`);
+  // Home with nothing upcoming is a visitor's first sight of the app, sent by a note or a post:
+  // a line each for the three who come (index.html's). Where something was posted once, it says
+  // first that nothing is upcoming; where nothing ever was, that line would only say nobody is here.
+  const firstVisit = (nothing) => el(`<div class="empty intro">${nothing ? '' : `<p>${esc(emptyMsg(true))}</p>`}
+    ${WHAT}${PAGES}</div>`);
 
   // Tab taps and keystrokes both call load(), so two can be in flight at once —
   // and the slower one used to win the paint, putting project cards under the
@@ -427,30 +425,38 @@ export async function listView() {
     const following = scope === 'following';
     let rows;
     let bare = false;
+    let nothing = false;   // no project at all, upcoming or past
     try {
       rows = await rowsFor(q);
       if (!rows.length && mine === loadSeq) bare = !q || !(await rowsFor('')).length;
+      if (bare && scope === 'upcoming') nothing = !(await api('/projects?scope=past')).length;
     } catch (e) {
       if (e && e.detail === 'unauthorized') throw e;
       if (mine !== loadSeq) return;
+      finder.classList.remove('hidden');
       clear(results).append(errNode(e));
       return;
     }
     if (mine !== loadSeq) return;      // a newer tab or search already owns this
+    finder.classList.toggle('hidden', nothing);
     clear(results);
     // The search box STAYS on every tab — a control that disappears under you is
     // more disorienting than one that changes what it searches. Following
     // matches the person or the project; the others match projects.
     search.placeholder = following ? 'Search people and projects' : 'Search projects';
     if (!rows.length) {
-      results.append(scope === 'upcoming' && bare ? firstVisit() : emptyState(emptyMsg(bare)));
+      results.append(scope === 'upcoming' && bare ? firstVisit(nothing) : emptyState(emptyMsg(bare)));
       return;
     }
     for (const row of rows) results.append(following ? activityCard(row) : projectCard(row));
   }
 
+  // Unshown till the first load finds something posted: a search box over nothing reads as a
+  // place nobody uses.
+  const finder = el('<div class="stack hidden"></div>');
+  finder.append(search, tabs);
   const root = el('<div class="stack"></div>');
-  root.append(newBtn, search, tabs, results, aboutLine());
+  root.append(newBtn, finder, results, aboutLine());
   mount(root);
   await load();
 }

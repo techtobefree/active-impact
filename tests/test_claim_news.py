@@ -244,8 +244,8 @@ def test_a_priced_claim_says_the_same_and_what_it_cost(register, phone):
 
     hector, _h, _ = register("hector", display_name="Hector")
     item = _offer(hector, title="Bike tune", price=2, quantity=3)
-    phone.goto("/#/")
-    expect(phone.locator("#balance")).to_be_visible()
+    with phone.expect_response(re.compile(r"/api/auth/guest")):
+        phone.goto("/#/")
     guest = db.query_one("SELECT id FROM users WHERE email IS NULL ORDER BY id DESC LIMIT 1")
     _fund(guest["id"], 2)
 

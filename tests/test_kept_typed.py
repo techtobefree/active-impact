@@ -44,7 +44,7 @@ def test_a_half_filled_project_is_still_there_however_she_left(phone):
         expect(_box(page, "Location")).to_have_value("Elm and 3rd")
         expect(page.get_by_text(KEPT)).to_be_visible()
 
-    phone.locator("#balance").click()            # what is a token? The coin, at the top
+    phone.get_by_role("link", name="Wallet").click()   # what is a token? The coin, below
     expect(phone.get_by_role("heading", name="Give tokens")).to_be_visible()
     _to_new_project(phone)
     still_there(phone)

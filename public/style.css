@@ -268,6 +268,10 @@ dialog.ask-name label { margin-top: 0; }
 .banner.info { background: color-mix(in srgb, var(--green) 12%, transparent); }
 .banner.warn { background: color-mix(in srgb, var(--amber) 15%, transparent); }
 .empty { text-align: center; color: var(--muted); padding: 2rem 1rem; }
+/* What the app is, a line each, read from the left (index.html). */
+.intro, .empty.intro { text-align: left; color: var(--ink); }
+.empty.intro { padding: .5rem 0; }
+.intro p { margin: .6rem 0; }
 /* The notes under a ✓ Going (goingNote, projects.js), the ask to be told on this phone, the
    waiver signed at check-in and a guest's "kept on this phone or browser only" (keptHere,
    ui.js): once a screen, under the first card with a ✓ Going, not again under each one after it. */

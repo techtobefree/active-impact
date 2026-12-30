@@ -101,7 +101,7 @@ def test_past_the_number_both_are_said(register, phone):
 
 
 def test_nobody_is_asked_for_an_account_where_she_decides(api, phone):
-    said = "Volunteers need no account or app: they tap the organizer's link and give a name."
+    said = "volunteers sign up from your link (no account or app)"
     main = api.get("/").text.split('<main id="view">')[1].split("</main>")[0]
     assert said in " ".join(re.sub(r"<!--.*?-->|<[^>]+>", " ", main, flags=re.S).split())
     phone.goto("/")

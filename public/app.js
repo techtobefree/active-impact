@@ -76,7 +76,9 @@ function paintBell(unread) {
 
 export function updateBalance(me) {
   const b = document.getElementById('balance');
-  if (b && me && me.balance != null) b.textContent = '🪙 ' + me.balance;
+  if (!b || !me || me.balance == null) return;
+  b.textContent = '🪙 ' + me.balance;
+  b.classList.toggle('hidden', !me.balance);   // none yet: "🪙 0" read as money (is this crypto?)
 }
 
 // Refresh the cached self (and topbar balance). Call after any token movement.

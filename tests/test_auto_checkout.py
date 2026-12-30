@@ -393,7 +393,7 @@ def test_his_balance_on_the_phone_counts_what_checking_in_elsewhere_paid(registe
     drive = first_event(make_project(rosa, title="Food drive"))
     _on_his_phone(phone, ken, token)
     _checks_in(phone, f"#/events/{drive['id']}/checkin")
-    assert phone.inner_text("#balance") == "🪙 3"
+    assert phone.inner_text("#balance") == "🪙 3" and phone.is_visible("#balance")   # she has some now
     phone.goto("/#/me")
     phone.get_by_text("Creek cleanup").wait_for()
     assert "Balance\n🪙 3" in phone.inner_text("#view")

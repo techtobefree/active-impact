@@ -58,9 +58,10 @@ def test_a_first_visit_to_a_link_opens_what_it_names(register, phone):
 def test_the_home_says_what_the_app_is_to_a_reader_that_runs_no_script(api):
     """An assistant's fetch or a crawler reads the served page, not the app drawn over it."""
     main = api.get("/").text.split('<main id="view">')[1].split("</main>")[0]
-    words = " ".join(re.sub(r"<!--.*?-->|<[^>]+>", " ", main, flags=re.S).split())
-    assert words.startswith("A free app for service projects. Organizers post one with a time and place; "
-                            "volunteers sign up, check in at the site by QR code, agree to its waiver")
+    words = " ".join(re.sub(r"<[^>]+>", " ", re.sub(r"<!--.*?-->|</?(?:a|strong)\b[^>]*>", "", main, flags=re.S)).split())
+    assert words.startswith("A free app for service projects. Running a service day? Post it: volunteers "
+                            "sign up from your link (no account or app), agree to your waiver and check in by "
+                            "QR code. Need hours counted?")
     assert 'href="/community-service-hours/"' in main and 'href="/volunteer-sign-in-sheet/"' in main
 
 
@@ -68,28 +69,36 @@ SITE_PAGE = re.compile(r"/community-service-hours/$")
 
 
 def test_a_first_visit_before_any_project_says_what_the_app_does(phone):
+    """With nothing posted at all, Home is a line each for the three who come, and no search
+    box, tabs or "nothing yet" over nothing, and no count of tokens she has never had."""
     from playwright.sync_api import expect
 
     phone.goto("/")
     empty = phone.locator(".empty")
     for says in ["A free app for service projects.",
-                 "Organizers post one with a time and place;",
-                 "volunteers sign up, check in at the site by QR code, agree to its waiver",
-                 "hours on a record they can print, with hours they serve elsewhere, confirmed by a supervisor's tap.",
-                 "No upcoming projects yet. Post one."]:
+                 "Running a service day? Post it: volunteers sign up from your link (no account or app), "
+                 "agree to your waiver and check in by QR code.",
+                 "Need hours counted? Log those hours for your supervisor to confirm with a tap, "
+                 "and print your record. See a sample record",
+                 "Need people to come and help you (snow, a move)? Post a service project."]:
         expect(empty).to_contain_text(says)
-    # Someone with snow to clear does not call herself an organizer.
-    expect(empty).to_contain_text("Need people to come and help you (snow, a move)? Post a service project.")
-    empty.get_by_role("link", name="Post a service project").click()
-    expect(phone).to_have_url(re.compile(r"#/projects/new$"))
-    phone.go_back()
+    expect(phone.locator("#view")).not_to_contain_text("No upcoming projects")
+    expect(phone.get_by_placeholder("Search projects")).to_be_hidden()
+    expect(phone.get_by_role("button", name="Upcoming", exact=True)).to_be_hidden()
+    expect(phone.locator("#balance")).to_be_hidden()
+    # A line each, read from the left, as a list of who it is for.
+    assert empty.locator("p").first.evaluate("(p) => getComputedStyle(p).textAlign") in ("left", "start")
+    # On a short phone's first screen the camera button is not on the foot's last link.
+    phone.set_viewport_size({"width": 390, "height": 664})
+    assert phone.get_by_role("link", name="For parents").evaluate("""(a) => { const r = a.getClientRects()[0];
+        return document.elementFromPoint(r.right - 2, r.top + r.height / 2) === a; }""")
+    phone.set_viewport_size({"width": 390, "height": 844})
 
-    log = empty.get_by_role("link", name="Log those hours")
-    expect(empty).to_contain_text("Served somewhere already? Log those hours.")
-    log.click()
-    expect(phone).to_have_url(re.compile(r"#/hours/new$"))
-    expect(phone.get_by_text("Log your service hours").first).to_be_visible()
-    phone.go_back()
+    for name, address in [("Post it", r"#/projects/new$"), ("Post a service project", r"#/projects/new$"),
+                          ("Log those hours", r"#/hours/new$"), ("See a sample record", r"#/me/sample$")]:
+        empty.get_by_role("link", name=name).click()
+        expect(phone).to_have_url(re.compile(address))
+        phone.go_back()
 
     # A search engine renders this block: its one link to the page written for a search's visitor.
     empty.get_by_role("link", name="Community service hours log").click()
@@ -100,14 +109,6 @@ def test_a_first_visit_before_any_project_says_what_the_app_does(phone):
     empty.get_by_role("link", name="Volunteer sign-in sheet").click()
     expect(phone).to_have_url(re.compile(r"/volunteer-sign-in-sheet/$"))
     expect(phone.get_by_role("heading", level=1)).to_have_text("Volunteer sign-in sheet, free to print")
-    phone.go_back()
-
-    # With nothing posted a search misses whatever is typed: still nothing upcoming, the ways on kept.
-    with phone.expect_response(re.compile(r"/api/projects\?scope=upcoming&q=")):
-        phone.get_by_placeholder("Search projects").fill("Fod bank near me")
-    expect(empty).to_contain_text("No upcoming projects yet. Post one.")
-    expect(empty.get_by_role("link", name="Log those hours")).to_be_visible()
-    expect(empty.get_by_role("link", name="See a sample record")).to_be_visible()
 
 
 def test_a_search_says_its_words_missed_only_where_there_is_something_to_miss(register, phone):
@@ -147,10 +148,17 @@ def test_home_says_only_that_nothing_is_upcoming_once_every_event_is_over_or_cal
 
     phone.goto("/")
     expect(phone.locator(".empty")).to_contain_text("No upcoming projects yet. Post one.")
+    expect(phone.locator(".empty")).to_contain_text("Need hours counted?")
     expect(phone.locator("#view")).not_to_contain_text("No projects yet")
     phone.get_by_role("button", name="Past", exact=True).click()
     expect(phone.locator("#view")).to_contain_text("MLK kit packing")
     expect(phone.locator("#view")).to_contain_text("Called off")
+    # A search misses whatever is typed where nothing is upcoming: still nothing upcoming, the ways on kept.
+    phone.get_by_role("button", name="Upcoming", exact=True).click()
+    with phone.expect_response(re.compile(r"/api/projects\?scope=upcoming&q=")):
+        phone.get_by_placeholder("Search projects").fill("Fod bank near me")
+    expect(phone.locator(".empty")).to_contain_text("No upcoming projects yet. Post one.")
+    expect(phone.get_by_role("link", name="Log those hours")).to_be_visible()
 
 
 # ---- found: a search's line, a shared link's card ------------------------------------------
@@ -339,9 +347,8 @@ def test_a_parent_finds_who_runs_it_and_what_others_see_of_a_teenager(register, 
 
     for where in ["/#/", f"/#/projects/{pid}", "/#/me"]:
         phone.goto(where)
-        for says in ["Active Impact is a non-profit for local service projects",
-                     "sidekick.center is Active Impact's site"]:
-            expect(phone.locator("#view")).to_contain_text(says)
+        expect(phone.locator("#view")).to_contain_text(
+            "Active Impact is a non-profit for local service projects. Write to us at")
         expect(phone.get_by_role("link", name="hello@sidekick.center")).to_have_attribute(
             "href", "mailto:hello@sidekick.center")
         expect(phone.get_by_role("link", name="For parents")).to_have_attribute("href", "/for-parents/")

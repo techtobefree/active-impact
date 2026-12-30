@@ -46,16 +46,22 @@
       </svg>
     </a>
     <a href="#/notifications" id="bell" class="icon-btn bell" aria-label="Notifications" title="Notifications">🔔</a>
-    <a href="#/wallet" id="balance" class="balance">🪙 0</a>
+    <a href="#/wallet" id="balance" class="balance hidden">🪙 0</a>
   </header>
 
-  <!-- What the app is, for a reader that runs no script (an assistant's fetch, a crawler), shown
-       while it loads; Home's first visit takes these words and links from here (views/projects.js). -->
+  <!-- What the app is, a line each for the three who come, for a reader that runs no script (an
+       assistant's fetch, a crawler), shown while it loads; Home's first visit takes these words and
+       links from here (views/projects.js). -->
   <main id="view"><div class="spinner">
-    <p id="what">A free app for service projects. Organizers post one with a time and place; volunteers
-      sign up, check in at the site by QR code, agree to its waiver, and get their hours on a record
-      they can print, with hours they serve elsewhere, confirmed by a supervisor's tap. Volunteers need
-      no account or app: they tap the organizer's link and give a name.</p>
+    <div id="what" class="intro">
+      <p>A free app for service projects.</p>
+      <p><strong>Running a service day?</strong> <a href="#/projects/new">Post it</a>: volunteers sign up
+        from your link (no account or app), agree to your waiver and check in by QR code.</p>
+      <p><strong>Need hours counted?</strong> <a href="#/hours/new">Log those hours</a> for your supervisor
+        to confirm with a tap, and print your record. <a href="#/me/sample">See a sample record</a></p>
+      <p><strong>Need people to come and help you</strong> (snow, a move)?
+        <a href="#/projects/new">Post a service project</a>.</p>
+    </div>
     <div id="pages">
       <p class="small"><a href="/community-service-hours/">Community service hours log</a></p>
       <p class="small"><a href="/volunteer-sign-in-sheet/">Volunteer sign-in sheet</a></p>

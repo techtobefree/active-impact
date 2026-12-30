@@ -74,6 +74,7 @@ def test_an_offers_price_is_said_by_what_it_does_for_the_offerer(register, phone
 
 
 def test_the_feeds_tabs_keep_their_words_off_their_edges_at_phone_width(register, phone):
+    make_project(register("tab_owner")[0])     # the tabs show once something is posted
     phone.goto("/")
     phone.get_by_role("button", name="Following").wait_for()
     # each tab's words, measured, against its own box: a hand's breadth of room each side

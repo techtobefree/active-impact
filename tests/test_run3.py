@@ -285,9 +285,10 @@ def test_a_link_without_its_hash_opens_the_project(register, phone):
 
 # ---- 6. the catalog ----------------------------------------------------------------------
 
-def test_a_choice_is_said_and_not_only_coloured(phone):
+def test_a_choice_is_said_and_not_only_coloured(register, phone):
     from playwright.sync_api import expect
 
+    make_project(register("tab_owner")[0])     # the feed's tabs show once something is posted
     _phone_guest(phone)
     phone.goto("/#/catalog/new")
     expect(phone.get_by_role("button", pressed=True)).to_have_text(["🎁 Offer"])
