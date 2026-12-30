@@ -10,6 +10,7 @@ import * as hours from './views/hours.js';
 import * as social from './views/social.js';
 import { api, getToken, currentUser, setSession, signedOut, stashReturn, watch } from './api.js';
 import { el, mount, errMessage } from './ui.js';
+import { unchosen } from './name.js';
 
 // Route kinds: AUTH = the convert/"save account" screen (a real user is bounced
 // home; a guest stays). Everything else is protected — a GUEST token counts as
@@ -153,8 +154,11 @@ function updateChrome(hash) {
   // nor on forms, auth, check-in or the lead hub.
   const canLog = hash === '#/' || hash === '#/projects'
     || /^#\/projects\/\d+$/.test(hash) || hash.startsWith('#/r/');
-  if (fab) fab.classList.toggle('hidden', !canLog);
-  updateBalance(currentUser());
+  // Nor for a guest who has done nothing yet: a camera on a first screen asked "why?" of a
+  // parent. Me offers the same in words.
+  const me = currentUser();
+  if (fab) fab.classList.toggle('hidden', !canLog || !me || unchosen(me));
+  updateBalance(me);
 }
 
 function errorCard(e) {

@@ -90,6 +90,6 @@ def test_me_says_who_runs_the_app_and_how_to_reach_them(register, phone):
     from playwright.sync_api import expect
 
     phone.goto("/#/me")
-    expect(phone.get_by_text("Active Impact is a non-profit")).to_be_visible()
+    expect(phone.get_by_text("Active Impact (sidekick.center) is a non-profit")).to_be_visible()
     expect(phone.get_by_role("link", name="hello@sidekick.center")).to_have_attribute(
         "href", "mailto:hello@sidekick.center")

@@ -14,7 +14,8 @@ import { api, currentUser, getToken, setSession } from './api.js';
 import { el, esc, errMessage, nameProblem } from './ui.js';
 import { refreshMe } from './app.js';
 
-const unchosen = (me) => !!me && me.is_guest === true && me.name_chosen !== true;
+// A guest who has not been asked yet: they have done nothing others see as theirs.
+export const unchosen = (me) => !!me && me.is_guest === true && me.name_chosen !== true;
 
 export async function nameFirst() {
   if (!unchosen(currentUser())) return true;

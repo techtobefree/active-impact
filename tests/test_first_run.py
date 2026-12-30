@@ -17,6 +17,7 @@ import re
 import struct
 from html.parser import HTMLParser
 
+from tests.conftest import choose_name
 from tests.test_rsvp import first_event, make_project
 
 
@@ -86,6 +87,14 @@ def test_a_first_visit_before_any_project_says_what_the_app_does(phone):
     expect(phone.get_by_placeholder("Search projects")).to_be_hidden()
     expect(phone.get_by_role("button", name="Upcoming", exact=True)).to_be_hidden()
     expect(phone.locator("#balance")).to_be_hidden()
+    # No camera button for somebody who has done nothing yet: it asked "why my camera?" of a
+    # parent. Me offers the same, in words, and once a name is theirs the button is there.
+    expect(phone.locator("#fab-log")).to_be_hidden()
+    phone.goto("/#/me")
+    expect(phone.get_by_role("link", name="＋ Log a service")).to_be_visible()
+    choose_name(phone, "Ken Okafor")
+    phone.goto("/#/")
+    expect(phone.locator("#fab-log")).to_be_visible()
     # A line each, read from the left, as a list of who it is for.
     assert empty.locator("p").first.evaluate("(p) => getComputedStyle(p).textAlign") in ("left", "start")
     # On a short phone's first screen the camera button is not on the foot's last link.
@@ -348,7 +357,7 @@ def test_a_parent_finds_who_runs_it_and_what_others_see_of_a_teenager(register, 
     for where in ["/#/", f"/#/projects/{pid}", "/#/me"]:
         phone.goto(where)
         expect(phone.locator("#view")).to_contain_text(
-            "Active Impact is a non-profit for local service projects. Write to us at")
+            "Active Impact (sidekick.center) is a non-profit for local service projects. Write to us at")
         expect(phone.get_by_role("link", name="hello@sidekick.center")).to_have_attribute(
             "href", "mailto:hello@sidekick.center")
         expect(phone.get_by_role("link", name="For parents")).to_have_attribute("href", "/for-parents/")
@@ -387,6 +396,7 @@ def test_a_parent_finds_who_runs_it_and_what_others_see_of_a_teenager(register, 
                  "Their email address is never shown",
                  "There is no chat or private message",
                  "with a note",
+                 "Tokens are not money: nobody can buy them or cash them in",
                  "nobody checks it first",
                  "does not ask anyone's age",
                  "No parent's signature is collected",

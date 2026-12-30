@@ -221,7 +221,7 @@ window.addEventListener('afterprint', () => { document.title = SITE_TITLE; });
 // name). Nothing for someone signed in.
 // Who runs the app, how to reach them, and what a parent should know, at the foot of Home, of a
 // project and of Me: a parent asking "is this real?" lands on a child's link. The address is the app's own mailbox.
-export const aboutLine = () => el('<p class="small muted center about-line">Active Impact is a non-profit for local service projects. '
+export const aboutLine = () => el('<p class="small muted center about-line">Active Impact (sidekick.center) is a non-profit for local service projects. '
   + 'Write to us at <a href="mailto:hello@sidekick.center">hello@sidekick.center</a>. <a href="/for-parents/">For parents</a></p>');
 
 // At the foot of another's project, offer or need: anyone who finds it wrong says so by a mail to

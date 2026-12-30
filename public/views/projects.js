@@ -19,6 +19,8 @@ import { refresh, refreshMe } from '../app.js';
 
 // ---- shared helpers ---------------------------------------------------------
 
+const PAGE = 30;   // Home's lists, a page at a time (the server caps limit at 100)
+
 // Address type-ahead: the venues this community already uses (LOCATIONS.md §5).
 // Typing one we recognize also hands the event that venue's coordinates, so
 // photos logged there attach themselves — all server-side, nothing to wire here.
@@ -396,9 +398,9 @@ export async function listView() {
   // move, so it sits here as a quieter control.
   const newBtn = el('<a class="act ghost block" href="#/projects/new">＋ New service project</a>');
 
-  const rowsFor = (words) => (scope === 'following'
-    ? api(`/feed/following?limit=30${words ? `&q=${encodeURIComponent(words)}` : ''}`)
-    : api(`/projects?scope=${scope}${words ? `&q=${encodeURIComponent(words)}` : ''}`));
+  const rowsFor = (words, offset = 0) => api(
+    (scope === 'following' ? '/feed/following?' : `/projects?scope=${scope}&`)
+    + `limit=${PAGE}&offset=${offset}${words ? `&q=${encodeURIComponent(words)}` : ''}`);
   // `bare`: the tab holds nothing at all, so a search misses whatever is typed: the line says
   // the tab is empty, not that the words missed.
   const emptyMsg = (bare) => scope === 'mine'
@@ -448,7 +450,23 @@ export async function listView() {
       results.append(scope === 'upcoming' && bare ? firstVisit(nothing) : emptyState(emptyMsg(bare)));
       return;
     }
-    for (const row of rows) results.append(following ? activityCard(row) : projectCard(row));
+    // A page, and "Load more" under it until one comes short: a year in, Past is longer than one.
+    const add = (page, offset) => {
+      for (const row of page) results.append(following ? activityCard(row) : projectCard(row));
+      if (page.length < PAGE) return;
+      const more = el('<button class="act block">Load more</button>');
+      more.onclick = async () => {
+        more.disabled = true;
+        try {
+          const next = await rowsFor(q, offset + PAGE);
+          if (mine !== loadSeq) return;
+          more.remove();
+          add(next, offset + PAGE);
+        } catch (e) { more.disabled = false; toastErr(e); }
+      };
+      results.append(more);
+    };
+    add(rows, 0);
   }
 
   // Unshown till the first load finds something posted: a search box over nothing reads as a
