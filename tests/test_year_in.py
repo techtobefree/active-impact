@@ -3,15 +3,22 @@
 1. Print roster before the day lists who said they are coming, a box each to tick at the door,
    then blank ruled rows for walk-ins; once over, the paper holds only who came.
 2. "Add event" opens with the last one's place, hours and how many.
+
+And a student with a year on her record:
+
+3. The paper asks each who can sign once, the hours listed over the lines.
+4. One school year, July to June, can be shown and printed alone.
 """
 from __future__ import annotations
 
 import re
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, timedelta, timezone
 
 from app import db
 from tests.conftest import choose_name
 from tests.test_event_side import CLEANUP, PAVILION, _checked_in, _print_roster
+from tests.test_hours_anywhere import LIBRARY, _logged
+from tests.test_my_service import _served, _unverified
 from tests.test_plain_words import _phone_guest
 from tests.test_rsvp import first_event, make_project
 
@@ -101,3 +108,72 @@ def test_add_event_opens_with_the_last_ones_place_hours_and_how_many(register, p
     expect(form.get_by_label("How long (hours)")).to_have_value("2.5")
     expect(form.get_by_label("How many volunteers do you need?")).to_have_value("12")
     expect(form.get_by_label("Starts at")).to_have_value("")   # the one thing that is new
+
+
+def _as_printed(phone):
+    phone.emulate_media(media="print")
+    lines = [ln.strip() for ln in phone.locator("body").inner_text().splitlines() if ln.strip()]
+    phone.emulate_media(media="screen")
+    return lines
+
+
+def _signing(lines):
+    """Each set to sign: whom it asks, the hours listed (day aside) and the total."""
+    sets = []
+    for ln in lines:
+        if ln.endswith("to sign:"):
+            sets.append([ln])
+        elif sets and "\t" in ln:
+            sets[-1].append(" ".join(ln.split("\t")[1:]))
+        elif sets and ln.startswith("Total:"):
+            sets[-1].append(ln)
+    return sets
+
+
+def test_the_paper_asks_each_signer_once_and_prints_one_school_year(register, phone):
+    from playwright.sync_api import expect
+
+    rosa, _r, _ = register("rosa", display_name="Rosa Delgado")
+    june, _j, _ = register("june", display_name="June Whitaker")
+    nia, me = _phone_guest(phone)
+    choose_name(phone, "Nia Thompson")
+    _unverified(rosa, nia, 60, title="Food drive")
+    _unverified(rosa, nia, 30, title="Tool library")
+    _unverified(june, nia, 45, title="Creek planting")
+    _served(rosa, nia, minutes=60, title="Garden day")          # verified: nothing to sign
+    _unverified(june, nia, 15, title="Old bake sale", days_ago=400)     # an earlier school year
+    assert _logged(nia, served_on=date.today().isoformat(), minutes=120, what="Read aloud").status_code == 201
+    assert _logged(nia, served_on=(date.today() - timedelta(days=400)).isoformat(), minutes=90,
+                   what="Shelved books", organization=LIBRARY.lower()).status_code == 201
+
+    phone.goto("/#/")
+    phone.goto("/#/me")
+    expect(phone.locator("#view .service .card")).to_have_count(7)
+    lines = _as_printed(phone)
+    signing = _signing(lines)
+    assert sorted(signing) == [
+        ["For Linda Diaz at " + LIBRARY + " to sign:", "Shelved books 1h 30m", "Read aloud 2h", "Total: 3h 30m"],
+        ["For a leader (June Whitaker) to sign:", "Old bake sale 15m", "Creek planting 45m", "Total: 1h"],
+        ["For a leader (Rosa Delgado) to sign:", *sorted(signing)[2][1:3], "Total: 1h 30m"],
+    ], signing
+    assert sorted(sorted(signing)[2][1:3]) == ["Food drive 1h", "Tool library 30m"], signing
+    assert lines.count("Signature") == 3, lines
+    assert not any(ln.startswith("School year") for ln in lines), lines
+
+    # This school year alone: its entries, their totals and what of it there is to sign.
+    pick = phone.get_by_label("Show and print")
+    now = date.today()
+    start = now.year if now.month >= 7 else now.year - 1
+    year = f"{start}-{(start + 1) % 100:02d}"
+    pick.select_option(year)
+    expect(phone.locator("#view .service .card")).to_have_count(5)
+    lines = _as_printed(phone)
+    assert lines[2] == f"School year {year}, July to June", lines
+    assert not any("Old bake sale" in ln or "Shelved books" in ln for ln in lines), lines
+    assert any("verified in every year:" in ln for ln in lines), lines
+    listed = sorted(row for block in _signing(lines) for row in block[1:])   # a lone hour has no total
+    assert listed == ["Creek planting 45m", "Food drive 1h", "Read aloud 2h", "Tool library 30m",
+                      "Total: 1h 30m"], listed
+
+    pick.select_option("")
+    expect(phone.locator("#view .service .card")).to_have_count(7)

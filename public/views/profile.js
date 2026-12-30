@@ -39,7 +39,8 @@ function myServiceSection(me) {
       wrap.replaceWith(none, logHoursLink(), keptThere());
       return;
     }
-    wrap.append(...serviceRecord(rows, me, { hours }));
+    const draw = (year) => wrap.replaceChildren(...serviceRecord(rows, me, { hours, year, pick: draw }));
+    draw('');
   }).catch((e) => {
     wrap.append(label(), emptyState(errMessage(e)));
   });
@@ -53,8 +54,9 @@ const logHoursLink = () => el('<a class="act ghost block screen-only" href="#/ho
 // first, the newest few and the rest a tap away (.rest, style.css), so the rest of Me stays
 // near; hours logged elsewhere (GET /me/hours) are cards among them, by their day. Printed, by
 // its Print button or the browser's own Print, it is the person's record: their name and every
-// entry, all of them, under their name the hours served in all (serviceTotal), and under each event no
-// leader's scan has verified and each entry of hours served elsewhere, lines to sign (signLines);
+// entry, all of them, or of the one school year they pick (entries in two or more), under their
+// name the hours served in all (serviceTotal), and after the cards, for each who can sign for
+// hours no leader's scan has verified or served elsewhere, those hours and lines (signBlocks);
 // then the address of their page, open to anyone, with the hours served at events to check the
 // paper against, which says hours served elsewhere are on no page, and that the app does not check
 // who confirms those: it cannot know who opened the link,
@@ -64,7 +66,7 @@ const SERVICE_SHOWN = 3;
 // The total under My service, the paper's first line for whoever adds hours up for a form: time
 // served at events (the rows of a check-out) and of it what a leader's scan verified, as a
 // page's own line says it (servedLines), and where hours were served elsewhere, theirs.
-function serviceTotal(rows, hours) {
+function serviceTotal(rows, hours, year) {
   const done = rows.filter((p) => p.checked_out_at);
   const sum = (list, f) => list.reduce((n, x) => n + f(x), 0);
   const lines = servedLines({
@@ -75,34 +77,61 @@ function serviceTotal(rows, hours) {
       c: sum(hours.filter((h) => h.confirmed), (h) => h.confirmed.minutes),
     } : null,
   });
-  return el(`<div class="small service-total on-print">${lines.map((l) => `<div>${esc(l)}</div>`).join('')}</div>`);
+  // The year picked, said on the paper (on the screen the pick says it).
+  const of = year ? `<div class="print-only">${esc(`School year ${year}, July to June`)}</div>` : '';
+  return el(`<div class="small service-total on-print">${of}${lines.map((l) => `<div>${esc(l)}</div>`).join('')}</div>`);
 }
 const label = () => el('<div class="section-label on-print">My service</div>');
+// A school year as schools count it, July to June: "2025-26".
+function schoolYear(iso) {
+  const d = new Date(iso);
+  const y = d.getFullYear() - (d.getMonth() < 6 ? 1 : 0);
+  return `${y}-${String((y + 1) % 100).padStart(2, '0')}`;
+}
+// Entries in two school years or more: which one to show and print, or all of them.
+function yearPick(years, year, pick) {
+  const id = boxId('year');
+  const wrap = el(`<div class="screen-only"><label for="${id}">Show and print</label>
+    <select id="${id}"><option value="">Every year</option>${years.map((y) =>
+      `<option value="${y}"${y === year ? ' selected' : ''}>School year ${y}, July to June</option>`).join('')}</select></div>`);
+  wrap.querySelector('select').onchange = (e) => pick(e.target.value);
+  return wrap;
+}
 // My public page's link, to send (my record's, beside Print, and on the page itself).
 function shareMyPage(me) {
   const share = shareButton(`${me.display_name} on Active Impact`, `${location.origin}/#/u/${me.id}`, 'act ghost block');
   share.textContent = '🔗 Share my page';
   return share;
 }
-function serviceRecord(rows, me, { sample = false, hours = [] } = {}) {
+function serviceRecord(rows, me, { sample = false, hours = [], year = '', pick } = {}) {
+  const dayOfHours = (h) => h.served_on + 'T12:00';   // at noon, as it is said
+  const years = [...new Set([...rows.map((p) => schoolYear(p.event.starts_at)),
+    ...hours.map((h) => schoolYear(dayOfHours(h)))])].sort().reverse();
+  if (year) {
+    rows = rows.filter((p) => schoolYear(p.event.starts_at) === year);
+    hours = hours.filter((h) => schoolYear(dayOfHours(h)) === year);
+  }
   const events = new Map();
   for (const p of rows) {
     if (!events.has(p.event.id)) events.set(p.event.id, { event: p.event, leaders: p.leaders, checkIns: [] });
     events.get(p.event.id).checkIns.unshift(p);   // rows come newest first; a card reads oldest first
   }
-  // Newest first: an event by its start, an entry of hours by its day (at noon, as it is said).
+  // Newest first: an event by its start, an entry of hours by its day.
   const dated = [...events.values()].map((served) => [Date.parse(served.event.starts_at), serviceCard(served, me.id, sample)])
-    .concat(hours.map((h) => [Date.parse(h.served_on + 'T12:00'), hoursCard(h, sample)]));
+    .concat(hours.map((h) => [Date.parse(dayOfHours(h)), hoursCard(h, sample)]));
   const cards = dated.sort((a, b) => b[0] - a[0]).map(([, card]) => card);
   for (const card of cards.slice(SERVICE_SHOWN)) card.classList.add('rest');
-  const out = [el(`<h1 class="print-only on-print">${esc(me.display_name)}</h1>`), label(), serviceTotal(rows, hours), ...cards];
+  const out = [el(`<h1 class="print-only on-print">${esc(me.display_name)}</h1>`), label()];
+  if (!sample && years.length > 1) out.push(yearPick(years, year, pick));
+  out.push(serviceTotal(rows, hours, year), ...cards);
   if (cards.length > SERVICE_SHOWN) {
     const more = el(`<button class="act ghost block">Show all ${cards.length}</button>`);
     more.onclick = () => { for (const card of cards) card.classList.remove('rest'); more.remove(); };
     out.push(more);
   }
+  out.push(...signBlocks([...events.values()], hours));
   const print = el('<button class="act ghost block">🖨 Print or save as PDF</button>');
-  print.onclick = () => printNamed(`${me.display_name} volunteer hours`);
+  print.onclick = () => printNamed(`${me.display_name} volunteer hours${year ? ` ${year}` : ''}`);
   // A check-in's minutes are set once (DOMAIN.md I4): what a late scan missed is logged as
   // hours of its own, which its leader confirms.
   if (!sample && events.size > 0) {
@@ -116,7 +145,8 @@ function serviceRecord(rows, me, { sample = false, hours = [] } = {}) {
   const paged = events.size > 0 && !sample;
   if (paged) {
     out.push(shareMyPage(me), el(`<p class="print-only on-print small">${esc(me.display_name)}'s page, open to
-      anyone, with their hours served at events and verified: ${esc(`${location.host}/#/u/${me.id}`)}</p>`));
+      anyone, with their hours served at events and verified${year ? ' in every year' : ''}:
+      ${esc(`${location.host}/#/u/${me.id}`)}</p>`));
   }
   // What the paper's reader is told of hours served elsewhere. A sample's says it on the screen
   // too, where whoever must accept hours looks first.
@@ -131,13 +161,39 @@ function serviceRecord(rows, me, { sample = false, hours = [] } = {}) {
   return out;
 }
 
-// Lines for whoever was there to sign, as a court's or a school's form has them for each activity
-// (print only): under an event no leader's scan has verified, and under each entry of hours served
-// elsewhere, confirmed or not, as a supervisor's tap is not a drawn signature.
-function signLines(who) {
+// What there is to sign (print only), one set for each who can, as a court's or a school's form
+// has it: the hours at events no leader's scan has verified, by the project's organizers, and each
+// entry of hours served elsewhere, confirmed or not, as a supervisor's tap is not a drawn
+// signature, by that supervisor there. Each hour is listed with its day, oldest first, their total
+// under more than one.
+function signBlocks(served, hours) {
+  const signers = new Map();
+  const add = (key, who, row) => {
+    if (!signers.has(key)) signers.set(key, { who, rows: [] });
+    signers.get(key).rows.push(row);
+  };
+  for (const { event, leaders, checkIns } of served) {
+    const mins = checkIns.reduce((n, p) => n + (p.minutes || 0), 0);
+    if (checkIns[0].verified_by || !mins) continue;
+    const led = new Intl.ListFormat('en', { type: 'disjunction' }).format(leaders.map((l) => l.display_name));
+    add(leaders.map((l) => l.id).sort().join(), `a leader (${led})`,
+      { at: event.starts_at, what: event.project_title, mins });
+  }
+  for (const h of hours) {
+    const who = `${h.confirmed ? h.confirmed.name : h.supervisor} at ${h.organization}`;
+    add(who.toLowerCase(), who,
+      { at: h.served_on + 'T12:00', what: h.what, mins: h.confirmed ? h.confirmed.minutes : h.minutes });
+  }
   const blank = (...words) => `<div>${words.map((w) => `<span>${w}</span><span class="blank"></span>`).join('')}</div>`;
-  return `<div class="print-only on-print signed-by small">
-      <p>${esc(`For ${who} to sign:`)}</p>${blank('Name', 'Phone')}${blank('Signature', 'Date')}</div>`;
+  return [...signers.values()].map(({ who, rows }) => {
+    rows.sort((a, b) => Date.parse(a.at) - Date.parse(b.at));
+    const list = rows.map((r) => `<tr><td>${esc(fmtDate(r.at))}</td><td>${esc(r.what)}</td>
+      <td>${esc(fmtDuration(r.mins))}</td></tr>`).join('');
+    const total = rows.length > 1 ? `<p>Total: ${esc(fmtDuration(rows.reduce((n, r) => n + r.mins, 0)))}</p>` : '';
+    return el(`<div class="print-only on-print signed-by small"><p>${esc(`For ${who} to sign:`)}</p>
+      <table>${list}</table>
+      <div class="to-sign">${total}${blank('Name', 'Phone')}${blank('Signature', 'Date')}</div></div>`);
+  });
 }
 
 // One event I served at: the project, its date and place, then each check-in there, when I
@@ -176,7 +232,6 @@ function serviceCard({ event, leaders, checkIns }, myId, sample) {
     return `<div style="margin-top:.3rem"><div class="small">${esc(times)}</div>${served}</div>`;
   }).join('');
   const led = new Intl.ListFormat('en').format(leaders.map((l) => l.display_name));
-  const signs = checkIns[0].verified_by ? '' : signLines(`a leader of ${event.project_title} (${led})`);
   return el(`<div class="card on-print">
     <h3 style="margin:0 0 .2rem">${sample ? esc(event.project_title)
       : `<a href="#/events/${esc(event.id)}">${esc(event.project_title)}</a>`}</h3>
@@ -184,7 +239,7 @@ function serviceCard({ event, leaders, checkIns }, myId, sample) {
     ${each}
     <div class="small" style="margin-top:.3rem">${checkIns[0].verified_by
       ? esc(verifiedLine(checkIns[0].verified_by, myId, day)) : unverifiedLine(event, checkIns[0].leads, sample)}</div>
-    <div class="small muted">Organized by ${esc(led)}</div>${signs}
+    <div class="small muted">Organized by ${esc(led)}</div>
   </div>`);
 }
 
@@ -206,7 +261,7 @@ function hoursCard(h, sample) {
     <div class="small" style="margin-top:.3rem">${esc(h.what)}</div>${h.reflection
       ? `<div class="small" style="white-space:pre-wrap">Reflection: ${esc(h.reflection)}</div>` : ''}
     <div class="small"><strong>${esc(served)} of service</strong>${esc(logged)}</div>
-    <div class="small">${esc(status)}</div>${signLines(`${c ? c.name : h.supervisor} at ${h.organization}`)}</div>`);
+    <div class="small">${esc(status)}</div></div>`);
   if (!sample) {
     const row = el('<div class="row screen-only" style="margin-top:.3rem"></div>');
     const del = el('<button class="act del">Delete</button>');

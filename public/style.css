@@ -442,10 +442,15 @@ body:has(.fab:not(.hidden)) .about-line { margin-bottom: 56px; }
   /* The record: the name, then every event served at, none split across two pages. */
   .service .section-label { border-top: none; }
   .service .card { break-inside: avoid; }
-  /* Under it, lines for a leader to sign (Name and Phone, Signature and Date), kept together. */
+  /* After the cards, one set for each who signs: the hours it is for, then lines (Name and Phone,
+     Signature and Date), kept together with their total. */
   .signed-by { margin-top: 16pt; break-inside: avoid; }
   .signed-by p { margin: 0; }
-  .signed-by > div { display: flex; align-items: flex-end; gap: 6pt; margin-top: 20pt; }
+  .signed-by table { width: 100%; border-collapse: collapse; }
+  .signed-by td { padding: 1pt 8pt 1pt 0; vertical-align: top; }
+  .signed-by td:not(:nth-child(2)) { width: 1%; white-space: nowrap; }
+  .to-sign { break-inside: avoid; break-before: avoid; }
+  .to-sign > div { display: flex; align-items: flex-end; gap: 6pt; margin-top: 20pt; }
   .signed-by .blank { flex: 1 1 0; border-bottom: .5pt solid #000; }
   .signed-by .blank:nth-child(2) { flex-grow: 2; }
 

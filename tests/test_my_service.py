@@ -461,8 +461,8 @@ def test_a_persons_activity_says_what_they_did_with_its_day_once(register, phone
 
 def test_the_paper_totals_the_hours_and_has_a_line_to_sign_under_each_unverified_event(register, phone):
     """Maya's adviser reads the paper: the hours served in all and of them verified at the top,
-    a line for a leader of each event not yet verified to sign for it (her form has one for
-    each activity), none under the verified one, and no instruction to Maya with a coin on it."""
+    lines for a leader of each event not yet verified to sign for it, none for the verified one,
+    and no instruction to Maya with a coin on it."""
     from playwright.sync_api import expect
 
     june, _j, _ = register("june", display_name="June Whitaker")
@@ -481,15 +481,14 @@ def test_the_paper_totals_the_hours_and_has_a_line_to_sign_under_each_unverified
     phone.emulate_media(media="screen")
     assert lines[:3] == ["Ken Okafor", "MY SERVICE", "⏱ 2h 30m served, 1h of it verified by a leader's scan"], lines
     signs = [ln for ln in lines if "to sign" in ln]
-    assert signs == ["For a leader of Food drive sorting (June Whitaker) to sign:",
-                     "For a leader of Tool library shift (Rosa Delgado) to sign:"], signs
+    assert signs == ["For a leader (June Whitaker) to sign:", "For a leader (Rosa Delgado) to sign:"], signs
     assert not any("🪙 wait" in ln or "wait for a leader" in ln for ln in lines), lines
     # The verified event's hours alone: the adviser does not know the coin.
     assert "1h of service" in lines and not any("🪙" in ln for ln in lines), lines
-    for title in ("Food drive sorting", "Tool library shift"):          # the block is inside its card
-        card = phone.locator("#view .service .card", has_text=title)
-        assert card.locator(".signed-by").count() == 1
-    assert phone.locator("#view .service .card", has_text="Garden day").locator(".signed-by").count() == 0
+    blocks = phone.locator("#view .service .signed-by")                 # after the cards, one each
+    assert blocks.count() == 2
+    for block, title in zip(blocks.all(), ("Food drive sorting", "Tool library shift")):
+        assert title in block.text_content() and "Garden day" not in block.text_content()
 
     # The screen has the total, and none of the blocks.
     expect(phone.locator("#view .service")).to_contain_text("⏱ 2h 30m served, 1h of it verified by a leader's scan")
