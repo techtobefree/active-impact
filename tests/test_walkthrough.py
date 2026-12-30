@@ -51,7 +51,9 @@ def test_log_a_service_with_no_event_on_says_so_at_once(register, phone):
 
     phone.goto("/#/log")
     expect(phone.get_by_text("No event is on now")).to_be_visible(timeout=3000)
-    expect(phone.get_by_text("It will be saved to your own log.")).to_be_visible()
+    expect(phone.get_by_text("It will be on your public page.")).to_be_visible()
+    # A photo and a name, before they are posted: who will see them.
+    expect(phone.locator("#view")).to_contain_text("Anyone who opens the app can see it, under the name ")
     assert phone.evaluate("window.__located") == 0
 
 

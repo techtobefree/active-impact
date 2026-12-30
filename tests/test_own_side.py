@@ -354,6 +354,9 @@ def test_the_post_form_says_who_sees_a_need_the_pickup_day_and_what_quantity_cou
     assert "contact" not in desc.get_attribute("placeholder")
     expect(phone.locator("#view")).to_contain_text(
         "How many times it can be claimed. Each claim takes one, and it closes when none are left.")
+    # Its description asks where to pick it up: who reads that is said first.
+    expect(phone.locator("#view")).to_contain_text(
+        "Anyone who opens the app can see it, under the name Denise Carter. Free unless you set a price.")
 
     # A need: before it is posted, who will see it and under what name, and how people give.
     phone.get_by_role("button", name="🙏 Need").click()

@@ -7,7 +7,7 @@
 import { api, apiBlobURL, currentUser } from '../api.js';
 import {
   el, esc, mount, clear, spinner, emptyState, avatarEl,
-  toast, toastErr, errMessage, fmtDate, fmtDateTime, resizeImage, getPosition, boxId, pressed,
+  toast, toastErr, errMessage, fmtDate, fmtDateTime, resizeImage, getPosition, boxId, pressed, seenBy,
 } from '../ui.js';
 import { nameFirst } from '../name.js';
 
@@ -298,7 +298,7 @@ export async function logView(eventId) {
 
   const intro = el(`<div class="card stack">
     <h1>Log a service</h1>
-    <p class="muted">Snap a photo of an act of service and add a caption. It goes straight to the event's feed.</p>
+    <p class="muted">Snap a photo of an act of service and add a caption. ${esc(seenBy())}</p>
   </div>`);
 
   // Photo picker: NO 'capture' attr (mobile then offers camera AND library — the
@@ -348,7 +348,7 @@ export async function logView(eventId) {
         `<div class="small muted">${esc(fmtDateTime(target.starts_at))}${candidateLabel(target) ? ` · ${esc(candidateLabel(target))}` : ''}</div></div>`));
     } else {
       row.append(el(`<div class="grow"><span class="small muted">${candidates.length ? 'Not linked to an event' : 'No event is on now'}</span>` +
-        '<div class="small muted">It will be saved to your own log.</div></div>'));
+        '<div class="small muted">It will be on your public page.</div></div>'));
     }
     if (!locked) {
       const change = el(`<button class="act ghost">${target ? 'Change' : 'Choose'}</button>`);

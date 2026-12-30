@@ -254,6 +254,13 @@ export function keptThere() {
   return el(`<p class="small muted kept-there">${esc(KEPT_THERE)}</p>`);
 }
 
+// Before something is posted: who sees it, and under what name (the one the app shows now; a
+// guest not yet asked is asked at Post, nameFirst).
+export function seenBy() {
+  const me = currentUser();
+  return `Anyone who opens the app can see it, under the name ${me && me.display_name ? me.display_name : 'you go by'}.`;
+}
+
 // A choice shown by its colour (.primary: a tab, Offer or Need, a cheer) is said too, as pressed,
 // to a screen reader and to an agent acting for its person, who cannot see the colour.
 export function pressed(btn, on) {

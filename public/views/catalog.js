@@ -3,7 +3,7 @@ import { api, apiBlobURL, currentUser } from '../api.js';
 import {
   el, esc, mount, clear, spinner, emptyState, statusPill, fmtDate, fmtDateTime, fmtAt,
   addForm, imagesStrip, toast, toastErr, errMessage, pressed, localDT, shareButton, keptHere,
-  deviceWord, reportLine,
+  deviceWord, reportLine, seenBy,
 } from '../ui.js';
 import { refresh, refreshMe } from '../app.js';
 import { phoneCard } from './social.js';
@@ -213,14 +213,11 @@ export async function newView() {
     pressed(offerBtn, kind === 'offer');
     pressed(needBtn, kind === 'need');
     hands.classList.toggle('hidden', kind !== 'need');
-    // A need, before it is posted: who sees it and under what name (the one the app shows
-    // now; a guest not yet asked is asked at Post, nameFirst), and how people give to it.
-    const me = currentUser();
-    helper.textContent = kind === 'offer'
+    // Before it is posted: who sees it, then how an offer is claimed or a need given to.
+    helper.textContent = `${seenBy()} ` + (kind === 'offer'
       ? 'Free unless you set a price. A price in tokens keeps it for people who have served, or were given tokens by someone who did. '
         + 'Claiming is instant, and the tokens are used up, not paid to you.'
-      : `Anyone who opens the app can see it, under the name ${me && me.display_name ? me.display_name : 'you go by'}. `
-        + 'People give to it by tipping tokens on it, which come to you.';
+      : 'People give to it by tipping tokens on it, which come to you.');
 
     // Toggling offer/need rebuilds the form — carry the user's text across.
     const prev = formBox.querySelector('form');
