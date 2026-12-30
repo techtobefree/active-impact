@@ -13,6 +13,13 @@
 		max_size 15MB
 	}
 	encode zstd gzip
+	# HTTPS only from the first visit on, a file read as what it says it is (photos are people's
+	# uploads), and no other site's frame around a page with a button to press.
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		X-Content-Type-Options nosniff
+		X-Frame-Options DENY
+	}
 	# A ship recreates the app's container: a request that finds it down waits for the new one
 	# rather than answering 502.
 	reverse_proxy active-impact-app:8000 {
