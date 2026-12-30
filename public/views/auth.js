@@ -126,7 +126,7 @@ export async function convertView() {
   const root = el('<div class="stack"></div>');
   // Arrived via a scanned check-in QR? Reassure them the scan worked.
   if ((peekReturn() || '').startsWith('#/c/')) {
-    root.append(el('<p class="banner info">✅ Your check-in code was scanned. Save your account and we’ll take you straight to the waiver.</p>'));
+    root.append(el('<p class="banner info">✅ Your check-in code was scanned. Sign in or create your account and we’ll take you straight to the waiver.</p>'));
   }
   root.append(accountCard({ start: location.hash === '#/register' ? 'create' : 'signin' }));
   mount(root);

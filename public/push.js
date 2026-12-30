@@ -6,15 +6,11 @@
 // there would silently do nothing forever. We detect that case by name and the
 // screen says "Add to Home Screen" instead (§6).
 import { api } from './api.js';
-import { isStandalone } from './ui.js';
+import { isIOS, isStandalone } from './ui.js';
 
 export function pushSupported() {
   return 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
 }
-
-const isIOS = () => /iphone|ipad|ipod/i.test(navigator.userAgent)
-  // iPadOS 13+ reports as a Mac; the touch points give it away.
-  || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
 
 // The service worker is what receives a push, so nothing works until it is ready.
 // Bounded: a registration that never settles must not hang the screen.

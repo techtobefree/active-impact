@@ -741,7 +741,9 @@ export function imagesStrip(entity, entityId, imageIds, { canEdit = false, onCha
 // ---- PWA install ----
 let deferredPrompt = null;
 window.addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); deferredPrompt = e; });
-const isIOS = () => /iphone|ipad|ipod/i.test(navigator.userAgent);
+export const isIOS = () => /iphone|ipad|ipod/i.test(navigator.userAgent)
+  // iPadOS 13+ reports as a Mac; the touch points give it away.
+  || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
 export const isStandalone = () =>
   window.matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
 // An iPhone keeps a Home Screen app's storage apart from Safari's, so the app opens

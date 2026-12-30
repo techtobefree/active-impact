@@ -17,10 +17,10 @@
 // the event. It sends the id of the waiver shown, and appears only while check-in
 // is open; after a check-out of mine here it says first how that went and is Check in
 // again. Once the event is over, each ends in what I did there (renderOver).
-import { api } from '../api.js';
+import { api, currentUser, stashReturn } from '../api.js';
 import {
   el, mount, esc, spinner, toast, toastErr, errMessage, fmtDate, fmtDateTime, fmtDuration, placeTag, keptHere,
-  fmtTokens, fmtEarned, fmtCheckout, TOKEN_RULE, checkinOpen, CHECKIN_CLOSED, CALLED_OFF,
+  fmtTokens, fmtEarned, fmtCheckout, TOKEN_RULE, checkinOpen, CHECKIN_CLOSED, CALLED_OFF, isIOS, isStandalone,
 } from '../ui.js';
 import { scanQR, parseScan } from '../scan.js';
 import { nameFirst } from '../name.js';
@@ -214,7 +214,16 @@ function renderAgree(container, event, waiver, project, post, {
     }
   };
   container.append(btn);
+  if (currentUser()?.is_guest) container.append(signInFirst());
   if (outs.length) container.append(links(project, event));
+}
+
+// A guest may have an account and be signed out here, as in the Safari an iPhone's camera opens
+// while their Home Screen app is signed in: the way to it before a name is asked, and back.
+function signInFirst() {
+  const line = el('<p class="small muted center">Have an account? <a href="#/login">Sign in first</a></p>');
+  line.querySelector('a').onclick = () => stashReturn();
+  return line;
 }
 
 // ---- #/events/{id}/checkin: the event's own check-in -----------------------
@@ -402,13 +411,19 @@ function scanRetryCard(title, detail) {
 }
 
 // No in-app scanner (Safari today). NOT a toast: on this browser it is the
-// permanent answer, and the native-camera path is the actual instruction.
+// permanent answer, and the native-camera path is the actual instruction. An iPhone's camera
+// never opens a link in its Home Screen app, but in Safari, whose sign-in is its own.
 function noScannerCard() {
   const root = el('<div class="stack"></div>');
   const c = el('<div class="card stack center"></div>');
   c.append(el('<h2>Use your camera app</h2>'));
-  c.append(el('<p class="muted">This browser can\'t scan inside the app, but our codes are ordinary links, so your phone\'s own camera works. Point it at the event\'s code, on its sign or the organizer\'s phone, and Active Impact will open right here.</p>'));
-  c.append(el('<p class="muted small">On the event page you can also tap <strong>Check in</strong> directly.</p>'));
+  if (isIOS() && isStandalone()) {
+    c.append(el('<p class="muted">Your iPhone\'s camera opens our codes in Safari, not in this app. Safari has its own sign-in, so sign in there before you scan someone\'s code.</p>'));
+    c.append(el('<p class="muted">To check in yourself, open the event here and tap <strong>Check in</strong>, then show your code to the leader.</p>'));
+  } else {
+    c.append(el('<p class="muted">This browser can\'t scan inside the app, but our codes are ordinary links, so your phone\'s own camera works. Point it at the event\'s code, on its sign or the organizer\'s phone, and Active Impact will open right here.</p>'));
+    c.append(el('<p class="muted small">On the event page you can also tap <strong>Check in</strong> directly.</p>'));
+  }
   root.append(c, el('<a class="act primary block" href="#/">Home</a>'));
   return root;
 }
