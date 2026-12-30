@@ -269,6 +269,7 @@ def test_a_search_for_a_sign_in_sheet_lands_on_one_that_prints_and_can_skip_the_
 
     phone.goto("/volunteer-sign-in-sheet/")
     expect(phone.get_by_role("heading", level=1)).to_have_text(head.title)
+    expect(phone.locator("main")).to_contain_text("Anyone without a phone signs the sheet.")
     assert phone.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
     sheet = phone.locator(".blank-sheet")
     columns = ["Name", "Phone or email", "In", "Out", "Hours", "Signature"]
@@ -351,6 +352,11 @@ def test_a_parent_finds_who_runs_it_and_what_others_see_of_a_teenager(register, 
                  "does not ask anyone's age",
                  "No parent's signature is collected",
                  "no way to sign a child up from yours",
+                 "asks nothing of an adult who only comes along",
+                 "one who will work too signs up and checks in as themselves",
+                 "Without a phone, they sign the organizer's paper sheet or the school's form",
+                 "send the organizer the link to confirm it",
                  "from the account's email"]:
         expect(body).to_contain_text(says)
+    expect(phone.get_by_role("link", name="log the time")).to_have_attribute("href", "/#/hours/new")
     assert phone.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
