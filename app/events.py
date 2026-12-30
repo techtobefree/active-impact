@@ -194,7 +194,10 @@ def update_event(
     the per-occurrence counterpart, and the only way to pin lat/lon for matching.
     """
     ev = _require_leader(event_id, user["id"])
-    data = body.model_dump(exclude_unset=True)
+    # A null clears the number needed and the pin; for the rest, which an event must have, it
+    # says nothing.
+    data = {k: v for k, v in body.model_dump(exclude_unset=True).items()
+            if v is not None or k in ("lat", "lon", "volunteers_needed")}
     told_count = 0
     if data:
         with db.tx() as c:

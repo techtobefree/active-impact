@@ -36,6 +36,10 @@ def test_an_event_says_how_many_it_needs_and_takes_more(register):
     assert r.status_code == 200 and r.json()["volunteers_needed"] == 2
     r = owner.patch(f"/api/events/{ev['id']}", json={"volunteers_needed": None})
     assert r.status_code == 200 and r.json()["volunteers_needed"] is None
+    # What an event must have is not cleared by a null, which crashed on it.
+    r = owner.patch(f"/api/events/{ev['id']}",
+                    json={"starts_at": None, "location_text": None, "expected_minutes": None})
+    assert r.status_code == 200 and r.json()["location_text"] == "Hall"
 
 
 def test_a_number_that_says_nothing_is_refused(register):
