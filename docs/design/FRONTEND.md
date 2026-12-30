@@ -190,6 +190,7 @@ execute. Add one regression test-page check to manual verification: register as
   and signing out forgets it. Every `addForm` does it, keyed by screen and title (`keep`
   overrides: the account forms share one); a box outside one asks for it (the log caption).
   `onSubmit` returns `false` when it sent nothing, and a Cancel button calls `form.forget()`.
+  A form that comes back filled says so, with Start over, which asks before it clears.
 - Class vocabulary: `.card .row .grow .muted .pill .tag .act .primary .ghost .del`.
   Status pills: open=green, completed=muted, pending=amber, declined/closed=red.
 - **Vertical rhythm**: a view that mounts several siblings wraps them in a single

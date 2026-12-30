@@ -95,7 +95,15 @@ def test_logged_hours_are_kept_and_start_over_drops_them(phone):
     expect(phone.get_by_role("button", name="Save, then send the link")).to_be_visible()
     assert "served_on" not in phone.evaluate("localStorage.getItem('ai_typed')")
 
+    # One tap wiped the whole form (human's walk, 12-30): it asks first, and No keeps it all.
+    phone.once("dialog", lambda d: d.dismiss())
     phone.get_by_role("button", name="Start over").click()
+    for label, words in typed.items():
+        expect(_box(phone, label)).to_have_value(words)
+    said = []
+    phone.once("dialog", lambda d: (said.append(d.message), d.accept()))
+    phone.get_by_role("button", name="Start over").click()
+    assert said == ["Clear what you typed?"]
     for label in typed:
         expect(_box(phone, label)).to_have_value("")
     expect(_box(phone, "Date")).to_have_value(today)

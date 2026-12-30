@@ -524,6 +524,7 @@ export function addForm({ title, fields, submit = 'Save', onSubmit, keep = `${lo
     + '<button type="button" class="act ghost">Start over</button></div>') : null;
   if (note) {
     note.querySelector('button').onclick = () => {
+      if (!confirm('Clear what you typed?')) return;   // one tap would lose it all, with no undo
       form.forget();
       form.reset();
       // What hangs on a box (a hint, the button's words) follows it.
