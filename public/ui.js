@@ -363,7 +363,9 @@ export function shareButton(title, url, cls = 'act grow', text = '') {
 // fields: [{name,label,type,required,value,options,placeholder,rows,hint,
 //           validate: v => errorString|null   (client-side, runs on blur + submit),
 //           transform: v => v                 (live input normalization),
-//           attrs: {k: v}}]
+//           allowClear, attrs: {k: v}}]
+// A box that came filled is required unless allowClear says it may be emptied: an empty one is not
+// sent, so the save would say done over the old words.
 // Errors are FIELD-ATTRIBUTED: shown under the exact field, red border, focused.
 // Server errors map back to fields too (422 loc, and known detail codes below).
 
@@ -424,9 +426,10 @@ export function addForm({ title, fields, submit = 'Save', onSubmit }) {
     const wrap = el('<div></div>');
     const id = boxId(f.name);
     wrap.append(el(`<label for="${id}">${esc(f.label)}</label>`));
+    const required = f.required || (!f.allowClear && f.value != null && f.value !== '');
     let input;
     if (f.type === 'textarea') {
-      input = el(`<textarea name="${esc(f.name)}" rows="${f.rows || 4}"${f.required ? ' required' : ''} placeholder="${esc(f.placeholder || '')}"></textarea>`);
+      input = el(`<textarea name="${esc(f.name)}" rows="${f.rows || 4}"${required ? ' required' : ''} placeholder="${esc(f.placeholder || '')}"></textarea>`);
       // As its default too: a field as it came is not typing (formIsDirty, app.js).
       if (f.value != null) input.value = input.defaultValue = f.value;
     } else if (f.type === 'select') {
@@ -434,7 +437,7 @@ export function addForm({ title, fields, submit = 'Save', onSubmit }) {
       input.innerHTML = (f.options || []).map((o) =>
         `<option value="${esc(o.value)}"${String(o.value) === String(f.value) ? ' selected' : ''}>${esc(o.text)}</option>`).join('');
     } else {
-      input = el(`<input name="${esc(f.name)}" type="${f.type || 'text'}"${f.required ? ' required' : ''} placeholder="${esc(f.placeholder || '')}" />`);
+      input = el(`<input name="${esc(f.name)}" type="${f.type || 'text'}"${required ? ' required' : ''} placeholder="${esc(f.placeholder || '')}" />`);
       if (f.value != null) input.value = input.defaultValue = f.value;
       if (f.min != null) input.min = f.min;
       if (f.step != null) input.step = f.step;

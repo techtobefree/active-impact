@@ -79,7 +79,6 @@ function inlineError(e) {
 // (replaced, not a new entry), so Back to the list finds the tab it left.
 export async function listView(tab) {
   let kind = tab === 'needs' ? 'need' : 'offer';
-  let items = [];
   let query = '';
 
   const offerTab = el('<button class="act grow">Offers</button>');
@@ -95,11 +94,12 @@ export async function listView(tab) {
 
   const results = el('<div class="stack"></div>');
 
-  function renderResults() {
+  // `bare`: the tab holds nothing at all, so a search misses whatever is typed (as Home's, projects.js).
+  function renderResults(items, bare) {
     clear(results);
     if (!items.length) {
       results.append(emptyState(
-        query.trim() ? 'Nothing matches your search.'
+        !bare ? 'Nothing matches your search.'
           : kind === 'offer' ? 'No offers yet. Post the first one.'
           : 'No needs yet. Post the first one.',
       ));
@@ -108,17 +108,23 @@ export async function listView(tab) {
     for (const it of items) results.append(listCardEl(it));
   }
 
+  let loadSeq = 0;   // the newest tab or search owns the list, however late an older one answers
+
   async function load() {
+    const mine = ++loadSeq;
     pressed(offerTab, kind === 'offer');
     pressed(needTab, kind === 'need');
     clear(results);
     results.append(spinner());
     try {
       // Server-side search: client filtering would only ever see the first page.
-      const q = query.trim() ? `&q=${encodeURIComponent(query.trim())}` : '';
-      items = await api(`/catalog?kind=${kind}${q}`);
-      renderResults();
+      const words = query.trim();
+      const items = await api(`/catalog?kind=${kind}${words ? `&q=${encodeURIComponent(words)}` : ''}`);
+      if (mine !== loadSeq) return;
+      const bare = !items.length && (!words || !(await api(`/catalog?kind=${kind}`)).length);
+      if (mine === loadSeq) renderResults(items, bare);
     } catch (e) {
+      if (mine !== loadSeq) return;
       clear(results);
       results.append(emptyState(errMessage(e)));
       toastErr(e);

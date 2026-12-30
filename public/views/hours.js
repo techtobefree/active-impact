@@ -41,7 +41,7 @@ export async function newView(again) {
       { name: 'served_on', label: 'Date', type: 'date', required: true, value: today, attrs: { max: today } },
       { name: 'hours', label: 'Hours', type: 'number', required: true, min: 0.25, step: 0.25, attrs: { max: 24 } },
       { name: 'supervisor', label: 'Your supervisor there', required: true, value: last.supervisor },
-      { name: 'supervisor_contact', label: 'Their email or phone (optional)', value: last.supervisor_contact,
+      { name: 'supervisor_contact', label: 'Their email or phone (optional)', value: last.supervisor_contact, allowClear: true,
         hint: 'You send them a link; they confirm your hours with one tap, with no account. With them now? Leave it blank: they scan a code on your phone.' },
     ],
     onSubmit: async (body) => {

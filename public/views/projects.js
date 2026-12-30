@@ -393,17 +393,22 @@ export async function listView() {
   // move, so it sits here as a quieter control.
   const newBtn = el('<a class="act ghost block" href="#/projects/new">＋ New service project</a>');
 
-  const emptyMsg = () => scope === 'mine'
-    ? "You haven't joined or led any projects yet."
-    : scope === 'past' ? 'No past projects yet.'
+  const rowsFor = (words) => (scope === 'following'
+    ? api(`/feed/following?limit=30${words ? `&q=${encodeURIComponent(words)}` : ''}`)
+    : api(`/projects?scope=${scope}${words ? `&q=${encodeURIComponent(words)}` : ''}`));
+  // `bare`: the tab holds nothing at all, so a search misses whatever is typed: the line says
+  // the tab is empty, not that the words missed.
+  const emptyMsg = (bare) => scope === 'mine'
+    ? (bare ? "You haven't joined or led any projects yet." : `None of your projects matches "${q}".`)
+    : scope === 'past' ? (bare ? 'No past projects yet.' : `No past projects match "${q}".`)
     : scope === 'following'
-      ? (q ? `Nothing from the people you follow matches "${q}".`
-           : "Nothing yet. Open somebody's profile and follow them to see what they do.")
-      : q ? `No upcoming projects match "${q}".` : 'No upcoming projects yet. Post one.';
-  // Home with nothing upcoming and no search is a visitor's first sight of the app, sent by a
+      ? (bare ? "Nothing yet. Open somebody's profile and follow them to see what they do."
+              : `Nothing from the people you follow matches "${q}".`)
+      : bare ? 'No upcoming projects yet. Post one.' : `No upcoming projects match "${q}".`;
+  // Home with nothing upcoming is a visitor's first sight of the app, sent by a
   // note or a post: it says first what the app does for an organizer and for a volunteer.
   const firstVisit = () => el(`<div class="empty"><p>${esc(WHAT)}
-    <a href="#/me/sample">See a sample record</a></p><p>${esc(emptyMsg())}</p>
+    <a href="#/me/sample">See a sample record</a></p><p>${esc(emptyMsg(true))}</p>
     <p>Need people to come and help you (snow, a move)? <a href="#/projects/new">Post a service project</a>.</p>
     <p>Served somewhere already? <a href="#/hours/new">Log those hours</a>.</p>
     ${PAGES}</div>`);
@@ -418,10 +423,10 @@ export async function listView() {
     clear(results).append(spinner());
     const following = scope === 'following';
     let rows;
+    let bare = false;
     try {
-      rows = following
-        ? await api(`/feed/following?limit=30${q ? `&q=${encodeURIComponent(q)}` : ''}`)
-        : await api(`/projects?scope=${scope}${q ? `&q=${encodeURIComponent(q)}` : ''}`);
+      rows = await rowsFor(q);
+      if (!rows.length && mine === loadSeq) bare = !q || !(await rowsFor('')).length;
     } catch (e) {
       if (e && e.detail === 'unauthorized') throw e;
       if (mine !== loadSeq) return;
@@ -435,7 +440,7 @@ export async function listView() {
     // matches the person or the project; the others match projects.
     search.placeholder = following ? 'Search people and projects' : 'Search projects';
     if (!rows.length) {
-      results.append(scope === 'upcoming' && !q ? firstVisit() : emptyState(emptyMsg()));
+      results.append(scope === 'upcoming' && bare ? firstVisit() : emptyState(emptyMsg(bare)));
       return;
     }
     for (const row of rows) results.append(following ? activityCard(row) : projectCard(row));

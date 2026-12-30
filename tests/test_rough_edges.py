@@ -356,3 +356,56 @@ def test_the_link_under_the_leaders_code_stays_whole_inside_its_card_on_an_iphon
     assert seen["text"] == f"{seen['host']}/#/c/{ev['checkin_code']}", seen  # whole
     assert seen["cardLeft"] <= seen["left"] and seen["right"] <= seen["inner"], seen  # inside
     assert seen["lines"] == 1 and seen["px"] >= 14 and not seen["clipped"], seen  # readable
+
+
+# ---- 13. a box that came filled is not emptied unsaid -----------------------------
+
+def test_a_name_or_a_waiver_emptied_is_asked_for_not_saved_as_done(register, phone):
+    from playwright.sync_api import expect
+
+    sent = []
+    phone.on("request", lambda r: sent.append(r.url) if r.method == "PATCH" else None)
+
+    def emptied(label, button):
+        box = phone.get_by_label(label, exact=True)
+        expect(box).not_to_have_value("")
+        box.fill("")
+        phone.get_by_role("button", name=button, exact=True).click()
+        phone.wait_for_timeout(500)   # a save would have gone by now
+        assert box.evaluate("b => b.validity.valueMissing") and not sent, (label, sent)
+
+    phone.goto("/#/me")                       # a guest
+    emptied("Your name", "Rename")
+
+    rosa, _r, token = register("rosa_emptied")
+    pid = make_project(rosa, waiver_text="Wear gloves at the creek.")["id"]
+    _sign_in_phone(phone, token)
+    phone.goto("about:blank")
+    phone.goto("/#/me")
+    emptied("Display name", "Save changes")
+    phone.goto(f"/#/projects/{pid}")
+    phone.get_by_role("button", name="Edit project").click()
+    emptied("Waiver", "Save changes")
+
+
+def test_another_shifts_contact_can_still_be_left_blank(register, phone):
+    from playwright.sync_api import expect
+
+    ana, _a, token = register("ana_shift")
+    r = ana.post("/api/hours", json={
+        "organization": "Westside Library", "what": "Shelved books", "supervisor": "Sam Lee",
+        "supervisor_contact": "sam@example.org", "served_on": datetime.now().date().isoformat(), "minutes": 60})
+    assert r.status_code == 201, r.text
+
+    phone.goto("/#/")
+    phone.wait_for_function("localStorage.getItem('ai_token')")   # else the guest's lands on hers
+    _sign_in_phone(phone, token)
+    phone.goto("about:blank")
+    phone.goto(f"/#/hours/new/{r.json()['id']}")
+    contact = phone.get_by_label("Their email or phone (optional)")
+    expect(contact).to_have_value("sam@example.org")
+    contact.fill("")                          # Sam is beside her today: she shows the code
+    phone.get_by_label("Hours", exact=True).fill("2")
+    phone.get_by_role("button", name="Save, then show the code").click()
+    expect(phone).to_have_url(re.compile(r"#/hours/(?!new)\d+$"))
+    assert [h["supervisor_contact"] for h in ana.get("/api/me/hours").json()].count(None) == 1

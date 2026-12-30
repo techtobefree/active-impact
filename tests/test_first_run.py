@@ -102,8 +102,40 @@ def test_a_first_visit_before_any_project_says_what_the_app_does(phone):
     expect(phone.get_by_role("heading", level=1)).to_have_text("Volunteer sign-in sheet, free to print")
     phone.go_back()
 
-    phone.get_by_placeholder("Search projects").fill("zzz")   # a search that finds nothing is not a first visit
+    # With nothing posted a search misses whatever is typed: still nothing upcoming, the ways on kept.
+    with phone.expect_response(re.compile(r"/api/projects\?scope=upcoming&q=")):
+        phone.get_by_placeholder("Search projects").fill("Fod bank near me")
+    expect(empty).to_contain_text("No upcoming projects yet. Post one.")
+    expect(empty.get_by_role("link", name="Log those hours")).to_be_visible()
+    expect(empty.get_by_role("link", name="See a sample record")).to_be_visible()
+
+
+def test_a_search_says_its_words_missed_only_where_there_is_something_to_miss(register, phone):
+    from playwright.sync_api import expect
+
+    owner, _o, _ = register("rosa_search")
+    make_project(owner, title="Creek cleanup")
+
+    phone.goto("/")
+    box, empty = phone.get_by_placeholder("Search projects"), phone.locator("#view .empty")
+    box.fill("zzz")
     expect(empty).to_have_text('No upcoming projects match "zzz".')
+    # A tab with nothing in it says so, whatever the box holds.
+    phone.get_by_role("button", name="Past", exact=True).click()
+    expect(empty).to_have_text("No past projects yet.")
+    phone.get_by_role("button", name="Mine", exact=True).click()
+    expect(empty).to_have_text("You haven't joined or led any projects yet.")
+    phone.get_by_role("button", name="Following", exact=True).click()
+    expect(empty).to_contain_text("Nothing yet. Open somebody's profile and follow them")
+
+    # The catalog's search, the same: nothing posted is not a miss.
+    owner.post("/api/catalog", json={"kind": "need", "title": "Rake leaves"}).raise_for_status()
+    phone.goto("/#/catalog")
+    with phone.expect_response(re.compile(r"/api/catalog\?kind=offer&q=")):
+        phone.get_by_label("Search catalog").fill("zzz")
+    expect(empty).to_have_text("No offers yet. Post the first one.")
+    phone.get_by_role("button", name="Needs", exact=True).click()
+    expect(empty).to_have_text("Nothing matches your search.")
 
 
 def test_home_says_only_that_nothing_is_upcoming_once_every_event_is_over_or_called_off(register, phone):
