@@ -189,6 +189,7 @@ CREATE TABLE IF NOT EXISTS events (
   project_id       INTEGER NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
   starts_at        TIMESTAMPTZ NOT NULL,
   expected_minutes INTEGER NOT NULL CHECK (expected_minutes > 0),
+  volunteers_needed SMALLINT CHECK (volunteers_needed BETWEEN 1 AND 9999),  -- NULL = not said; no cap
   location_text    TEXT NOT NULL,              -- free text; maps/geocoding deferred
   lat              DOUBLE PRECISION,           -- where it actually is (FEED.md F5): set by a
   lon              DOUBLE PRECISION,           -- leader, bootstrapped from the first matched record's
@@ -758,7 +759,7 @@ volunteers (flat rate is intent).
   (the soonest not-over event for `upcoming`, the most-recent for `past`) or
   `null` (a project with no relevant event). The card's photos come from
   `event.records` — records belong to an occurrence, so the event owns them.
-- **event_card**: `id, starts_at, location_text, expected_minutes, status,
+- **event_card**: `id, starts_at, location_text, expected_minutes, volunteers_needed` (null unless the organizer said), `status,
   is_over` (per-event), `checkin_opens_at` (`starts_at` − `CHECKIN_OPENS_BEFORE`,
   an hour), `cover_image_id` (the event's own cover — primary image
   else first by id, or null), its turnout: `checked_in_count` (who is here now),

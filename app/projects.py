@@ -64,6 +64,9 @@ def planned_minutes(v: int) -> int:
 # The type of every body's expected_minutes.
 PlannedMinutes = Annotated[int, AfterValidator(planned_minutes)]
 
+# How many volunteers an event needs, when its organizer says: no cap, nobody is turned away.
+Needed = Annotated[int, Field(ge=1, le=9999)]
+
 # Who can come (serializers.who_can_come): an age a person is, in years.
 Age = Annotated[int, Field(ge=1, le=99)]
 
@@ -93,6 +96,7 @@ class ProjectCreate(Ages):
     location_text: str
     starts_at: When
     expected_minutes: PlannedMinutes
+    volunteers_needed: Needed | None = None
     lat: locations.Latitude | None = None  # optional: where the event actually is (FEED.md F5)
     lon: locations.Longitude | None = None
 
@@ -153,6 +157,7 @@ class EventCreate(BaseModel):
     location_text: str
     starts_at: When
     expected_minutes: PlannedMinutes
+    volunteers_needed: Needed | None = None
     lat: locations.Latitude | None = None  # optional: where it actually is (FEED.md F5)
     lon: locations.Longitude | None = None
 
@@ -256,7 +261,8 @@ def _is_following(project_id: int, user_id: int) -> bool:
 
 
 def insert_event(c, project_id: int, location_text: str, starts_at, expected_minutes: int,
-                 lat: float | None = None, lon: float | None = None) -> dict:
+                 lat: float | None = None, lon: float | None = None,
+                 volunteers_needed: int | None = None) -> dict:
     """Insert one event (occurrence) with a fresh check-in code, status 'open'.
 
     The address is remembered as a ``location`` (LOCATIONS.md) and, when that
@@ -266,10 +272,10 @@ def insert_event(c, project_id: int, location_text: str, starts_at, expected_min
     location_id, lat, lon = locations.apply_to_event(c, location_text, lat, lon)
     return c.execute(
         "INSERT INTO events(project_id, location_text, location_id, starts_at, "
-        "expected_minutes, lat, lon, checkin_code, status) "
-        "VALUES (%s, %s, %s, %s, %s, %s, %s, %s, 'open') RETURNING *",
+        "expected_minutes, lat, lon, checkin_code, volunteers_needed, status) "
+        "VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, 'open') RETURNING *",
         (project_id, location_text, location_id, starts_at, expected_minutes,
-         lat, lon, new_code()),
+         lat, lon, new_code(), volunteers_needed),
     ).fetchone()
 
 
@@ -470,7 +476,7 @@ def create_project(body: ProjectCreate, user: dict = Depends(current_user)):
             (pid, waiver_text),
         )
         ev = insert_event(c, pid, body.location_text, body.starts_at, body.expected_minutes,
-                          body.lat, body.lon)
+                          body.lat, body.lon, body.volunteers_needed)
         # Starting a project is the most visible thing an organizer does — and it
         # announces the first event too, so scheduling that one is not news again.
         activity.record(c, "created_project", user["id"], event_id=ev["id"], project_id=pid)
@@ -560,7 +566,7 @@ def add_event(
     with db.tx() as c:
         ev = insert_event(
             c, project_id, body.location_text, body.starts_at, body.expected_minutes,
-            body.lat, body.lon,
+            body.lat, body.lon, body.volunteers_needed,
         )
         activity.record(c, "scheduled_event", user["id"], event_id=ev["id"], project_id=project_id)
     state = serializers.event_state(ev["id"], user["id"])

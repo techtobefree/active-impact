@@ -61,12 +61,15 @@ function cameLine(ev) {
   return here ? `${ev.came_count} came · ${time} so far · ${here} still here, not counted yet` : `${ev.came_count} came · ${time} in all`;
 }
 
-// Before check-in opens, how many are going (their RSVPs, the event's going_count); to its
-// leader a link to them, Who's coming on the lead screen. In a card that is a link (the feed's)
-// the tap is the link's own.
+// Before check-in opens, how many are going (their RSVPs, the event's going_count), of how many
+// when the organizer said (volunteers_needed: no cap, so past it both are said); to its leader a
+// link to them, Who's coming on the lead screen. In a card that is a link (the feed's) the tap is
+// the link's own.
 function goingTag(ev) {
   const n = ev.going_count || 0;
-  const words = n ? `${n} going` : 'No one going yet';
+  const need = ev.volunteers_needed;
+  const words = need ? (n > need ? `${n} going · ${need} needed` : `${n} of ${need} going`)
+    : n ? `${n} going` : 'No one going yet';
   if (!ev.am_leader) return el(`<div class="tag">👥 ${esc(words)}</div>`);
   const tag = el(`<div class="tag">👥 <a href="#/events/${esc(ev.id)}/lead/coming">${esc(words)}</a></div>`);
   tag.querySelector('a').onclick = (e) => e.stopPropagation();
@@ -538,6 +541,12 @@ const minutesFrom = (body) => {
   delete body.hours;
 };
 
+// How many an event needs, asked wherever its hours are: optional, shown beside who is going
+// (goingTag).
+const neededField = (value) => ({ name: 'volunteers_needed', label: 'How many volunteers do you need?',
+  type: 'number', min: 1, step: 1, placeholder: 'Optional', value, allowClear: true,
+  attrs: { max: 9999, inputmode: 'numeric' }, hint: 'Shows as "3 of 12 going". Nobody is turned away.' });
+
 // Who can come: every listing a parent or teen meets leads with
 // ages. Two numbers say each one they met; the server phrases them (serializers.who_can_come).
 const AGES_HINT = "Parents and teens look for this first: it shows under your project's name.";
@@ -589,6 +598,7 @@ export async function newView() {
       { name: 'starts_at', label: 'Starts at', type: 'datetime-local', required: true, hint: 'When the first event begins.',
         validate: pastStart },
       hoursField(120),
+      neededField(),
       { name: 'waiver_text', label: 'Waiver', type: 'textarea', rows: 6, placeholder: 'Leave blank to use the standard template.',
         hint: `Leaving the waiver blank uses our standard template. ${WAIVER_HINT}` },
     ],
@@ -604,7 +614,8 @@ export async function newView() {
   agesHint(form);
   // Sits above the submit button, inside the form's own stack.
   form.insertBefore(locationControl((p) => { coords = p; }), form.lastElementChild.previousElementSibling);
-  form.lastElementChild.before(el('<p class="small muted">Anyone can see it as soon as you create it.</p>'));
+  form.lastElementChild.before(el('<p class="small muted">Anyone can see it as soon as you create it. '
+    + 'Your volunteers need no account or app: they tap your link and give a name.</p>'));
 
   const root = el('<div class="stack"></div>');
   root.append(form);
@@ -813,6 +824,7 @@ function addEventControl(id) {
           validate: pastStart },
         { name: 'location_text', label: 'Location', required: true, placeholder: 'Where to meet', suggest: suggestLocations },
         hoursField(120),
+        neededField(),
       ],
       onSubmit: async (body) => {
         minutesFrom(body);
@@ -850,6 +862,7 @@ function editEventControl(ev) {
         { name: 'starts_at', label: 'Starts at', type: 'datetime-local', required: true, value: localDT(ev.starts_at) },
         { name: 'location_text', label: 'Location', required: true, value: ev.location_text, suggest: suggestLocations },
         hoursField(ev.expected_minutes),
+        neededField(ev.volunteers_needed),
       ],
       onSubmit: async (body) => {
         // Only what was changed is sent. The start read back from the wall clock is to the

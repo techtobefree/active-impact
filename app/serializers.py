@@ -389,8 +389,9 @@ def event_card(event: dict | None, state: dict) -> dict | None:
         "checked_in_count": int(st["checked_in_count"]),
         "came_count": st["came_count"],
         "minutes_volunteered": st["minutes_volunteered"],
-        # Who is going: Who's coming's count, the leader's link to it.
+        # Who is going: Who's coming's count, the leader's link to it; and of how many, if said.
         "going_count": st["going_count"],
+        "volunteers_needed": event["volunteers_needed"],
         "am_leader": st["am_leader"],
         # What people logged here. The FEED (F3): the two newest photos ride along
         # on the card, so a project scrolls past with its own event's pictures.

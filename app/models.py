@@ -185,11 +185,14 @@ class Event(Base):
     starts_was: Mapped[datetime | None] = mapped_column(TS)
     place_moved_at: Mapped[datetime | None] = mapped_column(TS)
     called_off_at: Mapped[datetime | None] = mapped_column(TS)
+    # How many volunteers the organizer said this one needs; NULL: not said. No cap.
+    volunteers_needed: Mapped[int | None] = mapped_column(SmallInteger)
     updated_at: Mapped[datetime] = mapped_column(TS, nullable=False, server_default=func.now())
     created_at: Mapped[datetime] = mapped_column(TS, nullable=False, server_default=func.now())
     __table_args__ = (
         CheckConstraint("expected_minutes > 0", name="expected_minutes_pos"),
         CheckConstraint("status IN ('open', 'completed')", name="status_valid"),
+        CheckConstraint("volunteers_needed BETWEEN 1 AND 9999", name="volunteers_needed_a_count"),
         Index("idx_events_project", "project_id"),
         Index("idx_events_starts", "starts_at"),
         Index("idx_events_location", "location_id"),

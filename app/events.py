@@ -27,7 +27,7 @@ from app import activity, audit, db, live, locations, matching, push, serializer
 from app.auth import bearer, current_user, session_user
 from app.deps import When, api_error
 from app.projects import (
-    Agreement, PlannedMinutes, agreed_waiver_id, current_waiver, is_leader, leaders, new_code,
+    Agreement, Needed, PlannedMinutes, agreed_waiver_id, current_waiver, is_leader, leaders, new_code,
 )
 from app.scan import attested_user_ids, has_attestation, qr_svg
 from app.tokens import check_out_elsewhere, do_checkout
@@ -40,7 +40,7 @@ class LeaderFlagIn(BaseModel):
 
 
 class EventUpdate(BaseModel):
-    """Correct an occurrence: when, where, how long, and where exactly.
+    """Correct an occurrence: when, where, how long, how many are needed, and where exactly.
 
     ``lat``/``lon`` pin the event for record matching (FEED.md F5); send both
     (nulls clear them). Everything is optional -- only what is sent is written.
@@ -48,6 +48,7 @@ class EventUpdate(BaseModel):
     starts_at: When | None = None
     location_text: str | None = None
     expected_minutes: PlannedMinutes | None = None
+    volunteers_needed: Needed | None = None   # sent as null, it is cleared
     lat: locations.Latitude | None = None
     lon: locations.Longitude | None = None
 
