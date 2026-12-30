@@ -730,7 +730,7 @@ export async function detailView(id) {
   // Events (occurrences): upcoming first, then past (server-ordered). Each row
   // carries its own meta + status + action; leaders get a Manage link + Add event.
   root.append(el('<div class="section-label">Events</div>'));
-  if (p.am_leader) root.append(addEventControl(id));
+  if (p.am_leader) root.append(addEventControl(id, p.events || []));
   if (!p.events || !p.events.length) {
     root.append(emptyState('No events scheduled yet.'));
   } else {
@@ -833,8 +833,10 @@ function eventRow(event, project, { nextUp = false } = {}) {
 }
 
 // Leader control: "＋ Add event" toggles a small form (schedule another
-// occurrence) → POST /projects/:id/events → refresh the detail.
-function addEventControl(id) {
+// occurrence) → POST /projects/:id/events → refresh the detail. It opens with the place, hours
+// and how many of the last of `events` (the latest start): only when is new.
+function addEventControl(id, events) {
+  const last = [...events].sort((a, b) => Date.parse(b.starts_at) - Date.parse(a.starts_at))[0] || {};
   const wrap = el('<div></div>');
   const openBtn = el('<button class="act primary block">＋ Add event</button>');
   openBtn.onclick = () => {
@@ -846,9 +848,10 @@ function addEventControl(id) {
       fields: [
         { name: 'starts_at', label: 'Starts at', type: 'datetime-local', required: true,
           validate: pastStart },
-        { name: 'location_text', label: 'Location', required: true, placeholder: 'Where to meet', suggest: suggestLocations },
-        hoursField(120),
-        neededField(),
+        { name: 'location_text', label: 'Location', required: true, placeholder: 'Where to meet', suggest: suggestLocations,
+          value: last.location_text },
+        hoursField(last.expected_minutes || 120),
+        neededField(last.volunteers_needed),
       ],
       onSubmit: async (body) => {
         minutesFrom(body);
@@ -1172,9 +1175,13 @@ export async function leadView(eventId, part) {
   // only once an update finds the event over with no one here (update, below), so the code
   // is never redrawn while someone may be scanning it.
   const qrCard = el('<section class="card stack center"></section>');
+  // Who's coming, as last read (drawComing, below), for the printed roster; printing waits for
+  // the first read, as the sign waits for its code.
+  let coming = [];
+  let comingRead;
   const printRosterBtn = () => {
     const b = el('<button class="act ghost grow">🖨 Print roster</button>');
-    b.onclick = () => { printAs('roster-print'); printNamed(`${project.title} roster`); };
+    b.onclick = () => comingRead.then(() => { printAs('roster-print'); printNamed(`${project.title} roster`); });
     return b;
   };
   const drawCode = (e) => {
@@ -1244,11 +1251,12 @@ export async function leadView(eventId, part) {
   const sheet = el('<div class="roster-sheet print-only on-print"></div>');
   root.append(rosterLabel, rosterList, sheet);
   const drawRoster = (e, r) => {
+    roster = r;
     const t = turnout(e);
     // The count in its own case: a time in capitals (4H 39M) reads wrong.
     rosterLabel.textContent = 'Roster';
     if (t) rosterLabel.append(' · ', el(`<span class="as-written">${esc(t)}</span>`));
-    rosterSheet(sheet, e, r);
+    rosterSheet(sheet, e, r, coming);
     clear(rosterList);
     if (!r.participations.length) {
       // Over, its label says no one checked in, and there is no QR left to share.
@@ -1264,6 +1272,10 @@ export async function leadView(eventId, part) {
   const whoWrap = el('<section class="card stack"></section>');
   whoWrap.append(spinner());
   root.append(whoLabel, whoWrap);
+  const drawComing = async () => {
+    coming = await fillWhosComing(eventId, whoWrap, whoLabel);
+    rosterSheet(sheet, ev, roster, coming);
+  };
 
   // ---- close event ---- only while it does something: the event not over, or someone still
   // checked in to check out (the QR's own condition). Over with no one here, it reads Ended already.
@@ -1303,14 +1315,15 @@ export async function leadView(eventId, part) {
         drawCode(fresh);
         if (closeBtn) { closeBtn.remove(); closeBtn = null; }
       }
-      await fillWhosComing(eventId, whoWrap, whoLabel);
+      await drawComing();
     }).catch(() => { /* the next change, or a reload, catches up */ });
     return updating;
   }
 
   drawRoster(ev, roster);
   mount(root);
-  fillWhosComing(eventId, whoWrap, whoLabel).then(() => {
+  comingRead = drawComing();
+  comingRead.then(() => {
     if (part === 'coming' && whoLabel.isConnected) whoLabel.scrollIntoView({ block: 'center' });   // clear of the sticky app bar
   });
   // Not if the screen was left while it loaded: that hashchange has gone by.
@@ -1327,12 +1340,13 @@ async function fillWhosComing(eventId, wrap, label) {
     rsvps = await api(`/events/${eventId}/rsvps`);
   } catch (e) {
     clear(wrap).append(errNode(e));
-    return;
+    return [];
   }
   label.textContent = `Who's coming (${rsvps.length})`;
   clear(wrap);
-  if (!rsvps.length) { wrap.append(emptyState('No RSVPs yet.')); return; }
+  if (!rsvps.length) wrap.append(emptyState('No RSVPs yet.'));
   for (const r of rsvps) wrap.append(rsvpRow(eventId, r));
+  return rsvps;
 }
 
 // One RSVP row: who, a pill for what happened (checked in, came and left, or seen),
@@ -1378,7 +1392,9 @@ function rsvpRow(eventId, r) {
 // the order they came, with in, out, the time and the waiver's version and when it was agreed
 // (as they checked in), then the total (the event's own, cameLine), then where it comes from
 // (printedFrom). Drawn with the roster, so it is the screen's own at the moment it prints.
-function rosterSheet(sheet, e, r) {
+// While the event is not over, those of `coming` (GET /events/{id}/rsvps) not checked in yet
+// follow, by name, each with a box to tick at the door; after it, the paper is who came.
+function rosterSheet(sheet, e, r, coming) {
   const day = fmtDate(e.starts_at);
   const at = (iso) => fmtAt(iso, day);
   const rows = [...r.participations].reverse().map((p) => `<tr>
@@ -1388,13 +1404,23 @@ function rosterSheet(sheet, e, r) {
       <td>${p.checked_out_at ? esc(fmtDuration(p.minutes)) : ''}</td>
       <td>v${esc(p.waiver_version)} at ${esc(at(p.checked_in_at))}</td>
     </tr>`).join('');
-  clear(sheet).append(r.participations.length
-    ? el(`<table>
+  const due = e.is_over ? [] : coming.filter((c) => !c.has_participated)
+    .sort((a, b) => a.user.display_name.localeCompare(b.user.display_name));
+  clear(sheet);
+  if (r.participations.length) {
+    sheet.append(el(`<table>
         <thead><tr><th>Name</th><th>Checked in</th><th>Checked out</th><th>Time</th><th>Waiver agreed</th></tr></thead>
         <tbody>${rows}</tbody>
-      </table>`)
-    : el('<p>No one has checked in.</p>'));
-  if (r.participations.length) sheet.append(el(`<p class="roster-total"><strong>Total:</strong> ${esc(cameLine(e))}</p>`));
+      </table>`), el(`<p class="roster-total"><strong>Total:</strong> ${esc(cameLine(e))}</p>`));
+  } else if (!due.length) {
+    sheet.append(el('<p>No one has checked in.</p>'));
+  }
+  if (due.length) {
+    sheet.append(el(`<div class="roster-coming">
+      <p><strong>Said they are coming${r.participations.length ? ', not checked in' : ''} (${due.length})</strong></p>
+      <table><tbody>${due.map((c) => `<tr><td><span class="tick"></span></td><td>${esc(c.user.display_name)}</td></tr>`).join('')}</tbody></table>
+    </div>`));
+  }
   sheet.append(printedFrom());
 }
 

@@ -368,7 +368,7 @@ def test_her_page_says_how_much_of_her_time_a_leaders_scan_verified(register, ph
     assert register("nobody")[0].get(f"/api/users/{ken_me['id']}").json()["minutes_verified"] == 182
 
     phone.goto(f"/#/u/{ken_me['id']}")
-    expect(phone.locator("#view")).to_contain_text("⏱ 4h 2m served, 3h 2m of it verified by a leader's scan")
+    expect(phone.locator("#view")).to_contain_text("⏱ 4h 2m served at events, 3h 2m of it verified by a leader's scan")
 
 
 def test_a_stranger_reads_her_hours_and_projects_on_her_page_and_no_tokens(register, phone, live_server):
@@ -390,7 +390,7 @@ def test_a_stranger_reads_her_hours_and_projects_on_her_page_and_no_tokens(regis
         page.set_default_timeout(10_000)
         page.goto(f"/#/u/{ken_me['id']}")
         view = page.locator("#view")
-        expect(view).to_contain_text("⏱ 3h 2m served, 3h 2m of it verified by a leader's scan · 📋 1 project")
+        expect(view).to_contain_text("⏱ 3h 2m served at events, 3h 2m of it verified by a leader's scan · 📋 1 project")
         expect(view).not_to_contain_text("🪙")
         expect(view).not_to_contain_text("earn")
         expect(page.get_by_role("button", name="Tip tokens")).to_be_visible()

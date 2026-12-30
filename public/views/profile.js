@@ -289,7 +289,7 @@ export async function userView(id) {
   // claimed (free ones too: T5, a giver's return is this public tally). Tokens earned and their
   // rule only on my own: a school counts no service paid in goods, and an adviser who opens a
   // student's link reads her page as a stranger.
-  const [served] = servedLines({ m: user.minutes_volunteered, v: user.minutes_verified });
+  const [served] = servedLines({ m: user.minutes_volunteered, v: user.minutes_verified, page: true });
   card.append(el(
     `<div class="row wrap muted">${esc(served)} · ` +
     `${isMe ? `🪙 ${esc(user.tokens_earned)} earned · ` : ''}📋 ${esc(plural(user.projects_joined, 'project'))}` +
