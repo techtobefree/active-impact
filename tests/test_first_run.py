@@ -60,8 +60,8 @@ def test_the_home_says_what_the_app_is_to_a_reader_that_runs_no_script(api):
     main = api.get("/").text.split('<main id="view">')[1].split("</main>")[0]
     words = " ".join(re.sub(r"<[^>]+>", " ", re.sub(r"<!--.*?-->|</?(?:a|strong)\b[^>]*>", "", main, flags=re.S)).split())
     assert words.startswith("A free app for service projects. Running a service day? Post it: volunteers "
-                            "sign up from your link (no account or app), agree to your waiver and check in by "
-                            "QR code. Need hours counted?")
+                            "sign up from your link, agree to your waiver and check in by QR code. No account or "
+                            "app, for you or them. Need hours counted?")
     assert 'href="/community-service-hours/"' in main and 'href="/volunteer-sign-in-sheet/"' in main
 
 
@@ -76,8 +76,8 @@ def test_a_first_visit_before_any_project_says_what_the_app_does(phone):
     phone.goto("/")
     empty = phone.locator(".empty")
     for says in ["A free app for service projects.",
-                 "Running a service day? Post it: volunteers sign up from your link (no account or app), "
-                 "agree to your waiver and check in by QR code.",
+                 "Running a service day? Post it: volunteers sign up from your link, agree to your "
+                 "waiver and check in by QR code. No account or app, for you or them.",
                  "Need hours counted? Log those hours for your supervisor to confirm with a tap, "
                  "and print your record. See a sample record",
                  "Need people to come and help you (snow, a move)? Post a service project."]:

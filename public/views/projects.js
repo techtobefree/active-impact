@@ -621,7 +621,7 @@ export async function newView() {
   // Sits above the submit button, inside the form's own stack.
   form.insertBefore(locationControl((p) => { coords = p; }), form.lastElementChild.previousElementSibling);
   form.lastElementChild.before(el('<p class="small muted">Anyone can see it as soon as you create it. '
-    + 'Your volunteers need no account or app: they tap your link and give a name.</p>'));
+    + 'Neither you nor your volunteers need an account or app: they tap your link and give a name.</p>'));
 
   const root = el('<div class="stack"></div>');
   root.append(form);

@@ -1,8 +1,9 @@
 """What an organizer with SignUpGenius open in the other tab looks for (found on a walk, 12-30).
 
-Theirs says nobody needs an account to sign up, and takes how many are needed. Ours says the
-first by "Create project", in the home's pitch and on For parents; and an event may say how many
-volunteers it needs, so "3 going" reads "3 of 12 going". No cap: nobody is turned away.
+Theirs says nobody needs an account to sign up, though its organizer must make one, and takes how
+many are needed. Ours asks one of neither, and says so by "Create project" and in the home's pitch
+(For parents says it of the volunteer); and an event may say how many volunteers it needs, so
+"3 going" reads "3 of 12 going". No cap: nobody is turned away.
 """
 from __future__ import annotations
 
@@ -59,7 +60,7 @@ def test_the_organizer_says_how_many_and_a_volunteer_reads_of_how_many(register,
     phone.goto("/#/projects/new")
     by_create = phone.locator("#view form")
     expect(by_create).to_contain_text(
-        "Your volunteers need no account or app: they tap your link and give a name.")
+        "Neither you nor your volunteers need an account or app: they tap your link and give a name.")
     phone.get_by_label("Title").fill("Winter kits")
     phone.get_by_label("Location").fill("Ward building, gym")
     phone.get_by_label("Starts at").fill("2031-01-18T10:00")
@@ -101,7 +102,7 @@ def test_past_the_number_both_are_said(register, phone):
 
 
 def test_nobody_is_asked_for_an_account_where_she_decides(api, phone):
-    said = "volunteers sign up from your link (no account or app)"
+    said = "No account or app, for you or them."
     main = api.get("/").text.split('<main id="view">')[1].split("</main>")[0]
     assert said in " ".join(re.sub(r"<!--.*?-->|<[^>]+>", " ", main, flags=re.S).split())
     phone.goto("/")
