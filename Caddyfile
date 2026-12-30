@@ -13,5 +13,9 @@
 		max_size 15MB
 	}
 	encode zstd gzip
-	reverse_proxy active-impact-app:8000
+	# A ship recreates the app's container: a request that finds it down waits for the new one
+	# rather than answering 502.
+	reverse_proxy active-impact-app:8000 {
+		lb_try_duration 30s
+	}
 }
