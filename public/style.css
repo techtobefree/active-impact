@@ -5,7 +5,7 @@
   --bg: #f6f7f5;
   --card: #ffffff;
   --ink: #20241f;
-  --muted: #6b7280;
+  --muted: #646b78;
   --green: #2e7d5b;
   --green-ink: #ffffff;
   --amber: #b8860b;
@@ -35,6 +35,8 @@ body {
   overflow-wrap: anywhere;
 }
 a { color: var(--green); text-decoration: none; }
+/* A link in a sentence is told apart by more than its colour. */
+p a:not(.act) { text-decoration: underline; }
 h1, h2, h3 { margin: 0 0 .5rem; line-height: 1.25; }
 h1 { font-size: 1.4rem; } h2 { font-size: 1.15rem; } h3 { font-size: 1rem; }
 p { margin: .4rem 0; }
@@ -137,10 +139,10 @@ main { max-width: 640px; margin: 0 auto; padding: 1rem; }
 
 /* ---- pills / tags ---- */
 .pill { display: inline-block; white-space: nowrap; padding: .1rem .55rem; border-radius: 999px; font-size: .78rem; font-weight: 600; }
-.pill.green { background: color-mix(in srgb, var(--green) 18%, transparent); color: var(--green); }
-.pill.amber { background: color-mix(in srgb, var(--amber) 20%, transparent); color: var(--amber); }
-.pill.red { background: color-mix(in srgb, var(--red) 18%, transparent); color: var(--red); }
-.pill.muted { background: color-mix(in srgb, var(--muted) 18%, transparent); color: var(--muted); }
+.pill.green { background: color-mix(in srgb, var(--green) 18%, transparent); color: color-mix(in srgb, var(--green) 60%, var(--ink)); }
+.pill.amber { background: color-mix(in srgb, var(--amber) 20%, transparent); color: color-mix(in srgb, var(--amber) 60%, var(--ink)); }
+.pill.red { background: color-mix(in srgb, var(--red) 18%, transparent); color: color-mix(in srgb, var(--red) 60%, var(--ink)); }
+.pill.muted { background: color-mix(in srgb, var(--muted) 18%, transparent); color: color-mix(in srgb, var(--muted) 60%, var(--ink)); }
 .tag { display: inline-flex; align-items: center; gap: .3rem; color: var(--muted); font-size: .9rem; }
 /* Project meta (location / time / duration / count) — one item per line. */
 .meta { display: flex; flex-direction: column; gap: .35rem; }
@@ -238,7 +240,7 @@ dialog.ask-name label { margin-top: 0; }
 
 /* Asserted presence, beside attested's .pill.green. Neutral wording both ways: checking in on
    your own is a legitimate outcome, not a failure (CHECKIN_PROOF.md §7.3). */
-.pill.asserted { background: color-mix(in srgb, var(--muted) 15%, transparent); color: var(--muted); }
+.pill.asserted { background: color-mix(in srgb, var(--muted) 15%, transparent); color: color-mix(in srgb, var(--muted) 60%, var(--ink)); }
 
 /* ---- bottom nav ---- */
 #nav {
