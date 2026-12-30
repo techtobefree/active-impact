@@ -1,7 +1,7 @@
 """What is typed stays on the phone until it is sent or cancelled.
 
 A newcomer half fills a form, taps the coin to read what a token is (the form speaks of them),
-comes back by the app's own taps, and every box was empty, with nothing to say so (human's walk,
+comes back by the app's own taps, and every box was empty, with nothing to say so (found on a walk,
 12-30). Every form keeps what is typed, never a password: across a tap away, Back, a reload and a
 dropped tab. A box left as it came is not kept, so a default (today's date) stays the day's own.
 """
@@ -95,7 +95,7 @@ def test_logged_hours_are_kept_and_start_over_drops_them(phone):
     expect(phone.get_by_role("button", name="Save, then send the link")).to_be_visible()
     assert "served_on" not in phone.evaluate("localStorage.getItem('ai_typed')")
 
-    # One tap wiped the whole form (human's walk, 12-30): it asks first, and No keeps it all.
+    # One tap wiped the whole form (found on a walk, 12-30): it asks first, and No keeps it all.
     phone.once("dialog", lambda d: d.dismiss())
     phone.get_by_role("button", name="Start over").click()
     for label, words in typed.items():

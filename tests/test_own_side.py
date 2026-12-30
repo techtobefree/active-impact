@@ -381,7 +381,7 @@ def test_the_post_form_says_who_sees_a_need_the_pickup_day_and_what_quantity_cou
 
 
 def test_post_from_the_needs_tab_opens_on_need(phone):
-    # Someone posting a need from Needs had to notice Offer was chosen (human's walk, 12-30).
+    # Someone posting a need from Needs had to notice Offer was chosen (found on a walk, 12-30).
     from playwright.sync_api import expect
 
     _phone_guest(phone)
