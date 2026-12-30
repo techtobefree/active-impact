@@ -352,8 +352,9 @@ def list_projects(
       ordered by that event ASC.
     - past: projects with NO event live for me; card shows the most-recent event
       (or null); ordered by that event DESC.
-    - mine: projects I lead OR have an rsvp/participation in; DESC. Card prefers the
-      soonest event live for me, else the most recent.
+    - mine: projects I lead OR have an rsvp/participation in. Card prefers the
+      soonest event live for me, else the most recent; ordered by that event: the live
+      ones first, soonest first, then the ended ones, newest first.
     """
     uid = user["id"]
     params: list = []
@@ -363,7 +364,8 @@ def list_projects(
             SELECT p.id AS project_id, ce.event_id AS event_id
             FROM projects p
             LEFT JOIN LATERAL (
-                SELECT e.id AS event_id FROM events e WHERE e.project_id = p.id
+                SELECT e.id AS event_id, e.starts_at, {_LIVE_FOR_ME} AS live
+                FROM events e WHERE e.project_id = p.id
                 ORDER BY {_LIVE_FOR_ME} DESC,
                          CASE WHEN {_LIVE_FOR_ME} THEN e.starts_at END ASC NULLS LAST,
                          e.starts_at DESC, e.id DESC
@@ -378,8 +380,9 @@ def list_projects(
                             JOIN rsvps r ON r.event_id = e2.id WHERE r.user_id = %s)
             )
         """
-        params += [uid, uid, uid, uid, uid]
-        order = "ORDER BY p.created_at DESC, p.id DESC"
+        params += [uid, uid, uid, uid, uid, uid]
+        order = ("ORDER BY ce.live DESC NULLS LAST, CASE WHEN ce.live THEN ce.starts_at END, "
+                 "ce.starts_at DESC NULLS LAST, p.id DESC")
     elif scope == "past":
         base = f"""
             SELECT p.id AS project_id, pe.event_id AS event_id

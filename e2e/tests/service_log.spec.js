@@ -87,7 +87,8 @@ test.describe('Service log on events (the one feed)', () => {
       });
     }, eventId);
 
-    await page.goto('/#/');
+    await chooseName(page, 'E2E Guest');   // the floating ＋ is there once a guest has a name
+    await page.reload();
     await page.locator('#fab-log').click();
     await expect(page).toHaveURL(/#\/log$/);
     await expect(page.locator('.target')).toContainText(title);
@@ -103,6 +104,9 @@ test.describe('Service log on events (the one feed)', () => {
   test('nothing to match: the photo is still saved, and can be attached after', async ({ page }, testInfo) => {
     await page.goto('/');
     await expect(page).toHaveURL(/#\/$/);   // first run: Home (F6), then ＋ Log
+    await page.waitForFunction(() => localStorage.getItem('ai_token'));
+    await chooseName(page, 'E2E Guest');   // the floating ＋ is there once a guest has a name
+    await page.reload();
     await page.locator('#fab-log').click();
     await expect(page).toHaveURL(/#\/log$/);
     await expect(page.locator('.target')).toContainText(/not linked to an event/i);

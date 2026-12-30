@@ -225,6 +225,7 @@ def test_log_a_service_says_it_is_a_photo_and_a_few_words_and_my_log_is_true_bes
     ken, _me = _phone_guest(phone)
     choose_name(phone, "Ken Okafor")
     ev = _served(rosa, ken)
+    phone.reload()   # the name was set behind the page's back
 
     # The ＋ over the feed and a project, by its name.
     for path in ("/#/", f"/#/projects/{_project_of(ev)}"):

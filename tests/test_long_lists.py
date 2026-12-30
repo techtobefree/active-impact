@@ -21,13 +21,14 @@ def test_each_tab_reaches_its_oldest_project_not_only_a_page(register, phone):
     phone.goto("/#/")
     view = phone.locator("#view")
     more = view.get_by_role("button", name="Load more")
-    for tab in ("Past", "Following"):
+    # Past runs from the newest event, Following from what was done last: opposite ends first.
+    for tab, first, last in (("Past", "Clean 00", "Clean 61"), ("Following", "Clean 61", "Clean 00")):
         phone.get_by_role("button", name=tab, exact=True).click()
-        expect(view).to_contain_text("Clean 00")
-        expect(view).not_to_contain_text("Clean 61")
+        expect(view).to_contain_text(first)
+        expect(view).not_to_contain_text(last)
         for _page in range(MANY // 30):
             more.click()
-        expect(view).to_contain_text("Clean 61")
+        expect(view).to_contain_text(last)
         expect(more).to_have_count(0)
         # Each once: a page asked from the wrong place repeats or skips.
         titles = view.get_by_text(re.compile(r"^Clean \d\d$")).all_inner_texts()

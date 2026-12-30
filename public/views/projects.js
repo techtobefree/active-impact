@@ -400,7 +400,7 @@ export async function listView() {
 
   const rowsFor = (words, offset = 0) => api(
     (scope === 'following' ? '/feed/following?' : `/projects?scope=${scope}&`)
-    + `limit=${PAGE}&offset=${offset}${words ? `&q=${encodeURIComponent(words)}` : ''}`);
+    + `${words ? `q=${encodeURIComponent(words)}&` : ''}limit=${PAGE}&offset=${offset}`);
   // `bare`: the tab holds nothing at all, so a search misses whatever is typed: the line says
   // the tab is empty, not that the words missed.
   const emptyMsg = (bare) => scope === 'mine'

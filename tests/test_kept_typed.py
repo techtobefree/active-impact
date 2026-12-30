@@ -115,6 +115,7 @@ def test_logged_hours_are_kept_and_start_over_drops_them(phone):
 
 
 def test_a_catalog_post_and_a_log_caption_are_kept(phone):
+    choose_name(phone, "Ken Okafor")   # the floating ＋ is there once a guest has a name
     phone.goto("/#/catalog/new")
     _box(phone, "Title").fill("Sourdough loaf")
     _box(phone, "Description").fill("Back door, weekdays.")

@@ -297,6 +297,22 @@ def test_remove_leader_errors(register):
 
 # ---- list scopes / search / pagination --------------------------------------
 
+def test_mine_is_what_is_coming_soonest_first_then_what_ended_newest_first(register):
+    """A leader's Mine reads as a calendar: a weekly project made a year ago is as near the top as
+    its next day is soon, not as low as the day it was first posted."""
+    rosa, _u, _ = register("rosa_mine")
+    pantry = make_project(rosa, title="Pantry sort", starts_at=_past(days=200))["id"]
+    old = make_project(rosa, title="Old park", starts_at=_past(days=90))["id"]
+    later = make_project(rosa, title="Later cleanup", starts_at=_future(days=9))["id"]
+    last_week = make_project(rosa, title="Last week", starts_at=_past(days=7))["id"]
+    r = rosa.post(f"/api/projects/{pantry}/events", json={
+        "location_text": "Pantry", "starts_at": _future(days=3), "expected_minutes": 120})
+    assert r.status_code == 201, r.text
+
+    ids = [p["id"] for p in rosa.get("/api/projects?scope=mine").json()]
+    assert ids == [pantry, later, last_week, old]
+
+
 def test_list_scopes(register):
     owner, ou, _ = register("owner")
     other, xu, _ = register("stranger")
