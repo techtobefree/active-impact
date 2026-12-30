@@ -278,8 +278,9 @@ def test_the_roster_prints_who_came_their_time_and_waiver_and_the_total_and_noth
     k_name, k_in, k_out, k_time, k_waiver = lines[5].split("\t")
     assert (k_name, k_out, k_time, k_waiver) == ("Ken Okafor", "still here", "", f"v1 at {k_in}"), lines
     assert lines[6] == "Total: 2 came · 1h 55m so far · 1 still here, not counted yet", lines
-    assert FROM.fullmatch(lines[7]), lines
-    assert len(lines) == 8, lines
+    assert lines[7] == "Walk-ins", lines
+    assert FROM.fullmatch(lines[8]), lines
+    assert len(lines) == 9, lines
     assert _pages(phone.pdf(format="Letter")) == 1
 
     # Printed after, by the browser's own Print: the sign, as before.

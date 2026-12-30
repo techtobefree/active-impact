@@ -1393,7 +1393,8 @@ function rsvpRow(eventId, r) {
 // (as they checked in), then the total (the event's own, cameLine), then where it comes from
 // (printedFrom). Drawn with the roster, so it is the screen's own at the moment it prints.
 // While the event is not over, those of `coming` (GET /events/{id}/rsvps) not checked in yet
-// follow, by name, each with a box to tick at the door; after it, the paper is who came.
+// follow, by name, each with a box to tick at the door, then blank ruled rows for walk-ins to
+// write their names on; after it, the paper is who came.
 function rosterSheet(sheet, e, r, coming) {
   const day = fmtDate(e.starts_at);
   const at = (iso) => fmtAt(iso, day);
@@ -1419,6 +1420,12 @@ function rosterSheet(sheet, e, r, coming) {
     sheet.append(el(`<div class="roster-coming">
       <p><strong>Said they are coming${r.participations.length ? ', not checked in' : ''} (${due.length})</strong></p>
       <table><tbody>${due.map((c) => `<tr><td><span class="tick"></span></td><td>${esc(c.user.display_name)}</td></tr>`).join('')}</tbody></table>
+    </div>`));
+  }
+  if (!e.is_over) {
+    sheet.append(el(`<div class="roster-walk-ins">
+      <p><strong>Walk-ins</strong></p>
+      <table><tbody>${'<tr><td></td></tr>'.repeat(5)}</tbody></table>
     </div>`));
   }
   sheet.append(printedFrom());

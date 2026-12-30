@@ -459,7 +459,9 @@ body:has(.fab:not(.hidden)) .about-line { margin-bottom: 56px; }
   /* The Total, and where it comes from, never on a page of their own: the last rows go with them. */
   .roster-total, .roster-sheet .printed-from { break-before: avoid; }
   .roster-total { margin-top: 8pt; }
-  .roster-coming p { margin: 12pt 0 0; }
+  .roster-coming p, .roster-walk-ins p { margin: 12pt 0 0; }
+  .roster-walk-ins { break-inside: avoid; }
+  .roster-walk-ins td { height: 22pt; }   /* room to write a name */
   .roster-coming td:first-child { width: 1%; }
   .roster-coming .tick { display: inline-block; width: 11pt; height: 11pt; border: 1pt solid #000; }
   .printed-from { margin-top: 14pt; }
