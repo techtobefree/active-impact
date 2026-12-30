@@ -316,6 +316,7 @@ const ERRORS = {
   price_on_need: "Needs don't have a price.",
   open_until_past: 'That time has passed. Pick a later one, or leave it blank.',
   image_too_large: 'Image is too large (max 10 MB).',
+  photos_full: 'No room for more photos just now. Write to hello@sidekick.center.',
   bad_content_type: 'Only JPEG, PNG or WebP images.',
   out_of_range: 'That number is too big.',
   rate_limited: 'You’re posting a bit fast. Take a short break and try again.',

@@ -22,7 +22,7 @@
   validation shape is accepted as-is for malformed bodies.
 - **Status codes**: 400 semantic bad request · 401 auth · 403 permission
   (`not_a_leader`, `not_yours`) · 404 `not_found` · 409 state conflict · 413
-  `image_too_large` · 422 body validation; a body with NaN or Infinity is not JSON, refused
+  `image_too_large` · 507 `photos_full` (past 500 MB of photos in all, on either way in) · 422 body validation; a body with NaN or Infinity is not JSON, refused
   as FastAPI refuses any (`json_invalid`), and a number past what its column holds (a price
   past 2^31) is `out_of_range`, each once for every body (app/main.py).
 - **Pagination**: `?limit=` (default 50, max 100) `&offset=` on every list marked 📄.
@@ -203,7 +203,7 @@ exposes an email, and the record's `lat`/`lon`/`match_reason` are never served.
 
 | Endpoint | Notes | Errors |
 |---|---|---|
-| `POST /api/service_records` | `{caption, content_type, data_base64, event_id?, lat?, lon?}` → **201** record_card. One tx: resolve the event (FEED.md §4 — `explicit` > `checked_in` > `participated` > `rsvp` > `nearby` > none), insert the record with `event_id`/`match_reason`, then its photo (`entity='service_record'`, `is_primary`), then bootstrap the event's coordinates if it had none. Caption 1–280 (stripped); photo reuses the 10 MB / content-type gate. Rate-limited to ≤ 20 records / author / hour | 404 `event_not_found` (explicit id); 422 `bad_content_type`; 413 `image_too_large`; 429 `rate_limited` |
+| `POST /api/service_records` | `{caption, content_type, data_base64, event_id?, lat?, lon?}` → **201** record_card. One tx: resolve the event (FEED.md §4 — `explicit` > `checked_in` > `participated` > `rsvp` > `nearby` > none), insert the record with `event_id`/`match_reason`, then its photo (`entity='service_record'`, `is_primary`), then bootstrap the event's coordinates if it had none. Caption 1–280 (stripped); photo reuses the 10 MB / content-type / 507 `photos_full` gate. Rate-limited to ≤ 20 records / author / hour | 404 `event_not_found` (explicit id); 422 `bad_content_type`; 413 `image_too_large`; 429 `rate_limited` |
 | `GET /api/service_records` 📄 | `?scope=all` (default, every visible record) `\|mine` (the caller's own, attached or not) `\|unattached` (mine, `event_id IS NULL` — the loose log entries F7 leaves on the author's own page). `&event_id=` narrows any scope to **one event's feed** — what the event page renders. Newest-first, **excludes `hidden`**. Author, cheers, photo and event are batched by record id (no N+1) | — |
 | `GET /api/service_records/{id}` | → record_card (share target / detail) | 404 `not_found` (absent **or** hidden) |
 | `PATCH /api/service_records/{id}` | **Author only.** `{event_id}` — attach, re-attach, or (with `null`) detach; `match_reason` becomes `explicit`. The remedy when the auto-match guessed wrong or found nothing → record_card. Targets are bounded like an explicit create: an event still collecting photos, or one the author has been to | 403 `not_yours`; 404 `not_found`, `event_not_found`; 409 `event_not_attachable` |
@@ -288,7 +288,7 @@ There is no create/update/delete surface — the list is a side effect.
 
 | Endpoint | Notes | Errors |
 |---|---|---|
-| `POST /api/images` | `{entity: 'project'\|'catalog_item'\|'event'\|'service_record', entity_id, content_type, data_base64, is_primary?}` → **201** `{id}`. Only that entity's manager may upload — a project/event's **leader** (403 `not_a_leader`), a catalog item's **poster** or a service record's **author** (403 `not_yours`). Decoded size ≤ 10 MB. **Cover:** if the entity has no primary yet the new image becomes primary automatically; `is_primary:true` force-sets it (unsetting the others in one tx). Usually not called directly for a record — `POST /api/service_records` attaches the photo in one shot | 403; 413 `image_too_large`; 422 `bad_content_type` |
+| `POST /api/images` | `{entity: 'project'\|'catalog_item'\|'event'\|'service_record', entity_id, content_type, data_base64, is_primary?}` → **201** `{id}`. Only that entity's manager may upload — a project/event's **leader** (403 `not_a_leader`), a catalog item's **poster** or a service record's **author** (403 `not_yours`). Decoded size ≤ 10 MB, 500 MB in all. **Cover:** if the entity has no primary yet the new image becomes primary automatically; `is_primary:true` force-sets it (unsetting the others in one tx). Usually not called directly for a record — `POST /api/service_records` attaches the photo in one shot | 403; 413 `image_too_large`; 422 `bad_content_type`; 507 `photos_full` |
 | `GET /api/images/{id}` | Raw bytes, correct `Content-Type`, `Cache-Control: private, max-age=86400`. Auth required (D12): the frontend fetches with Bearer + blob URL. A record's photo answers as the record does | 404 (a hidden record's photo too) |
 | `POST /api/images/{id}/primary` | Entity leader/poster only. Sets this image as the entity's cover and unsets the others in one tx → `{id, entity, entity_id, is_primary}` | 403; 404 |
 | `DELETE /api/images/{id}` | Uploader or entity leader/poster → **204** (hard delete — nothing references image rows). Deleting the primary is fine — the cover falls back to the first remaining by id | 403; 404 |

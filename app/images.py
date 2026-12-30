@@ -25,6 +25,9 @@ router = APIRouter()
 
 ALLOWED_CONTENT_TYPES = ("image/jpeg", "image/png", "image/webp")
 MAX_IMAGE_BYTES = 10 * 1024 * 1024  # 10 MB decoded (OVERVIEW.md Constants)
+# Every photo together. They live in the database, each backup holds them all, and the server's disk
+# is other apps' too, while anyone can start a project and put photos on it without end.
+MAX_STORED_BYTES = 500 * 1024 * 1024
 
 
 # ---- request body -----------------------------------------------------------
@@ -40,12 +43,12 @@ class ImageUpload(BaseModel):
 # ---- helpers ----------------------------------------------------------------
 
 def decode_image_payload(content_type: str, data_base64: str) -> bytes:
-    """Validate content-type, base64-decode, and enforce the 10 MB cap.
+    """Validate content-type, base64-decode, and enforce the 10 MB cap and the room in all.
 
     The single source of truth for image-payload gating, shared by POST /images
     and the one-shot service-record create (records.py) so both apply the same
-    checks. Raises api_error(422 bad_content_type, empty included / 413 image_too_large); returns
-    the decoded bytes.
+    checks. Raises api_error(422 bad_content_type, empty included / 413 image_too_large / 507
+    photos_full); returns the decoded bytes.
     """
     if content_type not in ALLOWED_CONTENT_TYPES:
         raise api_error(422, "bad_content_type")
@@ -57,6 +60,8 @@ def decode_image_payload(content_type: str, data_base64: str) -> bytes:
         raise api_error(422, "bad_content_type")
     if len(data) > MAX_IMAGE_BYTES:
         raise api_error(413, "image_too_large")
+    if db.query_one("SELECT COALESCE(SUM(size), 0) AS n FROM images")["n"] + len(data) > MAX_STORED_BYTES:
+        raise api_error(507, "photos_full")
     return data
 
 

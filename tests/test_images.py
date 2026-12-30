@@ -166,6 +166,23 @@ def test_exactly_max_size_allowed(register):
     assert r.status_code == 201, r.text
 
 
+def test_photos_have_room_in_all_and_past_it_are_refused(register, monkeypatch):
+    """Anyone can start a project and put photos on it; they all live in the database, on a disk
+    other apps share, and every backup holds them. Past the room for all of them, either way in
+    is refused; a photo removed makes room again."""
+    monkeypatch.setattr("app.images.MAX_STORED_BYTES", len(TINY_PNG) + 1)
+    ca, _a, _ = register("leader_full")
+    proj = _project(ca)
+    first = _upload(ca, "project", proj["id"])
+    assert first.status_code == 201, first.text
+    for r in (_upload(ca, "project", proj["id"]),
+              ca.post("/api/service_records", json={"caption": "Planted", "content_type": "image/png",
+                                                    "data_base64": TINY_B64})):
+        assert (r.status_code, r.json()["detail"]) == (507, "photos_full"), r.text
+    assert ca.delete(f"/api/images/{first.json()['id']}").status_code == 204
+    assert _upload(ca, "project", proj["id"]).status_code == 201
+
+
 # ---- GET: streaming + auth wall ---------------------------------------------
 
 def test_get_streams_bytes_with_headers(register):
