@@ -64,6 +64,7 @@ def test_the_home_says_what_the_app_is_to_a_reader_that_runs_no_script(api):
                             "sign up from your link, agree to your waiver and check in by QR code. No account or "
                             "app, for you or them. Need hours counted?")
     assert 'href="/community-service-hours/"' in main and 'href="/volunteer-sign-in-sheet/"' in main
+    assert 'href="/signupgenius-alternative/"' in main
 
 
 SITE_PAGE = re.compile(r"/community-service-hours/$")
@@ -341,6 +342,43 @@ def test_a_search_for_a_sign_in_sheet_lands_on_one_that_prints_and_can_skip_the_
     phone.set_viewport_size({"width": 390, "height": 844})
 
     phone.get_by_role("link", name="Post a service project").click()
+    expect(phone).to_have_url(re.compile(r"#/projects/new$"))
+    expect(phone.get_by_role("button", name="Create project")).to_be_visible()
+
+
+def test_a_search_for_a_signupgenius_alternative_lands_on_a_page_that_says_what_it_is_not(api, phone):
+    """An organizer of a service day types "signupgenius alternative": sidekick.center has one
+    page for it, which says near the top what it does not do, so a potluck's organizer is not led
+    in, and ends in posting a project. Home links it."""
+    from playwright.sync_api import expect
+
+    address = SITE + "signupgenius-alternative/"
+    r = api.get("/signupgenius-alternative/")
+    assert r.status_code == 200
+    head = _Head(r.text)
+    assert head.title == "A free SignUpGenius alternative for a service day"
+    assert len(head.meta["description"]) <= 160
+    assert head.link["canonical"] == address == head.meta["og:url"]
+    assert (head.meta["og:title"], head.meta["og:description"]) == (head.title, head.meta["description"])
+    assert head.meta["og:image"] == SITE + "og.png"
+    assert f"<loc>{address}</loc>" in api.get("/sitemap.xml").text
+
+    phone.goto("/")
+    phone.locator(".empty").get_by_role("link", name="SignUpGenius alternative").click()
+    expect(phone).to_have_url(re.compile(r"/signupgenius-alternative/$"))
+    expect(phone.get_by_role("heading", level=1)).to_have_text(head.title)
+    body = phone.locator("main")
+    for says in ["Free, no ads, no account or app for you or them",
+                 "no slots that close when full, no list of things to bring, and it sends no reminder emails",
+                 "Signing up asks for no phone number or email address",
+                 "A project is public",
+                 "no parent's signature is collected",
+                 "only this phone or browser can run your project"]:
+        expect(body).to_contain_text(says)
+    # What it is not is on a phone's first screen, before anyone is led in.
+    assert phone.get_by_text("no slots that close when full").bounding_box()["y"] < phone.viewport_size["height"]
+    assert phone.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
+    phone.get_by_role("link", name="Post a service project").first.click()
     expect(phone).to_have_url(re.compile(r"#/projects/new$"))
     expect(phone.get_by_role("button", name="Create project")).to_be_visible()
 
