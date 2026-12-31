@@ -1,6 +1,6 @@
 """a guest's made-up name is not one they chose (F8)
 
-A guest starts with a name the app made up for it (auth._new_handle). The first
+A guest starts with a name the app made up for it (handles.new_handle). The first
 time it does something others will see as its own, the app says that name and asks
 for theirs, once (public/name.js). users.name_chosen records the answer: false only
 for a guest still under its made-up name, true once a name is put through PATCH
@@ -32,13 +32,13 @@ def _has_column(table: str, column: str) -> bool:
 
 
 def upgrade() -> None:
-    from app.auth import _HANDLE_ADJECTIVES, _HANDLE_ANIMALS
+    from app.handles import ADJECTIVES, ANIMALS
 
     if _has_column("users", "name_chosen"):
         return
     op.add_column("users", sa.Column(
         "name_chosen", sa.Boolean(), server_default=sa.text("true"), nullable=False))
-    made_up = [f"{a} {b}" for a in _HANDLE_ADJECTIVES for b in _HANDLE_ANIMALS]
+    made_up = [f"{a} {b}" for a in ADJECTIVES for b in ANIMALS]
     op.get_bind().execute(
         sa.text("UPDATE users SET name_chosen = false "
                 "WHERE email IS NULL AND display_name = ANY(:made_up)"),

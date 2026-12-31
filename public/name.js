@@ -1,6 +1,6 @@
 // Nobody acts under a name they did not know they had (F8).
 //
-// A guest starts under a name the app made up for it (auth._new_handle), so it can
+// A guest starts under a name the app made up for it (handles.new_handle), so it can
 // use everything at once. The first time it does something others will see as its
 // own (posts a project, an offer or a need, RSVPs, checks in, claims, logs a
 // service or hours served elsewhere, invites, tips or follows someone), nameFirst() says the name that will
