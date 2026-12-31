@@ -9,8 +9,11 @@ test_rsvp; the audit trail in test_audit.
 """
 from datetime import datetime, timedelta, timezone
 
+from playwright.sync_api import expect
+
 from app import db
 from app.projects import DEFAULT_WAIVER
+from tests.test_claim_news import _drain, sent  # noqa: F401 - pushes run in a pool
 
 
 # ---- helpers ----------------------------------------------------------------
@@ -293,6 +296,80 @@ def test_remove_leader_errors(register):
     # a real user who isn't a leader
     r = owner.delete(f"/api/projects/{pid}/leaders/{xu['id']}")
     assert r.status_code == 404 and r.json()["detail"] == "not_found"
+
+
+# ---- the one added is told (SOCIAL.md S24) -----------------------------------
+
+def _bell(client):
+    got = client.get("/api/notifications").json()
+    return got["unread"], [(i["kind"], i["actor"]["display_name"], i["project"]["title"])
+                           for i in got["items"]]
+
+
+def test_whoever_is_made_an_organizer_is_told(register, sent):
+    ana, au, _ = register("ana_org", display_name="Ana Ruiz")
+    sam, _su, _ = register("sam_org", display_name="Sam Okafor")
+    pid = make_project(ana, title="School food drive")["id"]
+    assert sam.post("/api/push/subscribe", json={"endpoint": "https://fcm.googleapis.com/fcm/send/sam",
+                                                 "p256dh": "k", "auth": "a"}).status_code == 201
+    assert _bell(sam) == (0, [])
+
+    r = ana.post(f"/api/projects/{pid}/leaders", json={"email": "sam_org@test.local"})
+    assert r.status_code == 201
+    assert _bell(sam) == (1, [("organizer", "Ana Ruiz", "School food drive")])
+    item = sam.get("/api/notifications").json()["items"][0]
+    assert item["actor"]["id"] == au["id"] and item["project"]["id"] == pid
+    assert _bell(ana) == (0, [])                             # nothing to tell who did it
+    _drain()
+    assert sent == [{"title": "Ana Ruiz", "body": "made you an organizer of School food drive",
+                     "url": f"#/projects/{pid}"}]
+
+    sam.post("/api/notifications/seen")
+    assert _bell(sam)[0] == 0
+
+
+def test_a_blocked_persons_organizer_news_does_not_reach_me(register, sent):
+    ana, au, _ = register("ana_blk")
+    sam, _su, _ = register("sam_blk")
+    assert sam.post(f"/api/users/{au['id']}/block").status_code == 200
+    assert sam.post("/api/push/subscribe", json={"endpoint": "https://fcm.googleapis.com/fcm/send/sam2",
+                                                 "p256dh": "k", "auth": "a"}).status_code == 201
+    pid = make_project(ana)["id"]
+    assert ana.post(f"/api/projects/{pid}/leaders",
+                    json={"email": "sam_blk@test.local"}).status_code == 201
+    assert _bell(sam) == (0, [])
+    _drain()
+    assert sent == []
+
+
+def test_the_organizers_form_says_what_adding_needs_and_the_next_step(register, phone):
+    ana, _au, token = register("ana_form", display_name="Ana Ruiz")
+    sam, _su, sam_token = register("sam_form", display_name="Sam Okafor")
+    pid = make_project(ana, title="School food drive")["id"]
+
+    phone.goto("/")
+    phone.evaluate("t => localStorage.setItem('ai_token', t)", token)
+    phone.evaluate("localStorage.removeItem('ai_user')")
+    phone.goto(f"/#/projects/{pid}")
+    phone.reload()
+    expect(phone.locator("#view")).to_contain_text(
+        "They need a free account. An organizer can show the check-in code, see who came and edit events.")
+    field = phone.get_by_label("Add organizer by email")
+    field.fill("nobody@test.local")
+    phone.get_by_role("button", name="Add", exact=True).click()
+    expect(phone.locator("#toast")).to_have_text(
+        "No account with that email. Ask them to sign up (free), then add them.")
+    field.fill("sam_form@test.local")
+    phone.get_by_role("button", name="Add", exact=True).click()
+    expect(phone.locator("#toast")).to_have_text("Organizer added")
+
+    phone.evaluate("t => localStorage.setItem('ai_token', t)", sam_token)
+    phone.evaluate("localStorage.removeItem('ai_user')")
+    phone.goto("/#/notifications")
+    phone.reload()
+    expect(phone.locator("#view")).to_contain_text("Ana Ruiz made you an organizer of School food drive")
+    phone.get_by_role("link", name="School food drive").click()
+    expect(phone.get_by_role("heading", name="School food drive")).to_be_visible()
 
 
 # ---- list scopes / search / pagination --------------------------------------

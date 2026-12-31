@@ -777,9 +777,12 @@ export async function detailView(id) {
         await api(`/projects/${id}/leaders`, { body: { email: em } });
         toast('Organizer added');
         refresh();
-      } catch (ex) { toastErr(ex); } finally { alBtn.disabled = false; }
+      } catch (ex) {
+        if (ex.detail === 'user_not_found') toast('No account with that email. Ask them to sign up (free), then add them.');
+        else toastErr(ex);
+      } finally { alBtn.disabled = false; }
     };
-    orgWrap.append(alForm);
+    orgWrap.append(alForm, el('<p class="small muted" style="margin:0">They need a free account. An organizer can show the check-in code, see who came and edit events.</p>'));
   }
   root.append(orgWrap);
 

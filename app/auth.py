@@ -347,6 +347,7 @@ _CARRY = (
     ("push_subscriptions", "user_id", None),
     ("projects", "owner_id", None),
     ("project_leaders", "user_id", "a.project_id = g.project_id"),
+    ("project_leaders", "added_by", None),
     ("follows", "user_id", "a.project_id = g.project_id"),
     ("rsvps", "user_id", "a.event_id = g.event_id"),
     ("participations", "user_id", None),

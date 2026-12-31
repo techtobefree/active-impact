@@ -15,7 +15,7 @@ from datetime import datetime
 
 from fastapi import APIRouter, Depends, Query
 
-from app import activity, auth, catalog, db, hours, invites, serializers, told
+from app import activity, auth, catalog, db, hours, invites, projects, serializers, told
 from app.auth import current_user
 from app.deps import Page, api_error, pagination
 
@@ -286,9 +286,9 @@ def notifications(
     list below it -- there is nothing to keep in sync because there is no second
     copy of anything.
     """
-    # Invitations (S14), claims on my offers (S18) and confirmations of my hours (S19)
-    # are addressed to me rather than done by somebody I follow, so they are sources of their own -- merged
-    # here, newest first, sharing the one watermark so the badge stays a single
+    # Invitations (S14), claims on my offers (S18), confirmations of my hours (S19) and being
+    # made an organizer (S24) are addressed to me rather than done by somebody I follow, so they
+    # are sources of their own -- merged here, newest first, sharing the one watermark so the badge stays a single
     # honest number. A page of the merge lies within each source's newest
     # offset + limit, never at each source's own offset (that skipped the rest).
     n = page.offset + page.limit
@@ -298,20 +298,21 @@ def notifications(
         + invites.for_user(user["id"], n, 0)
         + catalog.news_for(user["id"], n, 0)
         + hours.news_for(user["id"], n, 0)
-        + told.news_for(user["id"], n, 0),
+        + told.news_for(user["id"], n, 0)
+        + projects.news_for(user["id"], n, 0),
         key=lambda i: i["created_at"], reverse=True,
     )[page.offset:n]
     return {"unread": unread_count(user), "items": items}
 
 
 def unread_count(user: dict) -> int:
-    """The bell's one number: what is new since my watermark, over its five sources. The
+    """The bell's one number: what is new since my watermark, over its six sources. The
     switch is off: nothing is unread."""
     if not user["notify_activity"]:
         return 0
     return (activity.unread_count(user) + invites.unread_count(user)
             + catalog.unread_count(user) + hours.unread_count(user)
-            + told.unread_count(user))
+            + told.unread_count(user) + projects.unread_count(user))
 
 
 def bell(token: str) -> int | None:

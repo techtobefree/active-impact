@@ -120,7 +120,9 @@ def test_a_guest_with_something_everywhere_merges_whole(api, register):
     assert guest.post("/api/push/subscribe", json={
         "endpoint": "https://fcm.googleapis.com/fcm/send/june-phone", "p256dh": "k",
         "auth": "a"}).status_code == 201
-    _project(guest, "Beach cleanup")
+    beach = _project(guest, "Beach cleanup")
+    assert guest.post(f"/api/projects/{beach['id']}/leaders",
+                      json={"email": me(lead)["email"]}).status_code == 201
     # Hours served elsewhere: the guest's own, and Omar's that the guest's phone confirmed.
     hours = {"served_on": "2026-12-01", "minutes": 60, "organization": "Library", "what": "Shelving",
              "supervisor": "Ana", "supervisor_contact": "ana@library.test"}

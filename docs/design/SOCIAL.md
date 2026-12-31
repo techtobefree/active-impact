@@ -122,7 +122,7 @@ The viewer always sees **their own** activity (you cannot block yourself — CHE
 | `GET /api/users/{id}/upcoming` | What they are doing now and next: not-over events they have an RSVP or participation for, soonest first, each with `is_here_now`. Same §3 filter — a blocked viewer gets `[]` |
 | `POST /api/users/{id}/block` · `DELETE …/block` | Mine only, idempotent → `{is_blocked}`. 409 `cannot_block_self`. Never touches `user_follows` (S4) |
 | `GET /api/feed/following` 📄 | **activity_card[]** from everyone I follow, newest first, §3-filtered. Powers the Following tab |
-| `GET /api/notifications` 📄 | `{unread, items: activity_card[]}` — items are notifiable kinds from my followees (§3-filtered), RSVPs to events I lead (S21), invites to me (S14), claims on my offers (S18), confirmations of my logged hours (S19) and events moved or called off (S20), newest first; `unread` counts those after my watermark |
+| `GET /api/notifications` 📄 | `{unread, items: activity_card[]}` — items are notifiable kinds from my followees (§3-filtered), RSVPs to events I lead (S21), invites to me (S14), claims on my offers (S18), confirmations of my logged hours (S19) events moved or called off (S20) and projects I was made an organizer of (S24), newest first; `unread` counts those after my watermark |
 | `POST /api/notifications/seen` | Sets `notifications_seen_at = now()` → `{unread: 0}` |
 | `PATCH /api/me` | Body gains `notify_activity?: bool` |
 | `GET /api/users/{id}` | Gains `is_following`, `follower_count`, `following_count`, `is_blocked` |
@@ -212,6 +212,7 @@ so he had no way to know to set a loaf aside.
 | **S21** | **Whoever leads an event hears who says they are coming** (else the leader learns it only by opening the event): an `rsvp` activity is news to the project's organizers and the event's leaders, in the bell and on the phone, not from someone they have blocked. | The activity row is already the record, so one rule says who it is news to (`activity.news_to`), and one they follow is still one item. |
 | **S22** | **A tip's note from someone who does not follow me has Block on it**, on its row in Wallet (12-24). A follower is blocked from my followers list; a blocked person's tip is refused, for S15's reason. | Anyone with a token can send a note to anyone, and whoever read it had no way to stop a stranger's from the screen. |
 | **S23** | **The bell has one line an event and kind** of the activity it lists (a year in, an organizer's bell held one line a sign-up, 57 of them): its latest person, "and 11 others are going to" (`others`), and the badge counts lines. The feed and the phone's buzzes are still one an activity. | Read at the same rows, nothing stored; `unread` and the list still agree. |
+| **S24** | **Being made an organizer is a sixth source** (else whoever was added has no way to know there is a door to run): `kind: "organizer"`, whoever added them as actor, carrying `project`, derived from the `project_leaders` row (`added_by`; a project's starter and earlier organizers have none). Same watermark and switch, a push to their devices after the commit, and neither from someone they have blocked (S15). | The row is already the record, so removing the organizer takes the line with it. |
 
 The claimer's screen says what happens next, once, in plain words: it is theirs to
 collect and the giver has been told. The giver's own offer page lists who claimed it
@@ -229,7 +230,7 @@ screen, for both people, is *claimed*.
 | **S-I4** | A blocked viewer sees none of my activity in *any* surface — profile, Following feed, or notification count — and unblocking restores all of it exactly. |
 | **S-I5** | An activity row exists **iff** its action did (same tx), and is deleted with its subject (record/event/project, or an RSVP taken back: `DELETE /events/:id/rsvp` deletes its `rsvp` row with it, `activity.retract`). |
 | **S-I6** | The Following feed contains only activity from people I follow, never my own. |
-| **S-I7** | `unread` = notifiable activity from my followees (§3-filtered), RSVPs to events I lead, events moved or called off, invites to me, claims on my offers and confirmations of my hours, after my watermark; `POST /notifications/seen` makes it exactly 0. |
+| **S-I7** | `unread` = notifiable activity from my followees (§3-filtered), RSVPs to events I lead, events moved or called off, invites to me, claims on my offers, confirmations of my hours and projects I was made an organizer of, after my watermark; `POST /notifications/seen` makes it exactly 0. |
 | **S-I8** | No follower/following/activity shape ever exposes an email. |
 | **S-I9** | Organizing (`created_project`, `scheduled_event`) reaches followers' feeds but never the bell — the badge is for people turning up, not for admin. |
 | **S-I11** | An invite reaches only the invitee: it creates no activity row and appears in no feed. |

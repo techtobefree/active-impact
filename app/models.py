@@ -224,6 +224,9 @@ class ProjectLeader(Base):
     project_id: Mapped[int] = mapped_column(ForeignKey("projects.id", ondelete="CASCADE"), primary_key=True)
     user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), primary_key=True)
     added_at: Mapped[datetime] = mapped_column(TS, nullable=False, server_default=func.now())
+    # Who made them an organizer, whom they are told of (S24); NULL: whoever started the project,
+    # and every organizer from before it was kept.
+    added_by: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
     __table_args__ = (Index("idx_leaders_user", "user_id"),)
 
 

@@ -18,7 +18,7 @@ import psycopg
 from fastapi import APIRouter, Depends, Query, Response
 from pydantic import AfterValidator, BaseModel, Field, ValidationInfo, field_validator
 
-from app import activity, db, locations, serializers
+from app import activity, db, locations, push, serializers
 from app.auth import current_user
 from app.deps import Page, When, api_error, pagination
 
@@ -595,11 +595,16 @@ def add_leader(
     try:
         with db.tx() as c:
             c.execute(
-                "INSERT INTO project_leaders(project_id, user_id) VALUES (%s, %s)",
-                (project_id, target["id"]),
+                "INSERT INTO project_leaders(project_id, user_id, added_by) VALUES (%s, %s, %s)",
+                (project_id, target["id"], user["id"]),
             )
     except psycopg.errors.UniqueViolation:
         raise api_error(409, "already_leader")
+    # After the commit: their phone hears it if their bell does (the same rule).
+    if db.query_one(f"SELECT 1 {_ADDED} AND pl.project_id = %s AND pl.user_id = %s",
+                    (project_id, target["id"])):
+        push.send_to(target["id"], {"title": user["display_name"], "url": f"#/projects/{project_id}",
+                                    "body": f"made you an organizer of {row['title']}"})
     return leaders(project_id)
 
 
@@ -626,6 +631,42 @@ def remove_leader(
     if not removed:
         raise api_error(404, "not_found")
     return Response(status_code=204)
+
+
+# ---- as a notification source (SOCIAL.md S24) -------------------------------
+
+# Whom someone else made an organizer, unless they blocked that person (S15: a block means
+# "stop reaching me"). ``pl`` their row, ``u`` who added them.
+_ADDED = (
+    "FROM project_leaders pl JOIN users u ON u.id = pl.added_by "
+    "WHERE pl.added_by <> pl.user_id AND NOT EXISTS (SELECT 1 FROM blocks b "
+    "  WHERE b.blocker_id = pl.user_id AND b.blocked_id = pl.added_by)"
+)
+
+
+def news_for(user_id: int, limit: int, offset: int) -> list[dict]:
+    """The projects someone made me an organizer of, newest first, as notification cards
+    (catalog.news_for's shape). Derived from the organizer's row, so one removed is gone."""
+    rows = db.query(
+        "SELECT added.*, p.title FROM (SELECT pl.project_id, pl.added_at, u.id AS actor_id, "
+        f"  u.display_name, u.email {_ADDED} AND pl.user_id = %s) added "
+        "JOIN projects p ON p.id = added.project_id "
+        "ORDER BY added.added_at DESC, p.id DESC LIMIT %s OFFSET %s", (user_id, limit, offset))
+    return [{"id": f"organizer-{r['project_id']}", "kind": "organizer",
+             "actor": {"id": r["actor_id"], "display_name": r["display_name"],
+                       "is_guest": r["email"] is None},
+             "created_at": r["added_at"], "event": None, "record": None,
+             "project": {"id": r["project_id"], "title": r["title"]}, "item": None}
+            for r in rows]
+
+
+def unread_count(user: dict) -> int:
+    """Those since I last opened the bell: the one watermark."""
+    row = db.query_one(
+        f"SELECT COUNT(*) AS c {_ADDED} AND pl.user_id = %s "
+        "AND (%s::timestamptz IS NULL OR pl.added_at > %s::timestamptz)",
+        (user["id"], user["notifications_seen_at"], user["notifications_seen_at"]))
+    return int(row["c"])
 
 
 # ---- follow (project-scoped) ------------------------------------------------

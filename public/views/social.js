@@ -24,6 +24,7 @@ const VERB = {
   created_project: 'started',
   scheduled_event: 'scheduled a new event at',
   invited: 'invited you to',
+  organizer: 'made you an organizer of',
   claimed: 'claimed',
   confirmed: 'confirmed',
 };
@@ -32,6 +33,7 @@ const MARK = {
   created_project: ['green', '🌱 new'],
   scheduled_event: ['muted', '🗓 added'],
   invited: ['green', '✉️ invite'],
+  organizer: ['green', '🔑 organizer'],
   confirmed: ['green', '✓ confirmed'],
 };
 
@@ -414,8 +416,8 @@ export async function notificationsView() {
 
 // What the bell and the phone tell, as the reader says it and as it is said to them.
 const told = (i, im, my, me) => `an event ${im} going to changes or is called off, when someone `
-  + `is coming to one ${i} run, confirms ${my} hours, claims ${my} offer or invites ${me}, `
-  + `or when people ${i} follow RSVP or check in`;
+  + `is coming to one ${i} run, confirms ${my} hours, claims ${my} offer, invites ${me} or makes `
+  + `${me} an organizer, or when people ${i} follow RSVP or check in`;
 const TOLD_MINE = told('I', 'I’m', 'my', 'me');
 const TOLD_YOURS = told('you', 'you’re', 'your', 'you');
 

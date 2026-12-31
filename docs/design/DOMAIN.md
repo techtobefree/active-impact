@@ -214,6 +214,8 @@ CREATE TABLE IF NOT EXISTS project_leaders (
   project_id INTEGER NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
   user_id    INTEGER NOT NULL REFERENCES users(id)    ON DELETE CASCADE,
   added_at   TIMESTAMPTZ NOT NULL DEFAULT now(),
+  -- who added them, whom they are told of (SOCIAL.md S24); NULL: the project's starter
+  added_by   INTEGER REFERENCES users(id) ON DELETE SET NULL,
   PRIMARY KEY (project_id, user_id)
 );
 CREATE INDEX IF NOT EXISTS idx_leaders_user ON project_leaders(user_id);
