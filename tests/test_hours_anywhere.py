@@ -216,8 +216,12 @@ def test_maya_logs_on_my_service_sends_the_link_and_linda_confirms_on_her_phone(
         linda.get_by_label("Your phone").fill("801-555-0134")
         linda.get_by_role("button", name="✓ Confirm these hours").click()
         expect(view).to_contain_text("You confirmed 3h 30m. Thank you, Linda Diaz.")
-        # Met the app: a way to post the library's own next project.
-        expect(linda.get_by_role("link", name="Post a project")).to_have_attribute("href", "#/projects/new")
+        # Met the app: what it would do for the library's own next shift, what that costs and who sees it.
+        expect(view).to_contain_text("Do volunteers help you often? Post your next shift or service day, "
+                                     "free and with no account")
+        expect(view).to_contain_text("Anyone can see what you post.")
+        expect(linda.get_by_role("link", name="Post a shift or service day")).to_have_attribute(
+            "href", "#/projects/new")
         expect(foot).to_contain_text("Not right? Tell Maya Torres.")  # still under it
 
     phone.goto("/#/")
@@ -436,7 +440,7 @@ def test_kenzie_confirmed_on_the_spot_her_bell_rings_and_her_reflection_prints(l
         dana.goto("/#" + link.split("/#", 1)[1])
         dana.get_by_label("Your title").fill("Shift lead")
         expect(dana.locator("#view")).to_contain_text(  # why a student's app asks her number
-            "Needed, so the school can check these hours with you. A work number is fine.")
+            "Needed, so the school can check these hours with you. A work or front desk number is fine.")
         dana.get_by_label("Your phone").fill("5155550177")
         dana.get_by_role("button", name="✓ Confirm these hours").click()
         expect(dana.locator("#view")).to_contain_text("You confirmed 2h. Thank you, Dana Cole.")

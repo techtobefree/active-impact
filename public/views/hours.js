@@ -156,8 +156,10 @@ export async function confirmView(token) {
   const foot = el('<div></div>');
   if (!h.mine) foot.append(el(`<p class="small muted center">Not right? Tell ${esc(h.person.display_name)}.</p>`));
   foot.append(aboutLine());
-  const post = () => el(`<div class="card stack"><p style="margin:0">Active Impact is where a service project is posted
-    and its hours are kept.</p><a class="act block" href="#/projects/new">Post a project</a></div>`);
+  const post = () => el(`<div class="card stack"><p style="margin:0">Do volunteers help you often? Post your next shift
+    or service day, free and with no account: they sign up from your link and check in by QR, and their hours go on a
+    record they can print. Anyone can see what you post.</p>
+    <a class="act block" href="#/projects/new">Post a shift or service day</a></div>`);
   // The hours she confirmed, which may not be those logged above them.
   const done = (c) => {
     card.append(el(`<p style="margin:0"><strong>You confirmed ${esc(fmtDuration(c.minutes))}. Thank you, ${esc(c.name)}.</strong></p>`));
@@ -183,7 +185,7 @@ export async function confirmView(token) {
         { name: 'organization', label: 'Organization', required: true, value: h.organization },
         { name: 'title', label: 'Your title', required: true },
         { name: 'phone', label: 'Your phone', type: 'tel', required: true,
-          hint: 'Needed, so the school can check these hours with you. A work number is fine.' },
+          hint: 'Needed, so the school can check these hours with you. A work or front desk number is fine.' },
       ],
       onSubmit: async (body) => {
         body.minutes = Math.round(body.hours * 60);
