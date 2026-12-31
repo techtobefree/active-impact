@@ -19,6 +19,7 @@ from pydantic import BaseModel, field_validator
 
 from app import db
 from app.deps import api_error
+from app.handles import new_handle
 from app.serializers import me_shape
 
 router = APIRouter()
@@ -95,22 +96,6 @@ def bearer(authorization: str | None) -> str | None:
     if not authorization or not authorization.lower().startswith("bearer "):
         return None
     return authorization[7:].strip() or None
-
-
-# Auto handles for guest accounts: "Adjective Animal" (SERVICE_LOG.md §4.1),
-# picked with secrets.choice. Non-unique by design -- a rare collision is fine.
-_HANDLE_ADJECTIVES = (
-    "Kind", "Brave", "Sunny", "Gentle", "Bright", "Bold",
-    "Calm", "Merry", "Swift", "Wise", "Warm", "Noble",
-)
-_HANDLE_ANIMALS = (
-    "Otter", "Fox", "Heron", "Panda", "Robin", "Koala",
-    "Wren", "Lynx", "Finch", "Hare", "Deer", "Crane",
-)
-
-
-def _new_handle() -> str:
-    return f"{secrets.choice(_HANDLE_ADJECTIVES)} {secrets.choice(_HANDLE_ANIMALS)}"
 
 
 def new_qr_token() -> str:
@@ -267,7 +252,7 @@ def guest(request: Request, response: Response, body: GuestIn | None = None,
         user = c.execute(
             "INSERT INTO users(email, password_hash, display_name, name_chosen, qr_token) "
             "VALUES (NULL, NULL, %s, false, %s) RETURNING *",
-            (_new_handle(), new_qr_token()),
+            (new_handle(), new_qr_token()),
         ).fetchone()
         new_token = _new_session(c, user["id"])
     keep(request, response, new_token)

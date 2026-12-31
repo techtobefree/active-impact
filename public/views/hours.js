@@ -6,7 +6,7 @@ import { api, apiBlobURL } from '../api.js';
 import { aboutLine, el, esc, mount, addForm, spinner, fmtDate, fmtDuration, fmtPhone, emptyState, errMessage,
   keptHere } from '../ui.js';
 import { refresh } from '../app.js';
-import { nameFirst } from '../name.js';
+import { nameForHours } from '../name.js';
 
 // A served_on date is a plain day, said at noon so no time zone moves it to its neighbour.
 export const dayOf = (day) => fmtDate(day + 'T12:00');
@@ -48,7 +48,7 @@ export async function newView(again) {
     onSubmit: async (body) => {
       body.minutes = Math.round(body.hours * 60);
       delete body.hours;
-      if (!(await nameFirst())) return false;   // their supervisor reads it, and it heads the record
+      if (!(await nameForHours(body.supervisor))) return false;   // they read it, and it heads the record
       const h = await api('/hours', { body });
       location.hash = '#/hours/' + h.id;
     },

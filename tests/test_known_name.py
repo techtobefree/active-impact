@@ -1,16 +1,18 @@
 """Nobody acts under a name they did not know they had (F8).
 
-A guest starts with a name the app made up (auth._new_handle, "Swift Robin"), so
+A guest starts with a name the app made up (handles.new_handle, "Swift Robin"), so
 they can use everything at once. The first time they do something others will
 see as theirs (post a project, an offer or a need, RSVP, check in, claim, log a
 service or hours served elsewhere, invite, tip or follow someone), the app says the name it will show and lets them put their own, right
 there, once: nameFirst() in public/name.js, the one ask every one of those places
 makes. Keeping the made-up name is a choice too, made knowingly. Someone who has
-chosen a name, and anyone with an account, is never asked.
+chosen a name, and anyone with an account, is never asked. Hours served
+elsewhere are the exception: a supervisor and a school read the name, so
+whoever is still under a made-up one is asked for their own, with no Keep.
 
 What is asked rests on ``name_chosen`` in /me: false only for a guest whose name
 is still the one made up for it; a name set through PATCH /me, even the same one,
-is chosen.
+is chosen. Hours rest on ``name_made_up``: true while the name has the made-up shape.
 """
 from __future__ import annotations
 
@@ -60,6 +62,17 @@ def test_a_bio_alone_chooses_no_name(api):
 def test_someone_who_made_an_account_chose_their_name(register):
     _c, me, _t = register("rosa_named")
     assert me["name_chosen"] is True
+
+
+def test_me_says_whether_the_name_is_a_made_up_one(api, register):
+    g = api.post("/api/auth/guest").json()
+    who = _bearer(g["token"])
+    assert g["user"]["name_made_up"] is True
+    kept = api.patch("/api/me", json={"display_name": g["user"]["display_name"]}, headers=who).json()
+    assert kept["name_made_up"] is True
+    put = api.patch("/api/me", json={"display_name": "June Whitaker"}, headers=who).json()
+    assert put["name_made_up"] is False
+    assert register("rosa_flag")[1]["name_made_up"] is False
 
 
 # ---- on a phone ------------------------------------------------------------------
@@ -219,6 +232,37 @@ def _do_hours(phone):
     phone.get_by_label("Hours").fill("2")
     phone.get_by_label("Your supervisor there").fill("Linda Park")
     phone.get_by_role("button", name="Save, then show the code").click()
+
+
+@pytest.mark.parametrize("before", ["new", "kept it", "has an account"])
+def test_hours_are_logged_under_no_made_up_name(before, api, phone):
+    """Their supervisor and school read it: no Keep, however the made-up name was come by."""
+    from playwright.sync_api import expect
+
+    handle = _open_as_guest(phone, "/#/hours/new")["display_name"]
+    token = phone.evaluate("localStorage.getItem('ai_token')")
+    if before == "kept it":          # at an RSVP, say
+        api.patch("/api/me", json={"display_name": handle}, headers=_bearer(token))
+    if before == "has an account":   # made without putting a name
+        r = api.post("/api/auth/convert", headers=_bearer(token),
+                     json={"email": "noname@test.local", "password": "password123"})
+        phone.evaluate("t => localStorage.setItem('ai_token', t)", r.json()["token"])
+        phone.reload()
+
+    _do_hours(phone)
+    ask = _ask(phone)
+    expect(ask).to_contain_text("The name Linda Park and your school will see")
+    expect(ask).to_contain_text(handle)
+    expect(ask.get_by_role("button", name=re.compile("Keep"))).to_have_count(0)
+    ask.get_by_role("button", name="Use this name").click()
+    expect(ask).to_contain_text("Put your name.")
+    ask.get_by_label("Your name").fill("June Whitaker")
+    ask.get_by_role("button", name="Use this name").click()
+
+    expect(phone).to_have_url(re.compile(r"#/hours/\d+$"))
+    link = db.query_one("SELECT confirm_token FROM logged_hours ORDER BY id DESC LIMIT 1")
+    read = api.get(f"/api/hours/confirm/{link['confirm_token']}").json()
+    assert read["person"]["display_name"] == "June Whitaker"
 
 
 def _count(sql):

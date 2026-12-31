@@ -803,7 +803,7 @@ volunteers (flat rate is intent).
 - **person_card** (SOCIAL.md): `id, display_name, is_guest, is_following,
   is_blocked` (and `minutes_since` on my own following list, API.md) — my relationship to them. Never an email.
 - **me** (`GET /api/me`, the private self view): `id, email, display_name, bio,
-  balance, created_at, is_guest, name_chosen, notify_activity, follower_count,
+  balance, created_at, is_guest, name_chosen, name_made_up, notify_activity, follower_count,
   following_count, qr_token` (my personal QR handle, private)
   — the counts label the profile card's two tabs and decide whether a "See all N"
   belongs under the first 100. The **only** shape carrying the email (and

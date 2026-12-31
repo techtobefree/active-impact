@@ -13,6 +13,7 @@ from __future__ import annotations
 from datetime import datetime, timedelta
 
 from app import db
+from app.handles import made_up
 
 
 def user_brief(uid: int | None) -> dict | None:
@@ -51,6 +52,8 @@ def me_shape(row: dict) -> dict:
     # Whether this name is one they chose: a guest under the name made up for it
     # is asked for its own before it acts where others see (public/name.js).
     shape["name_chosen"] = bool(row["name_chosen"])
+    # Hours served elsewhere are never logged under a made-up name, chosen or not.
+    shape["name_made_up"] = made_up(row["display_name"])
     # Whether the bell counts anything (SOCIAL.md S7). Private view only -- how I
     # want to be nudged is nobody else's business.
     shape["notify_activity"] = bool(row["notify_activity"])

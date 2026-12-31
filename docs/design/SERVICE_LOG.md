@@ -118,6 +118,9 @@ claims, logs a service, invites, tips or follows someone), the app says the name
 right there, once: `nameFirst()` in `public/name.js`, the one ask each of those places makes.
 Whatever they put goes through `PATCH /me {display_name}`, which marks it chosen, the made-up
 name kept included. Someone who chose a name, and anyone with an account, is never asked.
+Hours served elsewhere are the exception: a supervisor and a school read the name, so saving them
+asks anyone still under a made-up one (`name_made_up`: the name has the made-up shape, kept or not,
+account or not) with no way to keep it: `nameForHours()`.
 
 **Convert (D7).** `POST /api/auth/convert` (authed as the guest) `{email, password, display_name?}`:
 - `email` free → set `email`, `password_hash`, optional `display_name` on the current
